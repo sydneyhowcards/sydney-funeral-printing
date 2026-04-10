@@ -7,8 +7,25 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ChevronDown, Sparkles, HelpCircle, FileText, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 
-const categoriesInfo = {
+interface CategoryInfo {
+  title: string;
+  subTitle: string;
+  dimensions: string;
+  paper: string;
+  requirements: string;
+  sideText: string;
+  image: string;
+  subImages: string[];
+  options: {
+    pages?: string[];
+    quantities: string[];
+  };
+  pricing: any;
+}
+
+const categoriesInfo: Record<string, CategoryInfo> = {
   booklets: {
     title: "Booklets/Order of ceremony",
     subTitle: "A5 Finished Size",
@@ -278,4 +295,4 @@ export default function PricingPage() {
   );
 }
 
-import { Label } from "@/components/ui/label";
+
