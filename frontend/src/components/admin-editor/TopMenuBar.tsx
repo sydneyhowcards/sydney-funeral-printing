@@ -1,0 +1,49 @@
+"use client";
+
+import { IconArrowLeft } from "@tabler/icons-react";
+import { useRouter } from "next/navigation";
+
+interface TopMenuBarProps {
+  onSave?: () => void;
+}
+
+export function TopMenuBar({ onSave }: TopMenuBarProps) {
+  const router = useRouter();
+  return (
+    <div className="h-12 bg-white border-b border-[#D1E1EF] flex items-center px-4 justify-between shadow-sm z-50">
+      {/* Logo Area */}
+      <div className="flex items-center gap-3">
+        <button 
+          onClick={() => router.back()}
+          className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors text-slate-500 hover:text-slate-800 flex items-center gap-1 group mr-2"
+        >
+          <IconArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
+          <span className="text-[10px] font-bold uppercase tracking-wider">Back</span>
+        </button>
+        <div className="w-8 h-8 bg-[#1C75BC] rounded-lg flex items-center justify-center font-bold text-white shadow-sm">
+          Ai
+        </div>
+        <div className="flex flex-col">
+          <span className="text-sm font-bold text-slate-800 tracking-tight leading-none uppercase">Admin Designer</span>
+          <span className="text-[10px] text-slate-400 font-medium tracking-wide">TEMPLATE V1.2.0</span>
+        </div>
+      </div>
+
+      {/* Project Status */}
+      <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 px-3 py-1 bg-slate-50 border border-[#D1E1EF] rounded-full">
+          <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
+          <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Design Active</span>
+        </div>
+        
+        {/* Save/Publish could go here */}
+        <button 
+          onClick={onSave}
+          className="px-4 py-1.5 bg-[#1C75BC] hover:bg-[#1664a0] text-white text-xs font-bold rounded-lg transition-all shadow-sm active:scale-95 uppercase tracking-wide"
+        >
+          Save Changes
+        </button>
+      </div>
+    </div>
+  );
+}
