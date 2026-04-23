@@ -9,7 +9,6 @@ import {
   Trash2,
   Eye,
   EyeOff,
-  Layers,
   AlignLeft,
   AlignRight,
   AlignStartVertical as AlignTop,
@@ -45,7 +44,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-
 import * as fabric from "fabric";
 import { useDraggable } from "@/hooks/use-draggable";
 import { ImageEditModal } from "./ImageEditModal";
@@ -71,7 +69,6 @@ export function InvitationEditor() {
     width: number;
     height: number;
   } | null>(null);
-  const [showLayers, setShowLayers] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -83,10 +80,17 @@ export function InvitationEditor() {
   const [clipboard, setClipboard] = useState<any[] | null>(null);
   const [zoom, setZoom] = useState(1);
   const [currentStep, setCurrentStep] = useState(1);
-  const [selectedBackground, setSelectedBackground] = useState<string | null>(null);
+  const [selectedBackground, setSelectedBackground] = useState<string | null>(
+    null,
+  );
 
   const backgrounds = [
-    { id: "upload", name: "Upload your own", color: "bg-white", isUpload: true },
+    {
+      id: "upload",
+      name: "Upload your own",
+      color: "bg-white",
+      isUpload: true,
+    },
     { id: "plane", name: "Plane/Blank", color: "bg-[#76b86e]" },
     { id: "floral1", name: "Floral/Blossom 1", color: "bg-[#413f4d]" },
     { id: "floral2", name: "Floral/Blossom 2", color: "bg-[#f2eee5]" },
@@ -97,7 +101,6 @@ export function InvitationEditor() {
     { id: "garden", name: "Garden", color: "bg-[#d4e8d2]" },
     { id: "rainbow", name: "Rainbow", color: "bg-[#fde2e4]" },
   ];
-
 
   const handleZoomIn = useCallback(() => {
     setZoom((prev) => Math.min(prev + 0.1, 5));
@@ -111,13 +114,11 @@ export function InvitationEditor() {
     setZoom(1);
   }, []);
 
-
-  const { position: sideToolsPos, onMouseDown: handleSideToolsDrag } = useDraggable(
-    typeof window !== 'undefined' ? (window.innerWidth / 2 + 405) : 1100,
-    typeof window !== 'undefined' ? (window.innerHeight / 2 - 200) : 120
-  );
-
-
+  const { position: sideToolsPos, onMouseDown: handleSideToolsDrag } =
+    useDraggable(
+      typeof window !== "undefined" ? window.innerWidth / 2 + 405 : 1100,
+      typeof window !== "undefined" ? window.innerHeight / 2 - 200 : 120,
+    );
 
   const handleCopy = () => {
     const canvas = canvasInstances[currentPage];
@@ -202,50 +203,57 @@ export function InvitationEditor() {
     if (!activeObjects.length) return;
 
     const clonedObjects: any[] = [];
-    
-    for (const obj of activeObjects) {
-        // In Fabric v7.x, clone() returns a Promise.
-        const cloned = await obj.clone(['id', 'data', 'selectable', 'evented']);
-        canvas.discardActiveObject();
-        
-        cloned.set({
-            left: obj.left + 15,
-            top: obj.top + 15,
-            id: `id_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`
-        });
 
-        if (cloned.type === 'active-selection' || cloned.type === 'activeSelection') {
-            cloned.canvas = canvas;
-            (cloned as any).forEachObject((inner: any) => canvas.add(inner));
-            cloned.setCoords();
-        } else {
-            canvas.add(cloned);
-        }
-        clonedObjects.push(cloned);
+    for (const obj of activeObjects) {
+      // In Fabric v7.x, clone() returns a Promise.
+      const cloned = await obj.clone(["id", "data", "selectable", "evented"]);
+      canvas.discardActiveObject();
+
+      cloned.set({
+        left: obj.left + 15,
+        top: obj.top + 15,
+        id: `id_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      });
+
+      if (
+        cloned.type === "active-selection" ||
+        cloned.type === "activeSelection"
+      ) {
+        cloned.canvas = canvas;
+        (cloned as any).forEachObject((inner: any) => canvas.add(inner));
+        cloned.setCoords();
+      } else {
+        canvas.add(cloned);
+      }
+      clonedObjects.push(cloned);
     }
 
     if (clonedObjects.length > 1) {
-        const sel = new (fabric as any).ActiveSelection(clonedObjects, { canvas });
-        canvas.setActiveObject(sel);
+      const sel = new (fabric as any).ActiveSelection(clonedObjects, {
+        canvas,
+      });
+      canvas.setActiveObject(sel);
     } else if (clonedObjects.length === 1) {
-        canvas.setActiveObject(clonedObjects[0]);
+      canvas.setActiveObject(clonedObjects[0]);
     }
-    
+
     canvas.requestRenderAll();
-    
+
     // Efficiently update state for all cloned objects at once
-    const serializedItems = clonedObjects.map(c => c.toObject(['id', 'data', 'selectable', 'evented']));
-    
+    const serializedItems = clonedObjects.map((c) =>
+      c.toObject(["id", "data", "selectable", "evented"]),
+    );
+
     setPages((prevPages) => {
-        const updated = prevPages.map((p) => {
-            if (p.id !== currentPage) return p;
-            return {
-                ...p,
-                elements: [...(p.elements || []), ...serializedItems]
-            };
-        });
-        saveToHistory(updated);
-        return updated;
+      const updated = prevPages.map((p) => {
+        if (p.id !== currentPage) return p;
+        return {
+          ...p,
+          elements: [...(p.elements || []), ...serializedItems],
+        };
+      });
+      saveToHistory(updated);
+      return updated;
     });
   };
 
@@ -255,10 +263,12 @@ export function InvitationEditor() {
     const activeObjects = canvas.getActiveObjects();
     if (!activeObjects.length) return;
 
-    activeObjects.forEach((obj: any) => { obj.set({ opacity: value }); });
+    activeObjects.forEach((obj: any) => {
+      obj.set({ opacity: value });
+    });
     canvas.requestRenderAll();
 
-    const ids = activeObjects.map((obj: any) => obj.id).filter(id => id);
+    const ids = activeObjects.map((obj: any) => obj.id).filter((id) => id);
     setPages((prevPages) => {
       const updated = prevPages.map((p) => {
         if (p.id !== currentPage) return p;
@@ -275,108 +285,112 @@ export function InvitationEditor() {
     });
   };
 
-  const handleCanvasReady = useCallback((pageId: number, canvas: fabric.Canvas) => {
+  const handleCanvasReady = useCallback(
+    (pageId: number, canvas: fabric.Canvas) => {
+      setCanvasInstances((prev) => {
+        // Avoid unnecessary state updates if it's already there
+        if (prev[pageId] === canvas) return prev;
+        return { ...prev, [pageId]: canvas };
+      });
 
-    setCanvasInstances((prev) => {
-      // Avoid unnecessary state updates if it's already there
-      if (prev[pageId] === canvas) return prev;
-      return { ...prev, [pageId]: canvas };
-    });
+      canvas.off("object:modified");
+      canvas.on("object:modified", (e) => {
+        const target = e.target as any;
+        if (!target) return;
 
-    canvas.off("object:modified");
-    canvas.on("object:modified", (e) => {
-      const target = e.target as any;
-      if (!target) return;
+        if (
+          target.type === "text" ||
+          target.type === "iText" ||
+          target.type === "textbox"
+        ) {
+          const currentFontSize = target.fontSize || 16;
+          const sx = target.scaleX || 1;
+          const sy = target.scaleY || 1;
 
-      if (
-        target.type === "text" ||
-        target.type === "iText" ||
-        target.type === "textbox"
-      ) {
-        const currentFontSize = target.fontSize || 16;
-        const sx = target.scaleX || 1;
-        const sy = target.scaleY || 1;
-
-        if (sx !== 1 || sy !== 1) {
-          const effectiveFontSize = currentFontSize * sx;
-          target.set({
-            fontSize: effectiveFontSize,
-            scaleX: 1,
-            scaleY: 1,
-          });
-          target.setCoords();
+          if (sx !== 1 || sy !== 1) {
+            const effectiveFontSize = currentFontSize * sx;
+            target.set({
+              fontSize: effectiveFontSize,
+              scaleX: 1,
+              scaleY: 1,
+            });
+            target.setCoords();
+          }
         }
-      }
 
-      if (target && target.id) {
-        setPages((prevPages) => {
-          const updated = prevPages.map((pageItem) => {
-            if (pageItem.id !== pageId) return pageItem;
-            return {
-              ...pageItem,
-              elements: (pageItem.elements || []).map((el: any) => {
-                if (el.id !== target.id) return el;
-                return {
-                  ...el,
-                  left: target.left,
-                  top: target.top,
-                  scaleX: target.scaleX,
-                  scaleY: target.scaleY,
-                  rotation: target.angle,
-                  ...(el.type === "text"
-                    ? {
-                        content: target.text,
-                        color: target.fill as string,
-                        fontSize: target.fontSize,
-                        fontFamily: target.fontFamily,
-                        bold: target.fontWeight === "bold",
-                        italic: target.fontStyle === "italic",
-                        underline: target.underline,
-                        align: target.textAlign,
-                        lineHeight: target.lineHeight,
-                        charSpacing: target.charSpacing,
-                      }
-                    : el.type === "image"
+        if (target && target.id) {
+          setPages((prevPages) => {
+            const updated = prevPages.map((pageItem) => {
+              if (pageItem.id !== pageId) return pageItem;
+              return {
+                ...pageItem,
+                elements: (pageItem.elements || []).map((el: any) => {
+                  if (el.id !== target.id) return el;
+                  return {
+                    ...el,
+                    left: target.left,
+                    top: target.top,
+                    scaleX: target.scaleX,
+                    scaleY: target.scaleY,
+                    rotation: target.angle,
+                    ...(el.type === "text"
                       ? {
-                          width: target.width * target.scaleX,
-                          height: target.height * target.scaleY,
-                          scaleX: target.scaleX,
-                          scaleY: target.scaleY,
-                          url:
-                            target.getSrc?.() ||
-                            target._element?.src ||
-                            el.url,
+                          content: target.text,
+                          color: target.fill as string,
+                          fontSize: target.fontSize,
+                          fontFamily: target.fontFamily,
+                          bold: target.fontWeight === "bold",
+                          italic: target.fontStyle === "italic",
+                          underline: target.underline,
+                          align: target.textAlign,
+                          lineHeight: target.lineHeight,
+                          charSpacing: target.charSpacing,
                         }
-                      : el.type === "shape"
+                      : el.type === "image"
                         ? {
-                            fill: target.fill as string,
+                            width: target.width * target.scaleX,
+                            height: target.height * target.scaleY,
+                            scaleX: target.scaleX,
+                            scaleY: target.scaleY,
+                            url:
+                              target.getSrc?.() ||
+                              target._element?.src ||
+                              el.url,
                           }
-                        : {}),
-
-                };
-              }),
-            };
+                        : el.type === "shape"
+                          ? {
+                              fill: target.fill as string,
+                            }
+                          : {}),
+                  };
+                }),
+              };
+            });
+            // Note: we'll call saveToHistory in an effect or another pattern if needed,
+            // but for direct canvas interactions, let's keep it here for now.
+            return updated;
           });
-          // Note: we'll call saveToHistory in an effect or another pattern if needed,
-          // but for direct canvas interactions, let's keep it here for now.
-          return updated;
-        });
-      }
-    });
+        }
+      });
 
-    canvas.off("object:added");
-    canvas.on("object:added", (e) => {
-      const target = e.target as any;
-      if (target && target.id) {
-        // Handle added objects if necessary (e.g. from Paste)
-      }
-    });
+      canvas.off("object:added");
+      canvas.on("object:added", (e) => {
+        const target = e.target as any;
+        if (target && target.id) {
+          // Handle added objects if necessary (e.g. from Paste)
+        }
+      });
 
-    canvas.off("mouse:dblclick");
-    canvas.on("mouse:dblclick", (e) => {
-      const target = e.target as any;
-      if (target && (target.type === "text" || target.type === "textbox" || target.type === "iText")) {
-        const textElement: TextElement = {
+      canvas.off("mouse:dblclick");
+      canvas.on("mouse:dblclick", (e) => {
+        const target = e.target as any;
+        if (
+          target &&
+          (target.type === "text" ||
+            target.type === "textbox" ||
+            target.type === "iText")
+        ) {
+          const textElement: TextElement = {
             id: target.id,
             content: target.text,
             type: "text",
@@ -391,17 +405,17 @@ export function InvitationEditor() {
             align: target.textAlign,
             lineHeight: target.lineHeight,
             rotation: target.angle,
-        };
-        const rect = target.getBoundingRect(true);
-        setElementPosition({
+          };
+          const rect = target.getBoundingRect(true);
+          setElementPosition({
             x: rect.left,
             y: rect.top,
             width: rect.width,
-            height: rect.height
-        });
-        setEditingText(textElement);
-      } else if (target && target.type === "image") {
-        const imageElement: ImageElement = {
+            height: rect.height,
+          });
+          setEditingText(textElement);
+        } else if (target && target.type === "image") {
+          const imageElement: ImageElement = {
             id: target.id,
             type: "image",
             url: target.getSrc?.() || target._element?.src || "",
@@ -414,35 +428,38 @@ export function InvitationEditor() {
             rotation: target.angle,
             brightness: target.brightness || 100,
             contrast: target.contrast || 100,
-            saturation: target.saturation || 100
-        };
-        const rect = target.getBoundingRect(true);
-        setElementPosition({
+            saturation: target.saturation || 100,
+          };
+          const rect = target.getBoundingRect(true);
+          setElementPosition({
             x: rect.left,
             y: rect.top,
             width: rect.width,
-            height: rect.height
-        });
-        setEditingImage(imageElement);
-      }
-    });
-  }, [pages]);
+            height: rect.height,
+          });
+          setEditingImage(imageElement);
+        }
+      });
+    },
+    [pages],
+  );
 
   const saveToHistory = (newPages: any[]) => {
     if (isUndoRedoAction.current) return;
 
     const pagesJson = JSON.stringify(newPages);
-    
+
     setHistoryState((prev) => {
       // Avoid double save if nothing changed
       if (prev.history[prev.index] === pagesJson) return prev;
 
       const newHistory = prev.history.slice(0, prev.index + 1);
       newHistory.push(pagesJson);
-      
+
       // Limit history to 50 steps
-      const finalHistory = newHistory.length > 50 ? newHistory.slice(1) : newHistory;
-      
+      const finalHistory =
+        newHistory.length > 50 ? newHistory.slice(1) : newHistory;
+
       return {
         history: finalHistory,
         index: finalHistory.length - 1,
@@ -453,13 +470,13 @@ export function InvitationEditor() {
   const undo = () => {
     setHistoryState((prev) => {
       if (prev.index <= 0) return prev;
-      
+
       isUndoRedoAction.current = true;
       const newIndex = prev.index - 1;
       const prevPages = JSON.parse(prev.history[newIndex]);
-      
+
       setPages(prevPages);
-      
+
       setTimeout(() => {
         isUndoRedoAction.current = false;
       }, 100);
@@ -471,13 +488,13 @@ export function InvitationEditor() {
   const redo = () => {
     setHistoryState((prev) => {
       if (prev.index >= prev.history.length - 1) return prev;
-      
+
       isUndoRedoAction.current = true;
       const newIndex = prev.index + 1;
       const nextPages = JSON.parse(prev.history[newIndex]);
-      
+
       setPages(nextPages);
-      
+
       setTimeout(() => {
         isUndoRedoAction.current = false;
       }, 100);
@@ -500,7 +517,7 @@ export function InvitationEditor() {
     });
   };
 
-  const handleAddShape = (shapeType: 'rect' | 'circle' | 'triangle') => {
+  const handleAddShape = (shapeType: "rect" | "circle" | "triangle") => {
     const canvas = canvasInstances[currentPage];
     if (!canvas) return;
 
@@ -512,13 +529,13 @@ export function InvitationEditor() {
       id: `shape-${Date.now()}`,
     };
 
-    if (shapeType === 'rect') {
+    if (shapeType === "rect") {
       shape = new fabric.Rect({
         ...commonProps,
         width: 100,
         height: 100,
       });
-    } else if (shapeType === 'circle') {
+    } else if (shapeType === "circle") {
       shape = new fabric.Circle({
         ...commonProps,
         radius: 50,
@@ -537,7 +554,7 @@ export function InvitationEditor() {
 
     const newShape: ShapeElement = {
       id: (shape as any).id,
-      type: 'shape',
+      type: "shape",
       shapeType,
       left: 100,
       top: 100,
@@ -571,7 +588,9 @@ export function InvitationEditor() {
     });
     canvas.renderAll();
 
-    const idsToUpdate = activeObjects.map((obj: any) => obj.id).filter(id => id && id !== "unknown");
+    const idsToUpdate = activeObjects
+      .map((obj: any) => obj.id)
+      .filter((id) => id && id !== "unknown");
 
     setPages((prevPages) => {
       const updated = prevPages.map((p) => {
@@ -592,7 +611,8 @@ export function InvitationEditor() {
   };
 
   const handleAddPage = () => {
-    const newId = pages.length > 0 ? Math.max(...pages.map(p => p.id)) + 1 : 1;
+    const newId =
+      pages.length > 0 ? Math.max(...pages.map((p) => p.id)) + 1 : 1;
     const firstPage = pages[0] || {};
     const newPage = {
       id: newId,
@@ -607,10 +627,9 @@ export function InvitationEditor() {
     saveToHistory(updated);
   };
 
-
   const handleRemovePage = (id: number) => {
     if (pages.length <= 1) return;
-    const updated = pages.filter(p => p.id !== id);
+    const updated = pages.filter((p) => p.id !== id);
     setPages(updated);
     if (currentPage === id) {
       setCurrentPage(updated[0].id);
@@ -618,16 +637,22 @@ export function InvitationEditor() {
     saveToHistory(updated);
   };
 
-  const handleMovePage = (id: number, direction: 'left' | 'right') => {
-    const index = pages.findIndex(p => p.id === id);
-    if (direction === 'left' && index > 0) {
+  const handleMovePage = (id: number, direction: "left" | "right") => {
+    const index = pages.findIndex((p) => p.id === id);
+    if (direction === "left" && index > 0) {
       const updated = [...pages];
-      [updated[index], updated[index - 1]] = [updated[index - 1], updated[index]];
+      [updated[index], updated[index - 1]] = [
+        updated[index - 1],
+        updated[index],
+      ];
       setPages(updated);
       saveToHistory(updated);
-    } else if (direction === 'right' && index < pages.length - 1) {
+    } else if (direction === "right" && index < pages.length - 1) {
       const updated = [...pages];
-      [updated[index], updated[index + 1]] = [updated[index + 1], updated[index]];
+      [updated[index], updated[index + 1]] = [
+        updated[index + 1],
+        updated[index],
+      ];
       setPages(updated);
       saveToHistory(updated);
     }
@@ -825,16 +850,16 @@ export function InvitationEditor() {
             if (!p.elements && p.canvasData && p.canvasData.objects) {
               const elements: any[] = [];
 
-                  // Helper to extract editable elements from canvas objects
-                  const extractElements = (objects: any[], parentId?: string) => {
-                    objects.forEach((obj: any, index: number) => {
-                      const type = obj.type?.toLowerCase();
+              // Helper to extract editable elements from canvas objects
+              const extractElements = (objects: any[], parentId?: string) => {
+                objects.forEach((obj: any, index: number) => {
+                  const type = obj.type?.toLowerCase();
 
-                      // Ensure EVERY object has a STABLE ID in the JSON
-                      if (!obj.id) {
-                        obj.id = parentId ? `${parentId}-${index}` : `obj-${index}`;
-                      }
-                      const id = obj.id;
+                  // Ensure EVERY object has a STABLE ID in the JSON
+                  if (!obj.id) {
+                    obj.id = parentId ? `${parentId}-${index}` : `obj-${index}`;
+                  }
+                  const id = obj.id;
 
                   // Add ALL objects to the elements list to track them in state
                   if (
@@ -890,9 +915,9 @@ export function InvitationEditor() {
                     });
                   }
 
-                      if (obj.objects) {
-                        extractElements(obj.objects, id);
-                      }
+                  if (obj.objects) {
+                    extractElements(obj.objects, id);
+                  }
                 });
               };
 
@@ -906,7 +931,7 @@ export function InvitationEditor() {
             const firstPageId = initializedPages[0].id;
             setPages(initializedPages);
             setCurrentPage((prev) => (prev === 1 ? firstPageId : prev));
-            
+
             // Set initial history
             setHistoryState({
               history: [JSON.stringify(initializedPages)],
@@ -926,164 +951,185 @@ export function InvitationEditor() {
     loadProject();
   }, []);
 
-  const handleElementSelect = useCallback((
-    elementId: string,
-    position: { x: number; y: number; width: number; height: number },
-  ) => {
-    if (!elementId || elementId === "") {
-      setSelectedElement(null);
-      setElementPosition(null);
-      return;
-    }
-    setSelectedElement(elementId);
-    setElementPosition(position);
-  }, []);
-
-  const handleElementDoubleClick = useCallback((
-    elementId: string,
-    position: { x: number; y: number; width: number; height: number },
-    fabricObj?: any,
-  ) => {
-    if (!elementId || elementId === "") return;
-
-    // Find in state first (to preserve ID and basic type if possible)
-    let element = pages.map(p => p.elements || []).flat().find((e: any) => e.id === elementId);
-
-    // Always fetch current values from the actual canvas object (ground truth)
-    if (fabricObj) {
-      const type = fabricObj.type?.toLowerCase();
-      if (type === "text" || type === "itext" || type === "textbox") {
-        let content = fabricObj.text || "";
-        if (type === "textbox" && fabricObj._textLines) {
-          content = fabricObj._textLines
-            .map((line: string[]) => line.join(""))
-            .join("\n");
-        }
-        element = {
-          ...(element || {}),
-          id: elementId,
-          type: "text",
-          content: content,
-          left: fabricObj.left,
-          top: fabricObj.top,
-          fontSize: fabricObj.fontSize,
-          fontFamily: fabricObj.fontFamily,
-          color: (fabricObj.fill as string) || "#000000",
-          bold: fabricObj.fontWeight === "bold",
-          italic: fabricObj.fontStyle === "italic",
-          underline: fabricObj.underline,
-          align: fabricObj.textAlign || "left",
-          lineHeight: fabricObj.lineHeight || 1.2,
-        };
-      } else if (type === "image") {
-        const src =
-          fabricObj.getSrc?.() ||
-          fabricObj._element?.src ||
-          fabricObj.src ||
-          "";
-        element = {
-          ...(element || {}),
-          id: elementId,
-          type: "image",
-          url: src,
-          left: fabricObj.left,
-          top: fabricObj.top,
-          width: fabricObj.width * (fabricObj.scaleX || 1),
-          height: fabricObj.height * (fabricObj.scaleY || 1),
-          rotation: fabricObj.angle,
-          brightness: 100, // Filters (if implemented)
-          contrast: 100,
-          saturation: 100,
-        };
+  const handleElementSelect = useCallback(
+    (
+      elementId: string,
+      position: { x: number; y: number; width: number; height: number },
+    ) => {
+      if (!elementId || elementId === "") {
+        setSelectedElement(null);
+        setElementPosition(null);
+        return;
       }
-    }
-
-    if (element) {
+      setSelectedElement(elementId);
       setElementPosition(position);
-      if (element.type === "text") {
-        setEditingText(element as TextElement);
-      } else if (element.type === "image") {
-        setEditingImage(element as ImageElement);
+    },
+    [],
+  );
+
+  const handleElementDoubleClick = useCallback(
+    (
+      elementId: string,
+      position: { x: number; y: number; width: number; height: number },
+      fabricObj?: any,
+    ) => {
+      if (!elementId || elementId === "") return;
+
+      // Find in state first (to preserve ID and basic type if possible)
+      let element = pages
+        .map((p) => p.elements || [])
+        .flat()
+        .find((e: any) => e.id === elementId);
+
+      // Always fetch current values from the actual canvas object (ground truth)
+      if (fabricObj) {
+        const type = fabricObj.type?.toLowerCase();
+        if (type === "text" || type === "itext" || type === "textbox") {
+          let content = fabricObj.text || "";
+          if (type === "textbox" && fabricObj._textLines) {
+            content = fabricObj._textLines
+              .map((line: string[]) => line.join(""))
+              .join("\n");
+          }
+          element = {
+            ...(element || {}),
+            id: elementId,
+            type: "text",
+            content: content,
+            left: fabricObj.left,
+            top: fabricObj.top,
+            fontSize: fabricObj.fontSize,
+            fontFamily: fabricObj.fontFamily,
+            color: (fabricObj.fill as string) || "#000000",
+            bold: fabricObj.fontWeight === "bold",
+            italic: fabricObj.fontStyle === "italic",
+            underline: fabricObj.underline,
+            align: fabricObj.textAlign || "left",
+            lineHeight: fabricObj.lineHeight || 1.2,
+          };
+        } else if (type === "image") {
+          const src =
+            fabricObj.getSrc?.() ||
+            fabricObj._element?.src ||
+            fabricObj.src ||
+            "";
+          element = {
+            ...(element || {}),
+            id: elementId,
+            type: "image",
+            url: src,
+            left: fabricObj.left,
+            top: fabricObj.top,
+            width: fabricObj.width * (fabricObj.scaleX || 1),
+            height: fabricObj.height * (fabricObj.scaleY || 1),
+            rotation: fabricObj.angle,
+            brightness: 100, // Filters (if implemented)
+            contrast: 100,
+            saturation: 100,
+          };
+        }
       }
-    }
-  }, [pages]);
 
-  const handleTextSave = useCallback((updatedText: TextElement) => {
-    setPages((prevPages) => {
-      return prevPages.map((p) => {
-        if (p.id === currentPage) {
-          const elements = p.elements || [];
-          const exists = elements.some((e: any) => e.id === updatedText.id);
-          return {
-            ...p,
-            elements: exists
+      if (element) {
+        setElementPosition(position);
+        if (element.type === "text") {
+          setEditingText(element as TextElement);
+        } else if (element.type === "image") {
+          setEditingImage(element as ImageElement);
+        }
+      }
+    },
+    [pages],
+  );
+
+  const handleTextSave = useCallback(
+    (updatedText: TextElement) => {
+      setPages((prevPages) => {
+        return prevPages.map((p) => {
+          if (p.id === currentPage) {
+            const elements = p.elements || [];
+            const exists = elements.some((e: any) => e.id === updatedText.id);
+            return {
+              ...p,
+              elements: exists
+                ? elements.map((e: any) =>
+                    e.id === updatedText.id ? updatedText : e,
+                  )
+                : [...elements, updatedText],
+            };
+          }
+          return p;
+        });
+      });
+      setEditingText(null);
+    },
+    [currentPage],
+  );
+
+  const handleTextUpdate = useCallback(
+    (updatedText: TextElement) => {
+      setPages((prevPages) => {
+        return prevPages.map((p) => {
+          if (p.id === currentPage) {
+            const elements = p.elements || [];
+            return {
+              ...p,
+              elements: elements.map((e: any) =>
+                e.id === updatedText.id ? { ...updatedText } : e,
+              ),
+            };
+          }
+          return p;
+        });
+      });
+    },
+    [currentPage],
+  );
+
+  const handleImageUpdate = useCallback(
+    (updatedImage: ImageElement) => {
+      setPages((prevPages) => {
+        return prevPages.map((p) => {
+          if (p.id === currentPage) {
+            const elements = p.elements || [];
+            const exists = elements.some((e: any) => e.id === updatedImage.id);
+            const updatedElements = exists
               ? elements.map((e: any) =>
-                  e.id === updatedText.id ? updatedText : e,
+                  e.id === updatedImage.id ? { ...updatedImage } : e,
                 )
-              : [...elements, updatedText],
-          };
-        }
-        return p;
-      });
-    });
-    setEditingText(null);
-  }, [currentPage]);
+              : [...elements, { ...updatedImage }];
 
-  const handleTextUpdate = useCallback((updatedText: TextElement) => {
-    setPages((prevPages) => {
-      return prevPages.map((p) => {
-        if (p.id === currentPage) {
-          const elements = p.elements || [];
-          return {
-            ...p,
-            elements: elements.map((e: any) =>
-              e.id === updatedText.id ? { ...updatedText } : e,
-            ),
-          };
-        }
-        return p;
+            return {
+              ...p,
+              elements: updatedElements,
+            };
+          }
+          return p;
+        });
       });
-    });
-  }, [currentPage]);
+      setEditingImage({ ...updatedImage });
+    },
+    [currentPage],
+  );
 
-  const handleImageUpdate = useCallback((updatedImage: ImageElement) => {
-    setPages((prevPages) => {
-      return prevPages.map((p) => {
-        if (p.id === currentPage) {
-          const elements = p.elements || [];
-          const exists = elements.some((e: any) => e.id === updatedImage.id);
-          const updatedElements = exists
-            ? elements.map((e: any) =>
-                e.id === updatedImage.id ? { ...updatedImage } : e,
-              )
-            : [...elements, { ...updatedImage }];
-
-          return {
-            ...p,
-            elements: updatedElements,
-          };
-        }
-        return p;
+  const handleImageDelete = useCallback(
+    (imageId: string) => {
+      setPages((prevPages) => {
+        return prevPages.map((p) => {
+          if (p.id === currentPage) {
+            return {
+              ...p,
+              elements: (p.elements || []).filter((e: any) => e.id !== imageId),
+            };
+          }
+          return p;
+        });
       });
-    });
-    setEditingImage({ ...updatedImage });
-  }, [currentPage]);
-
-  const handleImageDelete = useCallback((imageId: string) => {
-    setPages((prevPages) => {
-      return prevPages.map((p) => {
-        if (p.id === currentPage) {
-          return {
-            ...p,
-            elements: (p.elements || []).filter((e: any) => e.id !== imageId),
-          };
-        }
-        return p;
-      });
-    });
-    setEditingImage(null);
-    setSelectedElement(null);
-  }, [currentPage]);
+      setEditingImage(null);
+      setSelectedElement(null);
+    },
+    [currentPage],
+  );
 
   const handleModalClose = useCallback(() => {
     setEditingText(null);
@@ -1157,7 +1203,6 @@ export function InvitationEditor() {
             height: p.height,
             backgroundColor: p.backgroundColor || "#ffffff",
           });
-
 
           await staticCanvas.loadFromJSON(p.canvasData);
           staticCanvas.renderAll();
@@ -1261,9 +1306,9 @@ export function InvitationEditor() {
         return;
       }
     }
-    
+
     if (currentStep < 3) {
-      setCurrentStep(v => v + 1);
+      setCurrentStep((v) => v + 1);
     } else {
       await downloadPDF();
     }
@@ -1279,10 +1324,9 @@ export function InvitationEditor() {
     }
 
     if (currentStep > 1) {
-      setCurrentStep(v => v - 1);
+      setCurrentStep((v) => v - 1);
     }
   };
-
 
   const handleAddText = () => {
     const canvas = canvasInstances[currentPage];
@@ -1444,7 +1488,6 @@ export function InvitationEditor() {
         break;
     }
 
-
     activeObject.setCoords();
     canvas.renderAll();
 
@@ -1575,15 +1618,13 @@ export function InvitationEditor() {
     }
   };
 
-
   const handleSelectBackground = (id: string) => {
     setSelectedBackground(id);
-    const bg = backgrounds.find(b => b.id === id);
+    const bg = backgrounds.find((b) => b.id === id);
     if (!bg?.isUpload) {
       handleBackgroundColorChange(bg?.color?.match(/#\w+/)?.[0] || "#ffffff");
     }
   };
-
 
   const getActionButton = () => {
     if (currentStep === 1) return "Next";
@@ -1599,15 +1640,15 @@ export function InvitationEditor() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#E8F1F8]">
-
-
       {/* Stepper */}
       <div className="w-full max-w-4xl mx-auto pt-4 pb-12 px-6">
         <div className="relative flex justify-between">
           <div className="absolute top-5 left-0 w-full h-0.5 bg-gray-200 -z-0">
             <div
               className="h-full bg-[#1C75BC] transition-all duration-300"
-              style={{ width: `${((currentStep - 1) / (steps.length - 1)) * 100}%` }}
+              style={{
+                width: `${((currentStep - 1) / (steps.length - 1)) * 100}%`,
+              }}
             ></div>
           </div>
 
@@ -1638,48 +1679,66 @@ export function InvitationEditor() {
       {currentStep === 1 && (
         <div className="flex-1 flex flex-col items-center p-8">
           <div className="w-full max-w-6xl flex justify-between items-center mb-8 px-4">
-            <Button onClick={handleBack} disabled={currentStep === 1} variant="outline" className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold">Back</Button>
-            <Button onClick={handleNext} className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold">Next</Button>
+            <Button
+              onClick={handleBack}
+              disabled={currentStep === 1}
+              variant="outline"
+              className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold"
+            >
+              Back
+            </Button>
+            <Button
+              onClick={handleNext}
+              className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold"
+            >
+              Next
+            </Button>
           </div>
           <div className="w-full max-w-6xl bg-white rounded-xl border border-gray-100 p-12">
-            <h2 className="text-xl font-bold text-gray-800 mb-8">Step 1 - Choose your background</h2>
+            <h2 className="text-xl font-bold text-gray-800 mb-8">
+              Step 1 - Choose your background
+            </h2>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
-               {backgrounds.map(bg => (
-                 <div 
-                   key={bg.id}
-                   onClick={() => handleSelectBackground(bg.id)}
-                   className={`relative cursor-pointer group transition-all rounded-lg overflow-hidden border-2 ${selectedBackground === bg.id ? "border-[#1C75BC]" : "border-gray-200 hover:border-blue-300"}`}
-                 >
-                    <div className={`aspect-[3/4] ${bg.color} flex items-center justify-center`}>
-                       {bg.isUpload ? (
-                         <div className="flex flex-col items-center gap-4">
-                           <div className="w-16 h-20 bg-gray-100 rounded flex items-center justify-center relative shadow-sm">
-                             <div className="text-[10px] font-bold text-red-500">PDF</div>
-                             <div className="absolute -bottom-2 -right-2">
-                               <Plus className="w-5 h-5 text-blue-500" />
-                             </div>
-                           </div>
-                           <CloudUploadModal 
-                                isOpen={isImagePickerOpen} 
-                                onClose={() => setIsImagePickerOpen(false)} 
-                                onUpload={handleImageUpload} 
-                            />
-                         </div>
-                       ) : (
-                         <div className="w-16 h-24 border-2 border-white/50 rounded-full opacity-40" />
-                       )}
-                    </div>
-                    <div className="bg-[#1C75BC] text-white py-2 text-center text-xs font-bold uppercase tracking-wide">
-                      {bg.name}
-                    </div>
-                 </div>
-               ))}
+              {backgrounds.map((bg) => (
+                <div
+                  key={bg.id}
+                  onClick={() => handleSelectBackground(bg.id)}
+                  className={`relative cursor-pointer group transition-all rounded-lg overflow-hidden border-2 ${selectedBackground === bg.id ? "border-[#1C75BC]" : "border-gray-200 hover:border-blue-300"}`}
+                >
+                  <div
+                    className={`aspect-[3/4] ${bg.color} flex items-center justify-center`}
+                  >
+                    {bg.isUpload ? (
+                      <div className="flex flex-col items-center gap-4">
+                        <div className="w-16 h-20 bg-gray-100 rounded flex items-center justify-center relative shadow-sm">
+                          <div className="text-[10px] font-bold text-red-500">
+                            PDF
+                          </div>
+                          <div className="absolute -bottom-2 -right-2">
+                            <Plus className="w-5 h-5 text-blue-500" />
+                          </div>
+                        </div>
+                        <CloudUploadModal
+                          isOpen={isImagePickerOpen}
+                          onClose={() => setIsImagePickerOpen(false)}
+                          onUpload={handleImageUpload}
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-16 h-24 border-2 border-white/50 rounded-full opacity-40" />
+                    )}
+                  </div>
+                  <div className="bg-[#1C75BC] text-white py-2 text-center text-xs font-bold uppercase tracking-wide">
+                    {bg.name}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
           <div className="mt-12">
-            <Button 
-                onClick={handleNext}
-                className="px-24 py-6 bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold text-xl rounded-md"
+            <Button
+              onClick={handleNext}
+              className="px-24 py-6 bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold text-xl rounded-md"
             >
               Next
             </Button>
@@ -1690,9 +1749,22 @@ export function InvitationEditor() {
       {currentStep === 2 && (
         <>
           <div className="w-full max-w-6xl mx-auto flex justify-between items-center py-4 px-8 border-b border-gray-200 bg-white">
-            <Button onClick={handleBack} variant="outline" className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold">Back</Button>
-            <span className="text-gray-500 font-bold text-lg uppercase tracking-widest">Step 2 - Personalize Your Design</span>
-            <Button onClick={handleNext} className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold">Next</Button>
+            <Button
+              onClick={handleBack}
+              variant="outline"
+              className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold"
+            >
+              Back
+            </Button>
+            <span className="text-gray-500 font-bold text-lg uppercase tracking-widest">
+              Step 2 - Personalize Your Design
+            </span>
+            <Button
+              onClick={handleNext}
+              className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold"
+            >
+              Next
+            </Button>
           </div>
           {/* Page Thumbnails */}
           <div className="flex justify-center items-center gap-4 py-6 px-4 overflow-x-auto custom-scrollbar">
@@ -1711,31 +1783,34 @@ export function InvitationEditor() {
               }
 
               return (
-                <div key={p.id} className="text-center flex-shrink-0 group relative">
+                <div
+                  key={p.id}
+                  className="text-center flex-shrink-0 group relative"
+                >
                   <div className="absolute -top-2 left-0 right-0 flex justify-between px-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
                     <button
                       disabled={index === 0}
-                      onClick={() => handleMovePage(p.id, 'left')}
+                      onClick={() => handleMovePage(p.id, "left")}
                       className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
                     >
                       <ChevronLeft className="w-3 h-3" />
                     </button>
                     <div className="flex gap-1">
-                        {pages.length > 1 && (
-                            <button
-                                onClick={() => handleRemovePage(p.id)}
-                                className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-red-400 hover:text-red-600"
-                            >
-                                <X className="w-2.5 h-2.5" />
-                            </button>
-                        )}
+                      {pages.length > 1 && (
                         <button
-                        disabled={index === pages.length - 1}
-                        onClick={() => handleMovePage(p.id, 'right')}
-                        className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
+                          onClick={() => handleRemovePage(p.id)}
+                          className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-red-400 hover:text-red-600"
                         >
-                        <ChevronRight className="w-3 h-3" />
+                          <X className="w-2.5 h-2.5" />
                         </button>
+                      )}
+                      <button
+                        disabled={index === pages.length - 1}
+                        onClick={() => handleMovePage(p.id, "right")}
+                        className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
+                      >
+                        <ChevronRight className="w-3 h-3" />
+                      </button>
                     </div>
                   </div>
 
@@ -1767,14 +1842,16 @@ export function InvitationEditor() {
                 </div>
               );
             })}
-            
+
             <button
               onClick={handleAddPage}
               className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded hover:border-blue-400 hover:bg-blue-50 transition-all group flex-shrink-0"
               title="Add New Page"
             >
               <Plus className="w-6 h-6 text-gray-400 group-hover:text-blue-500" />
-              <span className="text-[10px] mt-1 text-gray-400 group-hover:text-blue-500 font-medium">Add Page</span>
+              <span className="text-[10px] mt-1 text-gray-400 group-hover:text-blue-500 font-medium">
+                Add Page
+              </span>
             </button>
           </div>
 
@@ -1792,7 +1869,9 @@ export function InvitationEditor() {
                       selectedElement={selectedElement}
                       onElementSelect={handleElementSelect}
                       onElementDoubleClick={handleElementDoubleClick}
-                      onCanvasReady={(canvas) => handleCanvasReady(p.id, canvas)}
+                      onCanvasReady={(canvas) =>
+                        handleCanvasReady(p.id, canvas)
+                      }
                       zoom={zoom}
                     />
                   </div>
@@ -1800,283 +1879,123 @@ export function InvitationEditor() {
               </div>
 
               {/* Toolbar */}
-              <div 
-                className="fixed flex flex-col bg-white shadow-2xl rounded-xl overflow-hidden border border-gray-200 z-[200] max-h-[90vh] overflow-y-auto custom-scrollbar"
+              <div
+                className="fixed flex flex-col bg-white shadow-2xl rounded-xl overflow-hidden border border-gray-200 z-[200]"
                 style={{
                   left: `${sideToolsPos.x}px`,
                   top: `${sideToolsPos.y}px`,
-                  width: "144px"
+                  width: "220px",
                 }}
               >
-                <div className="h-6 flex items-center justify-center bg-gray-50 cursor-move border-b border-gray-100" onMouseDown={handleSideToolsDrag}>
-                  <div className="w-6 h-1 bg-gray-300 rounded-full" />
+                <div
+                  className="h-8 flex items-center justify-center bg-gray-50 cursor-move border-b border-gray-100"
+                  onMouseDown={handleSideToolsDrag}
+                >
+                  <div className="w-8 h-1 bg-gray-300 rounded-full" />
                 </div>
-                <div className="grid grid-cols-3 border-b border-gray-100">
-                  <button onClick={undo} disabled={historyState.index <= 0} className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-r border-b border-gray-50 disabled:opacity-30"><Undo2 className="w-5 h-5 text-gray-500" /></button>
-                  <button onClick={redo} disabled={historyState.index >= historyState.history.length - 1} className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-r border-b border-gray-50 disabled:opacity-30"><Redo2 className="w-5 h-5 text-gray-500" /></button>
-                  <button onClick={() => setShowLayers(!showLayers)} className={`w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-b border-gray-50 ${showLayers ? "bg-blue-50" : ""}`}><Layers className={`w-5 h-5 ${showLayers ? "text-blue-500" : "text-gray-500"}`} /></button>
-                  <button onClick={handleCopy} disabled={!selectedElement} className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-r border-b border-gray-50 disabled:opacity-30"><Copy className="w-5 h-5 text-gray-500" /></button>
-                  <button onClick={handlePaste} disabled={!clipboard || clipboard.length === 0} className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-r border-b border-gray-50 disabled:opacity-30"><ClipboardPaste className="w-5 h-5 text-gray-500" /></button>
-                  <button onClick={handleToggleVisibility} className="w-12 h-12 flex items-center justify-center hover:bg-red-50 border-b border-gray-50 disabled:opacity-30" disabled={!selectedElement}><Trash2 className="w-5 h-5 text-gray-500" /></button>
-                  <button onClick={handleAddText} className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-r border-b border-gray-50"><Type className="w-5 h-5 text-gray-500" /></button>
-                  <button onClick={() => setIsImagePickerOpen(true)} className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-r border-b border-gray-50"><LucideImage className="w-5 h-5 text-gray-500" /></button>
-                  <div className="relative group overflow-hidden w-12 h-12 border-b border-gray-50">
-                    <button className="w-full h-full flex items-center justify-center hover:bg-gray-50">
-                      <Palette className="w-5 h-5 text-gray-500" />
-                      <input type="color" className="absolute inset-0 opacity-0 cursor-pointer w-full h-full scale-[2]" value={pages.find(p => p.id === currentPage)?.backgroundColor || "#ffffff"} onChange={(e) => handleBackgroundColorChange(e.target.value)} />
+
+                <div className="px-3 py-2 text-[11px] font-semibold text-gray-500 border-b border-gray-100 uppercase tracking-wide">
+                  Quick Tools
+                </div>
+
+                <div className="p-2 space-y-1">
+                  <button
+                    onClick={undo}
+                    disabled={historyState.index <= 0}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <Undo2 className="w-4 h-4 text-gray-500" />
+                    Undo
+                  </button>
+
+                  <button
+                    onClick={redo}
+                    disabled={
+                      historyState.index >= historyState.history.length - 1
+                    }
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <Redo2 className="w-4 h-4 text-gray-500" />
+                    Redo
+                  </button>
+
+                  <button
+                    onClick={handleAddText}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <Type className="w-4 h-4 text-gray-500" />
+                    Add Text
+                  </button>
+
+                  <button
+                    onClick={() => setIsImagePickerOpen(true)}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <LucideImage className="w-4 h-4 text-gray-500" />
+                    Add Photo
+                  </button>
+
+                  <button
+                    onClick={handleToggleVisibility}
+                    disabled={!selectedElement}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <Trash2 className="w-4 h-4 text-gray-500" />
+                    Delete Selected
+                  </button>
+                </div>
+
+                <div className="px-3 py-2 text-[11px] font-semibold text-gray-500 border-y border-gray-100 uppercase tracking-wide bg-gray-50/50">
+                  View
+                </div>
+
+                <div className="p-2 space-y-1">
+                  <div className="h-10 px-3 rounded-md border border-gray-200 bg-white flex items-center justify-between text-sm text-gray-700">
+                    <span className="flex items-center gap-2">
+                      <Maximize2 className="w-4 h-4 text-gray-500" />
+                      Zoom
+                    </span>
+                    <span className="font-semibold">
+                      {Math.round(zoom * 100)}%
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1">
+                    <button
+                      onClick={handleZoomOut}
+                      className="h-9 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center"
+                      title="Zoom Out"
+                    >
+                      <ZoomOut className="w-4 h-4 text-gray-600" />
+                    </button>
+                    <button
+                      onClick={handleZoomReset}
+                      className="h-9 rounded-md border border-gray-200 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-700"
+                      title="Reset View"
+                    >
+                      100%
+                    </button>
+                    <button
+                      onClick={handleZoomIn}
+                      className="h-9 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center"
+                      title="Zoom In"
+                    >
+                      <ZoomIn className="w-4 h-4 text-gray-600" />
                     </button>
                   </div>
                 </div>
-            <div className="grid grid-cols-3 border-b border-gray-100 bg-gray-50/10">
-              <button
-                onClick={handleDuplicate}
-                disabled={!selectedElement}
-                className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-r border-b border-gray-50 group disabled:opacity-30"
-                title="Duplicate Object (Ctrl+D)"
-              >
-                <div className="relative">
-                  <Copy className="w-5 h-5 text-purple-500 group-hover:text-purple-600 transition-colors" />
-                  <Plus className="w-2 h-2 absolute -top-1 -right-1 text-purple-600 bg-white rounded-full" />
-                </div>
-              </button>
-              <button
-                onClick={() => {
-                  const current = pages.find(p => p.id === currentPage)?.elements?.find((el: any) => el.id === selectedElement)?.opacity || 1;
-                  handleElementOpacityChange(Math.max(current - 0.1, 0.1));
-                }}
-                disabled={!selectedElement}
-                className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-r border-b border-gray-50 group disabled:opacity-30"
-                title="Decrease Opacity"
-              >
-                <div className="relative">
-                    <Sun className="w-4 h-4 text-amber-400" />
-                    <Minus className="w-2.5 h-2.5 absolute -top-1 -right-2 text-red-500" />
-                </div>
-              </button>
-              <button
-                onClick={() => {
-                  const current = pages.find(p => p.id === currentPage)?.elements?.find((el: any) => el.id === selectedElement)?.opacity || 1;
-                  handleElementOpacityChange(Math.min(current + 0.1, 1));
-                }}
-                disabled={!selectedElement}
-                className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-b border-gray-50 group disabled:opacity-30"
-                title="Increase Opacity"
-              >
-                <div className="relative">
-                    <Sun className="w-5 h-5 text-amber-500" />
-                    <Plus className="w-2.5 h-2.5 absolute -top-1 -right-2 text-green-500" />
-                </div>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 border-b border-gray-100 bg-gray-50/10">
-              <button
-                onClick={handleZoomOut}
-                className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-r border-gray-50 group"
-                title="Zoom Out"
-              >
-                <ZoomOut className="w-5 h-5 text-gray-500 group-hover:text-blue-500 transition-colors" />
-              </button>
-              <button
-                onClick={handleZoomReset}
-                className="w-12 h-12 flex flex-col items-center justify-center hover:bg-white border-r border-gray-50 group"
-                title="Reset View"
-              >
-                <Maximize2 className="w-4 h-4 text-gray-500 group-hover:text-blue-500 transition-colors" />
-                <span className="text-[10px] font-bold text-gray-700 group-hover:text-blue-500 leading-none mt-0.5">{Math.round(zoom * 100)}%</span>
-              </button>
-              <button
-                onClick={handleZoomIn}
-                className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 group"
-                title="Zoom In"
-              >
-                <ZoomIn className="w-5 h-5 text-gray-500 group-hover:text-blue-500 transition-colors" />
-              </button>
-            </div>
-
-            {/* Shapes Grid */}
-            <div className="grid grid-cols-3 border-b border-gray-100 bg-gray-50/20">
-              <button
-                onClick={() => handleAddShape('rect')}
-                className="w-12 h-12 flex items-center justify-center hover:bg-white border-r border-gray-50 group"
-                title="Rectangle"
-              >
-                <Square className="w-5 h-5 text-gray-500 group-hover:text-blue-500" />
-              </button>
-              <button
-                onClick={() => handleAddShape('circle')}
-                className="w-12 h-12 flex items-center justify-center hover:bg-white border-r border-gray-50 group"
-                title="Circle"
-              >
-                <LucideImage className="w-5 h-5 text-gray-500 group-hover:text-blue-500" />
-              </button>
-              <button
-                onClick={() => handleAddShape('triangle')}
-                className="w-12 h-12 flex items-center justify-center hover:bg-white group"
-                title="Triangle"
-              >
-                <TriangleIcon className="w-5 h-5 text-gray-500 group-hover:text-blue-500" />
-              </button>
-            </div>
-
-            {/* Element Fill Color - Only show when element is selected */}
-            {selectedElement && (
-                <div className="relative group overflow-hidden">
-                <button
-                    className="w-12 h-12 flex items-center justify-center hover:bg-gray-50 border-b border-gray-100 group transition-colors"
-                    title="Element Fill Color"
-                >
-                    <div 
-                        className="w-5 h-5 rounded-sm border border-gray-200" 
-                        style={{ 
-                            backgroundColor: pages.find(p => p.id === currentPage)?.elements?.find((el: any) => el.id === selectedElement)?.fill || 
-                                           pages.find(p => p.id === currentPage)?.elements?.find((el: any) => el.id === selectedElement)?.color || 
-                                           "#3b82f6" 
-                        }} 
-                    />
-                    <input
-                        type="color"
-                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full scale-[2]"
-                        value={pages.find(p => p.id === currentPage)?.elements?.find((el: any) => el.id === selectedElement)?.fill || 
-                               pages.find(p => p.id === currentPage)?.elements?.find((el: any) => el.id === selectedElement)?.color || 
-                               "#3b82f6"}
-                        onChange={(e) => handleElementColorChange(e.target.value)}
-                    />
-                </button>
-                </div>
-            )}
-
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleAddImage}
-              className="hidden"
-              accept="image/*"
-            />
-
-            {/* Alignment Tools - Only show when an element is selected */}
-            {selectedElement && (
-              <>
-                {/* Object Positioning Alignment */}
-                <div className="flex flex-col border-t border-gray-100 bg-gray-50/50">
-                    <div className="grid grid-cols-3 gap-0">
-                      <button
-                        onClick={() => handleAlign("left")}
-                        className="w-12 h-12 flex items-center justify-center hover:bg-white group"
-                        title="Align Left"
-                      >
-                        <AlignLeft className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
-                      </button>
-                      <button
-                        onClick={() => handleAlign("center")}
-                        className="w-12 h-12 flex items-center justify-center hover:bg-white group border-x border-gray-100"
-                        title="Align Center (H)"
-                      >
-                        <CenterHorizontal className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
-                      </button>
-                      <button
-                        onClick={() => handleAlign("right")}
-                        className="w-12 h-12 flex items-center justify-center hover:bg-white group"
-                        title="Align Right"
-                      >
-                        <AlignRight className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-0 border-t border-gray-100">
-                      <button
-                        onClick={() => handleAlign("top")}
-                        className="w-12 h-12 flex items-center justify-center hover:bg-white group"
-                        title="Align Top"
-                      >
-                        <AlignTop className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
-                      </button>
-                      <button
-                        onClick={() => handleAlign("middle")}
-                        className="w-12 h-12 flex items-center justify-center hover:bg-white group border-x border-gray-100"
-                        title="Align Middle (V)"
-                      >
-                        <AlignMiddle className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
-                      </button>
-                      <button
-                        onClick={() => handleAlign("bottom")}
-                        className="w-12 h-12 flex items-center justify-center hover:bg-white group"
-                        title="Align Bottom"
-                      >
-                        <AlignBottom className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
-                      </button>
-                    </div>
-
-                    <button
-                        onClick={() => handleAlign("both")}
-                        className="w-full h-12 flex items-center justify-center hover:bg-white border-t border-gray-100 group transition-colors font-medium text-[10px] gap-2"
-                        title="Center on Canvas"
-                      >
-                        <CenterIcon className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
-                        <span className="text-gray-400 group-hover:text-blue-500">Center Both</span>
-                    </button>
-
-                    {/* Text Alignment - Only for TextElements */}
-                    {pages.find(p => p.id === currentPage)?.elements?.find((el: any) => el.id === selectedElement)?.type === "text" && (
-                    <div className="grid grid-cols-4 border-t border-gray-100 bg-gray-50/50">
-                        <button
-                        onClick={() => handleTextPropertyChange("textAlign", "left")}
-                        className="w-full h-10 flex items-center justify-center hover:bg-white group border-r border-gray-100"
-                        title="Text Align Left"
-                        >
-                        <AlignLeft className="w-3.5 h-3.5 text-gray-400 group-hover:text-blue-500" />
-                        </button>
-                        <button
-                        onClick={() => handleTextPropertyChange("textAlign", "center")}
-                        className="w-full h-10 flex items-center justify-center hover:bg-white group border-r border-gray-100"
-                        title="Text Align Center"
-                        >
-                        <AlignCenter className="w-3.5 h-3.5 text-gray-400 group-hover:text-blue-500" />
-                        </button>
-                        <button
-                        onClick={() => handleTextPropertyChange("textAlign", "right")}
-                        className="w-full h-10 flex items-center justify-center hover:bg-white group border-r border-gray-100"
-                        title="Text Align Right"
-                        >
-                        <AlignRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-blue-500" />
-                        </button>
-                        <button
-                        onClick={() => handleTextPropertyChange("textAlign", "justify")}
-                        className="w-full h-10 flex items-center justify-center hover:bg-white group"
-                        title="Text Align Justify"
-                        >
-                        <AlignJustify className="w-3.5 h-3.5 text-gray-400 group-hover:text-blue-500" />
-                        </button>
-                    </div>
-                    )}
-
-                  <div className="border-t border-gray-100 my-0.5 opacity-50" />
-
-                  <button
-                    onClick={handleBringToFront}
-                    className="w-12 h-12 flex items-center justify-center hover:bg-white group transition-colors"
-                    title="Bring to Front"
-                  >
-                    <BringToFront className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
-                  </button>
-                  <button
-                    onClick={handleSendToBack}
-                    className="w-12 h-12 flex items-center justify-center hover:bg-white group transition-colors"
-                    title="Send to Back"
-                  >
-                    <SendToBack className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
-                  </button>
-                </div>
-
-              </>
-            )}
               </div>
             </div>
 
             {/* Bottom Nav Column */}
             <div className="mt-12 flex items-center gap-4">
-              <button onClick={handleBack} className="px-12 py-2.5 bg-white text-gray-600 font-bold rounded shadow-sm border border-gray-200 hover:bg-gray-50">Back</button>
-              <button 
+              <button
+                onClick={handleBack}
+                className="px-12 py-2.5 bg-white text-gray-600 font-bold rounded shadow-sm border border-gray-200 hover:bg-gray-50"
+              >
+                Back
+              </button>
+              <button
                 onClick={handleNext}
                 className="px-12 py-2.5 bg-gradient-to-b from-blue-400 to-blue-600 text-white font-bold rounded shadow-md hover:from-blue-500 hover:to-blue-700 transition-all"
               >
@@ -2090,107 +2009,167 @@ export function InvitationEditor() {
       {currentStep === 3 && (
         <div className="flex-1 flex flex-col items-center p-8 overflow-y-auto">
           <div className="w-full max-w-6xl flex justify-between items-center mb-8 px-4">
-            <Button onClick={handleBack} variant="outline" className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold">Back</Button>
-            <Button onClick={handleNext} className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold">Purchase</Button>
+            <Button
+              onClick={handleBack}
+              variant="outline"
+              className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold"
+            >
+              Back
+            </Button>
+            <Button
+              onClick={handleNext}
+              className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold"
+            >
+              Purchase
+            </Button>
           </div>
           <div className="w-full max-w-6xl flex gap-8">
-              {/* Form Side */}
-              <div className="flex-1 space-y-6">
-                <div className="bg-white p-8 rounded-xl border border-gray-100">
-                  <h3 className="text-xl font-bold text-[#1C75BC] mb-6">Contact Information</h3>
+            {/* Form Side */}
+            <div className="flex-1 space-y-6">
+              <div className="bg-white p-8 rounded-xl border border-gray-100">
+                <h3 className="text-xl font-bold text-[#1C75BC] mb-6">
+                  Contact Information
+                </h3>
+                <div className="grid grid-cols-2 gap-6">
+                  <div className="space-y-1">
+                    <label className="text-sm font-bold text-gray-700">
+                      First Name
+                    </label>
+                    <Input
+                      placeholder="Enter your first name"
+                      className="bg-white border-blue-200 rounded-md"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-sm font-bold text-gray-700">
+                      Last Name
+                    </label>
+                    <Input
+                      placeholder="Enter your last name"
+                      className="bg-white border-blue-200 rounded-md"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-sm font-bold text-gray-700">
+                      Email
+                    </label>
+                    <Input
+                      placeholder="Enter your email"
+                      className="bg-white border-blue-200 rounded-md"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-sm font-bold text-gray-700">
+                      Phone
+                    </label>
+                    <Input
+                      placeholder="Enter your phone number"
+                      className="bg-white border-blue-200 rounded-md"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white p-8 rounded-xl border border-gray-100">
+                <h3 className="text-xl font-bold text-[#1C75BC] mb-6 flex items-center gap-2">
+                  <span className="w-6 h-6 flex items-center justify-center border-2 border-[#1C75BC] rounded text-xs">
+                    P
+                  </span>
+                  Payment Information
+                </h3>
+                <div className="space-y-4">
+                  <div className="space-y-1">
+                    <label className="text-sm font-bold text-gray-700">
+                      Card Number
+                    </label>
+                    <Input
+                      placeholder="1234 5678 9012 3456"
+                      className="bg-white border-blue-200 rounded-md"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-sm font-bold text-gray-700">
+                      Cardholder Name
+                    </label>
+                    <Input
+                      placeholder="John Doe"
+                      className="bg-white border-blue-200 rounded-md"
+                    />
+                  </div>
                   <div className="grid grid-cols-2 gap-6">
                     <div className="space-y-1">
-                      <label className="text-sm font-bold text-gray-700">First Name</label>
-                      <Input placeholder="Enter your first name" className="bg-white border-blue-200 rounded-md" />
+                      <label className="text-sm font-bold text-gray-700">
+                        Expiry Date
+                      </label>
+                      <Input
+                        placeholder="MM/YY"
+                        className="bg-white border-blue-200 rounded-md"
+                      />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-sm font-bold text-gray-700">Last Name</label>
-                      <Input placeholder="Enter your last name" className="bg-white border-blue-200 rounded-md" />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-sm font-bold text-gray-700">Email</label>
-                      <Input placeholder="Enter your email" className="bg-white border-blue-200 rounded-md" />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-sm font-bold text-gray-700">Phone</label>
-                      <Input placeholder="Enter your phone number" className="bg-white border-blue-200 rounded-md" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-white p-8 rounded-xl border border-gray-100">
-                   <h3 className="text-xl font-bold text-[#1C75BC] mb-6 flex items-center gap-2">
-                     <span className="w-6 h-6 flex items-center justify-center border-2 border-[#1C75BC] rounded text-xs">P</span>
-                     Payment Information
-                   </h3>
-                   <div className="space-y-4">
-                      <div className="space-y-1">
-                        <label className="text-sm font-bold text-gray-700">Card Number</label>
-                        <Input placeholder="1234 5678 9012 3456" className="bg-white border-blue-200 rounded-md" />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-sm font-bold text-gray-700">Cardholder Name</label>
-                        <Input placeholder="John Doe" className="bg-white border-blue-200 rounded-md" />
-                      </div>
-                      <div className="grid grid-cols-2 gap-6">
-                        <div className="space-y-1">
-                          <label className="text-sm font-bold text-gray-700">Expiry Date</label>
-                          <Input placeholder="MM/YY" className="bg-white border-blue-200 rounded-md" />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-sm font-bold text-gray-700">CVV</label>
-                          <Input placeholder="123" className="bg-white border-blue-200 rounded-md" />
-                        </div>
-                      </div>
-                   </div>
-                </div>
-              </div>
-
-              {/* Summary Side */}
-              <div className="w-[380px]">
-                <div className="bg-white p-6 rounded-xl border border-[#1C75BC] sticky top-8">
-                  <div className="flex items-center gap-2 text-[#1C75BC] font-bold mb-6 border-b border-gray-100 pb-4">
-                     <div className="w-5 h-5 flex items-center justify-center border-2 border-[#1C75BC] rounded text-[10px]">C</div>
-                     Order Summary
-                  </div>
-                  <div className="space-y-4 text-sm font-medium">
-                    <div className="bg-gray-50 p-4 space-y-3 rounded-md">
-                      <div className="flex justify-between">
-                        <span className="text-gray-500">Paper Size:</span>
-                        <span className="text-gray-900">A5</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-gray-500">Print Type:</span>
-                        <span className="text-gray-900">Single Sided</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-gray-500">Units:</span>
-                        <span className="text-gray-900">5</span>
-                      </div>
-                    </div>
-                    
-                    <div className="flex justify-between border-t border-gray-100 pt-4 px-1">
-                      <span className="text-gray-500">Price per unit:</span>
-                      <span className="text-gray-900">$29.99</span>
-                    </div>
-                    <div className="flex justify-between text-lg font-black text-[#1C75BC] px-1">
-                      <span>Total:</span>
-                      <span>$149.95</span>
+                      <label className="text-sm font-bold text-gray-700">
+                        CVV
+                      </label>
+                      <Input
+                        placeholder="123"
+                        className="bg-white border-blue-200 rounded-md"
+                      />
                     </div>
                   </div>
                 </div>
               </div>
-           </div>
-
-           <div className="mt-12 flex items-center gap-4 w-full max-w-6xl">
-              <button onClick={handleBack} className="px-16 py-3 bg-white text-gray-800 font-bold rounded border border-gray-200 hover:bg-gray-50">Back</button>
-              <div className="flex-1" />
-              <button 
-                className="px-16 py-3 bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold rounded shadow-lg transition-all"
-              >
-                Purchase
-              </button>
             </div>
+
+            {/* Summary Side */}
+            <div className="w-[380px]">
+              <div className="bg-white p-6 rounded-xl border border-[#1C75BC] sticky top-8">
+                <div className="flex items-center gap-2 text-[#1C75BC] font-bold mb-6 border-b border-gray-100 pb-4">
+                  <div className="w-5 h-5 flex items-center justify-center border-2 border-[#1C75BC] rounded text-[10px]">
+                    C
+                  </div>
+                  Order Summary
+                </div>
+                <div className="space-y-4 text-sm font-medium">
+                  <div className="bg-gray-50 p-4 space-y-3 rounded-md">
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Paper Size:</span>
+                      <span className="text-gray-900">A5</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Print Type:</span>
+                      <span className="text-gray-900">Single Sided</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Units:</span>
+                      <span className="text-gray-900">5</span>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between border-t border-gray-100 pt-4 px-1">
+                    <span className="text-gray-500">Price per unit:</span>
+                    <span className="text-gray-900">$29.99</span>
+                  </div>
+                  <div className="flex justify-between text-lg font-black text-[#1C75BC] px-1">
+                    <span>Total:</span>
+                    <span>$149.95</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-12 flex items-center gap-4 w-full max-w-6xl">
+            <button
+              onClick={handleBack}
+              className="px-16 py-3 bg-white text-gray-800 font-bold rounded border border-gray-200 hover:bg-gray-50"
+            >
+              Back
+            </button>
+            <div className="flex-1" />
+            <button className="px-16 py-3 bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold rounded shadow-lg transition-all">
+              Purchase
+            </button>
+          </div>
         </div>
       )}
 
@@ -2223,4 +2202,3 @@ export function InvitationEditor() {
     </div>
   );
 }
-
