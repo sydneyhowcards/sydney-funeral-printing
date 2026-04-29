@@ -1,11 +1,11 @@
 "use client";
 
-import { Canvas } from "@/components/admin-editor/Canvas";
+import { Canvas, CanvasHandle } from "@/components/admin-editor/Canvas";
 import { LayersPanel } from "@/components/admin-editor/LayersPanel";
 import { PropertiesPanel } from "@/components/admin-editor/PropertiesPanel";
 import { ToolPalette } from "@/components/admin-editor/ToolPalette";
 import { TopMenuBar } from "@/components/admin-editor/TopMenuBar";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   Dialog,
@@ -23,6 +23,7 @@ export default function Page() {
   const router = useRouter();
   const [activeCanvas, setActiveCanvas] = useState<fabric.Canvas | null>(null);
   const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);
+  const canvasRef = useRef<CanvasHandle>(null);
 
   const handleSave = () => {
     setIsSaveDialogOpen(true);
@@ -35,7 +36,12 @@ export default function Page() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#E8F1F8] text-slate-800 overflow-hidden">
-      <TopMenuBar onSave={handleSave} />
+      <TopMenuBar 
+        onSave={handleSave} 
+        onExport={() => canvasRef.current?.handleExport()}
+        onImport={() => canvasRef.current?.triggerImport()}
+        onDownloadPDF={() => canvasRef.current?.handleDownloadPDF()}
+      />
       <SaveSuccessDialog 
         open={isSaveDialogOpen} 
         onClose={handleConfirmSave} 
@@ -46,7 +52,7 @@ export default function Page() {
         <ToolPalette canvas={activeCanvas} />
 
         {/* Canvas Area */}
-        <Canvas onCanvasActive={setActiveCanvas} />
+        <Canvas ref={canvasRef} onCanvasActive={setActiveCanvas} />
 
         {/* Right Panels */}
         <div className="w-64 bg-white border-l border-[#D1E1EF] flex flex-col pt-2 shadow-inner">

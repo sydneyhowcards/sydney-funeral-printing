@@ -2,12 +2,16 @@
 
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
+import { Download, FileUp, FileText } from "lucide-react";
 
 interface TopMenuBarProps {
   onSave?: () => void;
+  onExport?: () => void;
+  onImport?: () => void;
+  onDownloadPDF?: () => void;
 }
 
-export function TopMenuBar({ onSave }: TopMenuBarProps) {
+export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF }: TopMenuBarProps) {
   const router = useRouter();
   return (
     <div className="h-12 bg-white border-b border-[#D1E1EF] flex items-center px-4 justify-between shadow-sm z-50">
@@ -34,6 +38,33 @@ export function TopMenuBar({ onSave }: TopMenuBarProps) {
         <div className="flex items-center gap-2 px-3 py-1 bg-slate-50 border border-[#D1E1EF] rounded-full">
           <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Design Active</span>
+        </div>
+
+        <div className="flex items-center gap-1 border-r border-[#D1E1EF] pr-4 mr-2">
+          <button
+            onClick={onExport}
+            className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-[#1C75BC] hover:bg-slate-50 px-3 py-1.5 rounded-lg transition-all"
+            title="Export Project JSON"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export</span>
+          </button>
+          <button
+            onClick={onImport}
+            className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-[#1C75BC] hover:bg-slate-50 px-3 py-1.5 rounded-lg transition-all"
+            title="Import Project JSON"
+          >
+            <FileUp className="w-3.5 h-3.5" />
+            <span>Import</span>
+          </button>
+          <button
+            onClick={onDownloadPDF}
+            className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-all"
+            title="Download as PDF"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>PDF</span>
+          </button>
         </div>
         
         {/* Save/Publish could go here */}

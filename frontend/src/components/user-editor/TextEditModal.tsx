@@ -27,7 +27,7 @@ const GOOGLE_FONTS_LIB = [
   { name: "Raleway", category: "sans" },
   { name: "Nunito", category: "sans" },
   { name: "Ubuntu", category: "sans" },
-  
+
   // Serif (Classic)
   { name: "Playfair Display", category: "serif" },
   { name: "Merriweather", category: "serif" },
@@ -35,7 +35,7 @@ const GOOGLE_FONTS_LIB = [
   { name: "Libre Baskerville", category: "serif" },
   { name: "PT Serif", category: "serif" },
   { name: "EB Garamond", category: "serif" },
-  
+
   // Script / Handwriting (Elegant)
   { name: "Pacifico", category: "script" },
   { name: "Dancing Script", category: "script" },
@@ -83,7 +83,9 @@ export function TextEditModal({
   const [underline, setUnderline] = useState(text.underline);
   const [align, setAlign] = useState(text.align || "left");
   const [lineHeight, setLineHeight] = useState(text.lineHeight || 1.16);
-  const [charSpacing, setCharSpacing] = useState((text as any).charSpacing || 0);
+  const [charSpacing, setCharSpacing] = useState(
+    (text as any).charSpacing || 0,
+  );
   const [fontSearch, setFontSearch] = useState("");
   const [fontFilter, setFontFilter] = useState("all");
   const [isLoadingFont, setIsLoadingFont] = useState(false);
@@ -91,30 +93,35 @@ export function TextEditModal({
   const lastSentValues = useRef<any>(null);
 
   // Center the modal on the screen initially
-  const initialX = typeof window !== 'undefined' ? (window.innerWidth - 900) / 2 : 50;
-  const initialY = typeof window !== 'undefined' ? (window.innerHeight - 650) / 2 : 100;
+  const initialX =
+    typeof window !== "undefined" ? (window.innerWidth - 900) / 2 : 50;
+  const initialY =
+    typeof window !== "undefined" ? (window.innerHeight - 650) / 2 : 100;
 
-  const { position: modalPos, onMouseDown: handleMouseDown } = useDraggable(initialX, initialY);
+  const { position: modalPos, onMouseDown: handleMouseDown } = useDraggable(
+    initialX,
+    initialY,
+  );
 
   const loadGoogleFont = useCallback(async (family: string) => {
     setIsLoadingFont(true);
-    const linkId = `google-font-${family.replace(/\s+/g, '-').toLowerCase()}`;
+    const linkId = `google-font-${family.replace(/\s+/g, "-").toLowerCase()}`;
     if (!document.getElementById(linkId)) {
-      const link = document.createElement('link');
+      const link = document.createElement("link");
       link.id = linkId;
-      link.rel = 'stylesheet';
-      link.href = `https://fonts.googleapis.com/css2?family=${family.replace(/\s+/g, '+')}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
+      link.rel = "stylesheet";
+      link.href = `https://fonts.googleapis.com/css2?family=${family.replace(/\s+/g, "+")}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
       document.head.appendChild(link);
     }
 
     try {
-        // Wait for the font to be fully ready in the browser
-        await (document as any).fonts.load(`1em "${family}"`);
-        await (document as any).fonts.ready;
+      // Wait for the font to be fully ready in the browser
+      await (document as any).fonts.load(`1em "${family}"`);
+      await (document as any).fonts.ready;
     } catch (e) {
-        console.error("Font failed to load", e);
+      console.error("Font failed to load", e);
     } finally {
-        setIsLoadingFont(false);
+      setIsLoadingFont(false);
     }
   }, []);
 
@@ -141,14 +148,29 @@ export function TextEditModal({
       charSpacing,
     };
 
-    if (lastSentValues.current && 
-        JSON.stringify(lastSentValues.current) === JSON.stringify(currentValues)) {
+    if (
+      lastSentValues.current &&
+      JSON.stringify(lastSentValues.current) === JSON.stringify(currentValues)
+    ) {
       return;
     }
 
     lastSentValues.current = currentValues;
     onUpdate({ ...text, ...currentValues });
-  }, [onUpdate, text, content, fontSize, fontFamily, color, bold, italic, underline, align, lineHeight, charSpacing]);
+  }, [
+    onUpdate,
+    text,
+    content,
+    fontSize,
+    fontFamily,
+    color,
+    bold,
+    italic,
+    underline,
+    align,
+    lineHeight,
+    charSpacing,
+  ]);
 
   useEffect(() => {
     triggerUpdate();
@@ -172,15 +194,16 @@ export function TextEditModal({
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
+      if (e.key === "Escape") onCancel();
     };
-    window.addEventListener('keydown', handleEsc);
-    return () => window.removeEventListener('keydown', handleEsc);
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
   }, [onCancel]);
 
-  const filteredFonts = GOOGLE_FONTS_LIB.filter(f => 
-    (fontFilter === 'all' || f.category === fontFilter) && 
-    f.name.toLowerCase().includes(fontSearch.toLowerCase())
+  const filteredFonts = GOOGLE_FONTS_LIB.filter(
+    (f) =>
+      (fontFilter === "all" || f.category === fontFilter) &&
+      f.name.toLowerCase().includes(fontSearch.toLowerCase()),
   );
 
   return (
@@ -363,7 +386,9 @@ export function TextEditModal({
         </div>
       </div>
 
-      <div className={`p-4 bg-white ${isLoadingFont ? "opacity-60" : "opacity-100"}`}>
+      <div
+        className={`p-4 bg-white ${isLoadingFont ? "opacity-60" : "opacity-100"}`}
+      >
         <textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}

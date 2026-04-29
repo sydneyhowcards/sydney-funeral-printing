@@ -1,19 +1,19 @@
 "use client";
 
-import { useState } from 'react';
-import { 
-  Upload, 
-  RotateCw, 
-  Trash2, 
-  X, 
-  Sun, 
-  Contrast as ContrastIcon, 
+import { useState } from "react";
+import {
+  Upload,
+  RotateCw,
+  Trash2,
+  X,
+  Sun,
+  Contrast as ContrastIcon,
   Droplets,
   RotateCcw,
-  Camera
-} from 'lucide-react';
-import type { ImageElement } from '../user-editor/typs';
-import { useDraggable } from '@/hooks/use-draggable';
+  Camera,
+} from "lucide-react";
+import type { ImageElement } from "../user-editor/typs";
+import { useDraggable } from "@/hooks/use-draggable";
 
 interface ImageEditModalProps {
   image: ImageElement;
@@ -23,21 +23,32 @@ interface ImageEditModalProps {
   onClose: () => void;
 }
 
-export function ImageEditModal({ image, position, onUpdate, onDelete, onClose }: ImageEditModalProps) {
+export function ImageEditModal({
+  image,
+  position,
+  onUpdate,
+  onDelete,
+  onClose,
+}: ImageEditModalProps) {
   const [brightness, setBrightness] = useState(image.brightness || 100);
   const [contrast, setContrast] = useState(image.contrast || 100);
   const [saturation, setSaturation] = useState(image.saturation || 100);
 
   // Center the modal on the screen initially
-  const initialX = typeof window !== 'undefined' ? (window.innerWidth - 850) / 2 : 50;
-  const initialY = typeof window !== 'undefined' ? (window.innerHeight - 600) / 2 : 100;
+  const initialX =
+    typeof window !== "undefined" ? (window.innerWidth - 850) / 2 : 50;
+  const initialY =
+    typeof window !== "undefined" ? (window.innerHeight - 600) / 2 : 100;
 
-  const { position: modalPos, onMouseDown: handleMouseDown } = useDraggable(initialX, initialY);
+  const { position: modalPos, onMouseDown: handleMouseDown } = useDraggable(
+    initialX,
+    initialY,
+  );
 
   const handleRotate = () => {
     onUpdate({
       ...image,
-      rotation: ((image.rotation || 0) + 90) % 360
+      rotation: ((image.rotation || 0) + 90) % 360,
     });
   };
 
@@ -46,11 +57,11 @@ export function ImageEditModal({ image, position, onUpdate, onDelete, onClose }:
     setContrast(100);
     setSaturation(100);
     onUpdate({
-        ...image,
-        brightness: 100,
-        contrast: 100,
-        saturation: 100,
-        rotation: 0
+      ...image,
+      brightness: 100,
+      contrast: 100,
+      saturation: 100,
+      rotation: 0,
     });
   };
 
@@ -66,25 +77,28 @@ export function ImageEditModal({ image, position, onUpdate, onDelete, onClose }:
     }
   };
 
-  const updateFilter = (type: 'brightness' | 'contrast' | 'saturation', val: number) => {
-      if (type === 'brightness') setBrightness(val);
-      if (type === 'contrast') setContrast(val);
-      if (type === 'saturation') setSaturation(val);
-      onUpdate({ ...image, [type]: val });
+  const updateFilter = (
+    type: "brightness" | "contrast" | "saturation",
+    val: number,
+  ) => {
+    if (type === "brightness") setBrightness(val);
+    if (type === "contrast") setContrast(val);
+    if (type === "saturation") setSaturation(val);
+    onUpdate({ ...image, [type]: val });
   };
 
   return (
-    <div 
+    <div
       className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col w-212.5 max-w-[95vw] max-h-[90vh] overflow-hidden z-1000"
       style={{
         left: `${modalPos.x}px`,
         top: `${modalPos.y}px`,
-        transform: 'none',
-        transition: 'none',
+        transform: "none",
+        transition: "none",
       }}
     >
       {/* Header */}
-      <div 
+      <div
         className="px-4 py-3 flex items-center justify-between bg-slate-50 border-b border-slate-200 cursor-move"
         onMouseDown={handleMouseDown}
       >
@@ -106,7 +120,12 @@ export function ImageEditModal({ image, position, onUpdate, onDelete, onClose }:
           <label className="h-10 px-3 border border-slate-300 rounded bg-white hover:bg-slate-100 flex items-center justify-center gap-2 text-sm text-slate-700 cursor-pointer">
             <Upload className="w-4 h-4" />
             Replace
-            <input type="file" accept="image/*" className="hidden" onChange={handleImageUpdate} />
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleImageUpdate}
+            />
           </label>
 
           <button
@@ -137,13 +156,13 @@ export function ImageEditModal({ image, position, onUpdate, onDelete, onClose }:
 
       <div className="p-4 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 overflow-y-auto">
         <div className="border border-slate-300 rounded bg-slate-50 min-h-75 flex items-center justify-center p-4">
-          <img 
-            src={image.url} 
-            alt="Preview" 
+          <img
+            src={image.url}
+            alt="Preview"
             className="max-h-90 max-w-full object-contain"
             style={{
               transform: `rotate(${image.rotation || 0}deg)`,
-              filter: `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`
+              filter: `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`,
             }}
           />
         </div>
@@ -151,37 +170,56 @@ export function ImageEditModal({ image, position, onUpdate, onDelete, onClose }:
         <div className="space-y-4 border border-slate-300 rounded bg-white p-3">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-sm text-slate-700">
-              <span className="flex items-center gap-1.5"><Sun className="w-4 h-4 text-amber-500" /> Brightness</span>
+              <span className="flex items-center gap-1.5">
+                <Sun className="w-4 h-4 text-amber-500" /> Brightness
+              </span>
               <span className="font-medium">{brightness}%</span>
             </div>
-            <input 
-              type="range" min="0" max="200" value={brightness} 
-              onChange={(e) => updateFilter('brightness', Number(e.target.value))}
-              className="w-full accent-sky-500" 
+            <input
+              type="range"
+              min="0"
+              max="200"
+              value={brightness}
+              onChange={(e) =>
+                updateFilter("brightness", Number(e.target.value))
+              }
+              className="w-full accent-sky-500"
             />
           </div>
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-sm text-slate-700">
-              <span className="flex items-center gap-1.5"><ContrastIcon className="w-4 h-4 text-sky-500" /> Contrast</span>
+              <span className="flex items-center gap-1.5">
+                <ContrastIcon className="w-4 h-4 text-sky-500" /> Contrast
+              </span>
               <span className="font-medium">{contrast}%</span>
             </div>
-            <input 
-              type="range" min="0" max="200" value={contrast} 
-              onChange={(e) => updateFilter('contrast', Number(e.target.value))}
-              className="w-full accent-sky-500" 
+            <input
+              type="range"
+              min="0"
+              max="200"
+              value={contrast}
+              onChange={(e) => updateFilter("contrast", Number(e.target.value))}
+              className="w-full accent-sky-500"
             />
           </div>
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-sm text-slate-700">
-              <span className="flex items-center gap-1.5"><Droplets className="w-4 h-4 text-fuchsia-500" /> Saturation</span>
+              <span className="flex items-center gap-1.5">
+                <Droplets className="w-4 h-4 text-fuchsia-500" /> Saturation
+              </span>
               <span className="font-medium">{saturation}%</span>
             </div>
-            <input 
-              type="range" min="0" max="200" value={saturation} 
-              onChange={(e) => updateFilter('saturation', Number(e.target.value))}
-              className="w-full accent-sky-500" 
+            <input
+              type="range"
+              min="0"
+              max="200"
+              value={saturation}
+              onChange={(e) =>
+                updateFilter("saturation", Number(e.target.value))
+              }
+              className="w-full accent-sky-500"
             />
           </div>
         </div>

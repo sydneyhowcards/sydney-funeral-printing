@@ -13,6 +13,8 @@ import {
   AlignCenter, 
   AlignRight,
   Search,
+  Image as ImageIcon,
+  Trash2,
 } from "lucide-react";
 
 const GOOGLE_FONTS_LIB = [
@@ -134,16 +136,62 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
     shadowOffsetY: 0,
     projectTitle: "Untitled Template",
     projectCategory: "Invitation",
+    isPattern: false,
+    patternZoom: 1,
+    patternOffsetX: 0,
+    patternOffsetY: 0,
   });
+
+  const refreshPattern = React.useCallback((obj: fabric.Object) => {
+    if (obj.fill instanceof fabric.Pattern && obj.fill.source) {
+      const pattern = obj.fill as fabric.Pattern;
+      const imgSource = pattern.source as HTMLImageElement;
+      
+      const iw = imgSource.width || (imgSource as any).naturalWidth;
+      const ih = imgSource.height || (imgSource as any).naturalHeight;
+      
+      if (!iw || !ih) return;
+
+      const sw = obj.width!;
+      const sh = obj.height!;
+      const sx = Math.abs(obj.scaleX || 1);
+      const sy = Math.abs(obj.scaleY || 1);
+      
+      // Final dimensions on canvas
+      const finalW = sw * sx;
+      const finalH = sh * sy;
+      
+      // Scale needed to cover final dimensions
+      const coverScale = Math.max(finalW / iw, finalH / ih);
+      
+      // Pattern scale compensates for object scale to prevent stretching
+      const pZoom = (obj as any).patternZoom || 1;
+      const psx = (coverScale * pZoom) / sx;
+      const psy = (coverScale * pZoom) / sy;
+      
+      // Translation to center (in base object coordinates)
+      const pOffX = (obj as any).patternOffsetX || 0;
+      const pOffY = (obj as any).patternOffsetY || 0;
+      const tx = ((sw - (iw * psx)) / 2) + pOffX;
+      const ty = ((sh - (ih * psy)) / 2) + pOffY;
+      
+      pattern.patternTransform = [psx, 0, 0, psy, tx, ty];
+      if (canvas) canvas.requestRenderAll();
+    }
+  }, [canvas]);
 
   useEffect(() => {
     if (!canvas) return;
 
-    const updateProps = () => {
+    const updateProps = (e?: any) => {
       const activeObj = canvas.getActiveObject();
       setSelectedObject(activeObj || null);
 
       if (activeObj) {
+        // If it's a pattern, refresh its transform to prevent stretching
+        if (e && (e.transform || e.target)) {
+          refreshPattern(activeObj);
+        }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const activeObjAny = activeObj as any;
         setProps(prev => ({
@@ -170,6 +218,10 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
           shadowColor: activeObjAny.shadow?.color || "rgba(0,0,0,0.3)",
           shadowOffsetX: activeObjAny.shadow?.offsetX || 0,
           shadowOffsetY: activeObjAny.shadow?.offsetY || 0,
+          isPattern: activeObj.fill instanceof fabric.Pattern,
+          patternZoom: activeObjAny.patternZoom || 1,
+          patternOffsetX: activeObjAny.patternOffsetX || 0,
+          patternOffsetY: activeObjAny.patternOffsetY || 0,
         }));
       }
     };
@@ -178,12 +230,14 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
     canvas.on("selection:updated", updateProps);
     canvas.on("selection:cleared", updateProps);
     canvas.on("object:modified", updateProps);
+    canvas.on("object:scaling", updateProps);
 
     return () => {
       canvas.off("selection:created", updateProps);
       canvas.off("selection:updated", updateProps);
       canvas.off("selection:cleared", updateProps);
       canvas.off("object:modified", updateProps);
+      canvas.off("object:scaling", updateProps);
     };
   }, [canvas]);
 
@@ -227,10 +281,59 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
 
     if (finalValue !== undefined) {
       selectedObject.set(key as any, finalValue);
+      if (key === "width" || key === "height" || key === "scaleX" || key === "scaleY" || key.startsWith("pattern")) {
+        refreshPattern(selectedObject);
+      }
+      if (key === "fill" && typeof value === "string") {
+        setProps(prev => ({ ...prev, isPattern: false, patternZoom: 1, patternOffsetX: 0, patternOffsetY: 0 }));
+        selectedObject.set({ patternZoom: 1, patternOffsetX: 0, patternOffsetY: 0 });
+      }
     }
     
     canvas.requestRenderAll();
     setProps((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleImageFill = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedObject || !canvas) return;
+
+    const reader = new FileReader();
+    reader.onload = async (f) => {
+      const data = f.target?.result as string;
+      
+      // Create pattern from image with "cover" and "center" logic
+      fabric.FabricImage.fromURL(data).then((img) => {
+        const iw = img.width!;
+        const ih = img.height!;
+        
+        // We use base width/height so the pattern scales with the object
+        const sw = selectedObject.width!;
+        const sh = selectedObject.height!;
+
+        const rw = sw / iw;
+        const rh = sh / ih;
+        const scale = Math.max(rw, rh);
+
+        // Calculate translation to center the scaled image within the base shape
+        const tx = (sw - iw * scale) / 2;
+        const ty = (sh - ih * scale) / 2;
+
+        const pattern = new fabric.Pattern({
+          source: img.getElement() as HTMLImageElement,
+          repeat: 'no-repeat',
+          patternTransform: [scale, 0, 0, scale, tx, ty]
+        });
+
+        selectedObject.set("fill", pattern);
+        setProps(prev => ({ ...prev, isPattern: true }));
+        canvas.requestRenderAll();
+        canvas.fire("object:modified");
+      });
+    };
+    reader.readAsDataURL(file);
+    // Reset input
+    e.target.value = "";
   };
 
   const [fontSearch, setFontSearch] = useState("");
@@ -376,11 +479,14 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
                   <div className="flex gap-2 items-center">
                     <input
                       type="color"
-                      className="w-6 h-6 rounded cursor-pointer border-none p-0 bg-transparent"
-                      value={props.fill}
+                      className="w-6 h-6 rounded cursor-pointer border-none p-0 bg-transparent disabled:opacity-30"
+                      value={typeof props.fill === 'string' ? props.fill : "#ffffff"}
                       onChange={(e) => updateProperty("fill", e.target.value)}
+                      disabled={props.isPattern}
                     />
-                    <span className="text-[10px] font-mono text-slate-400">{props.fill.toUpperCase()}</span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      {typeof props.fill === 'string' ? props.fill.toUpperCase() : "PATTERN"}
+                    </span>
                   </div>
                 </div>
                 <div className="flex-1">
@@ -523,6 +629,95 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
               )}
             </div>
           </div>
+
+          {/* Image Fill (for shapes) */}
+          {(selectedObject.type === "rect" || selectedObject.type === "circle" || selectedObject.type === "triangle" || selectedObject.type === "ellipse") && (
+            <div>
+              <h4 className="text-[10px] font-bold mb-3 text-slate-400 uppercase tracking-widest">Image Fill</h4>
+              <div className="bg-slate-50 border border-[#D1E1EF] rounded-lg p-3">
+                {props.isPattern ? (
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded bg-white border border-slate-200 flex items-center justify-center overflow-hidden">
+                        <ImageIcon className="w-4 h-4 text-[#1C75BC]" />
+                      </div>
+                      <span className="text-[10px] font-bold text-slate-600 uppercase">Pattern Active</span>
+                    </div>
+                    <button 
+                      onClick={() => updateProperty("fill", "#ffffff")}
+                      className="p-1.5 hover:bg-red-50 text-slate-400 hover:text-red-500 rounded transition-colors"
+                      title="Clear Image Fill"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex flex-col items-center justify-center py-4 border-2 border-dashed border-slate-200 rounded-lg hover:border-[#1C75BC] hover:bg-white cursor-pointer transition-all group">
+                    <ImageIcon className="w-6 h-6 mb-2 text-slate-300 group-hover:text-[#1C75BC]" />
+                    <span className="text-[10px] font-bold text-slate-400 group-hover:text-[#1C75BC] uppercase tracking-wider">Add Image Fill</span>
+                    <input 
+                      type="file" 
+                      className="hidden" 
+                      accept="image/*"
+                      onChange={handleImageFill}
+                    />
+                  </label>
+                )}
+              </div>
+
+              {props.isPattern && (
+                <div className="mt-4 space-y-4 px-1">
+                  <div>
+                    <div className="flex justify-between items-center mb-1">
+                      <label className="text-[10px] text-slate-500 font-bold uppercase">Image Zoom</label>
+                      <span className="text-[10px] text-slate-800 font-bold">{Math.round(props.patternZoom * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.1"
+                      max="5"
+                      step="0.01"
+                      className="w-full accent-[#1C75BC]"
+                      value={props.patternZoom}
+                      onChange={(e) => updateProperty("patternZoom", parseFloat(e.target.value))}
+                    />
+                  </div>
+                  <div className="space-y-4">
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase">X Position</label>
+                        <span className="text-[10px] text-slate-800 font-bold">{Math.round(props.patternOffsetX)}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="-1000"
+                        max="1000"
+                        step="1"
+                        className="w-full accent-[#1C75BC]"
+                        value={props.patternOffsetX}
+                        onChange={(e) => updateProperty("patternOffsetX", parseInt(e.target.value))}
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <label className="text-[10px] text-slate-500 font-bold uppercase">Y Position</label>
+                        <span className="text-[10px] text-slate-800 font-bold">{Math.round(props.patternOffsetY)}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="-1000"
+                        max="1000"
+                        step="1"
+                        className="w-full accent-[#1C75BC]"
+                        value={props.patternOffsetY}
+                        onChange={(e) => updateProperty("patternOffsetY", parseInt(e.target.value))}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           
           {/* Shadow */}
           <div>

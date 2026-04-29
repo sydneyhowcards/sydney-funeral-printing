@@ -2,6 +2,8 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useEditor } from "@/context/EditorContext";
 import NextImage from "next/image";
 import {
   Type,
@@ -53,8 +55,22 @@ import { TextEditModal } from "./TextEditModal";
 import { CloudUploadModal } from "./CloudUploadModal";
 
 export function InvitationEditor() {
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pages, setPages] = useState<any[]>([]);
+  const router = useRouter();
+  const {
+    currentStep,
+    setCurrentStep,
+    selectedBackground,
+    setSelectedBackground,
+    pages,
+    setPages,
+    currentPage,
+    setCurrentPage,
+    zoom,
+    setZoom,
+    historyState,
+    setHistoryState,
+  } = useEditor();
+
   const [loading, setLoading] = useState(true);
   const [selectedElement, setSelectedElement] = useState<string | null>(null);
   const [canvasInstances, setCanvasInstances] = useState<
@@ -72,17 +88,8 @@ export function InvitationEditor() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const [historyState, setHistoryState] = useState({
-    history: [] as string[],
-    index: -1,
-  });
   const isUndoRedoAction = useRef(false);
   const [clipboard, setClipboard] = useState<any[] | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [currentStep, setCurrentStep] = useState(1);
-  const [selectedBackground, setSelectedBackground] = useState<string | null>(
-    null,
-  );
 
   const backgrounds = [
     {
@@ -1299,17 +1306,24 @@ export function InvitationEditor() {
   };
 
   const handleNext = async () => {
+    if (currentStep === 1) {
+      setCurrentStep(2);
+      router.push("/editor");
+      return;
+    }
+
     if (currentStep === 2) {
       const currentIndex = pages.findIndex((p) => p.id === currentPage);
       if (currentIndex < pages.length - 1) {
         setCurrentPage(pages[currentIndex + 1].id);
         return;
       }
+      setCurrentStep(3);
+      router.push("/checkout");
+      return;
     }
 
-    if (currentStep < 3) {
-      setCurrentStep((v) => v + 1);
-    } else {
+    if (currentStep === 3) {
       await downloadPDF();
     }
   };
@@ -1321,10 +1335,15 @@ export function InvitationEditor() {
         setCurrentPage(pages[currentIndex - 1].id);
         return;
       }
+      setCurrentStep(1);
+      router.push("/select-design");
+      return;
     }
 
-    if (currentStep > 1) {
-      setCurrentStep((v) => v - 1);
+    if (currentStep === 3) {
+      setCurrentStep(2);
+      router.push("/editor");
+      return;
     }
   };
 
@@ -1655,7 +1674,13 @@ export function InvitationEditor() {
           {steps.map((step) => (
             <div
               key={step.number}
-              className="relative z-10 flex flex-col items-center"
+              className="relative z-10 flex flex-col items-center cursor-pointer"
+              onClick={() => {
+                if (step.number === 1) router.push("/select-design");
+                if (step.number === 2) router.push("/editor");
+                if (step.number === 3) router.push("/checkout");
+                setCurrentStep(step.number);
+              }}
             >
               <div
                 className={`w-10 h-10 rounded-full flex items-center justify-center border-2 transition-colors duration-300 ${

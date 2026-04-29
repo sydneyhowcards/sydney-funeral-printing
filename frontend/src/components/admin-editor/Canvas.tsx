@@ -13,7 +13,7 @@ import {
   FileUp,
   FileText,
 } from "lucide-react";
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, forwardRef, useImperativeHandle } from "react";
 import dynamic from "next/dynamic";
 import * as fabric from "fabric";
 import { jsPDF } from "jspdf";
@@ -23,11 +23,16 @@ const FabricCanvas = dynamic(() => import("./FabricCanvas"), {
   loading: () => <div className="w-full h-full bg-white" />,
 });
 
-export function Canvas({
-  onCanvasActive,
-}: {
-  onCanvasActive?: (canvas: fabric.Canvas | null) => void;
-}) {
+export interface CanvasHandle {
+  handleExport: () => void;
+  triggerImport: () => void;
+  handleDownloadPDF: () => void;
+}
+
+export const Canvas = forwardRef<
+  CanvasHandle,
+  { onCanvasActive?: (canvas: fabric.Canvas | null) => void }
+>(({ onCanvasActive }, ref) => {
   interface Page {
     id: number;
     name: string;
@@ -125,7 +130,7 @@ export function Canvas({
         const c = canvasRefs.current.get(page.id);
         return {
           ...page,
-          canvasData: c ? (c as any).toJSON(['id', 'data']) : null,
+          canvasData: c ? (c as any).toJSON(['id', 'data', 'patternZoom', 'patternOffsetX', 'patternOffsetY']) : null,
         };
     });
     saveToHistory(currentPages);
@@ -360,6 +365,42 @@ export function Canvas({
     canvas.on("object:added", syncState);
     canvas.on("object:removed", syncState);
 
+    canvas.on("object:scaling", (opt) => {
+      const obj = opt.target;
+      if (obj && obj.fill instanceof fabric.Pattern && obj.fill.source) {
+        const pattern = obj.fill as fabric.Pattern;
+        const imgSource = pattern.source as HTMLImageElement;
+        
+        const iw = imgSource.width || (imgSource as any).naturalWidth;
+        const ih = imgSource.height || (imgSource as any).naturalHeight;
+        
+        if (iw && ih) {
+          const sw = obj.width!;
+          const sh = obj.height!;
+          const sx = Math.abs(obj.scaleX || 1);
+          const sy = Math.abs(obj.scaleY || 1);
+          
+          const finalW = sw * sx;
+          const finalH = sh * sy;
+          
+          const coverScale = Math.max(finalW / iw, finalH / ih);
+          
+          // Pattern scale compensates for object scale to prevent stretching
+          const pZoom = (obj as any).patternZoom || 1;
+          const psx = (coverScale * pZoom) / sx;
+          const psy = (coverScale * pZoom) / sy;
+          
+          // Translation to center (in base object coordinates) + manual offset
+          const pOffX = (obj as any).patternOffsetX || 0;
+          const pOffY = (obj as any).patternOffsetY || 0;
+          const tx = ((sw - (iw * psx)) / 2) + pOffX;
+          const ty = ((sh - (ih * psy)) / 2) + pOffY;
+          
+          pattern.patternTransform = [psx, 0, 0, psy, tx, ty];
+        }
+      }
+    });
+
     canvas.on("mouse:up", () => {
         clearGuidelines();
         syncState();
@@ -500,7 +541,7 @@ export function Canvas({
         const canvas = canvasRefs.current.get(page.id);
         return {
           ...page,
-          canvasData: canvas ? canvas.toJSON() : null,
+          canvasData: canvas ? (canvas as any).toJSON(['id', 'data', 'patternZoom', 'patternOffsetX', 'patternOffsetY']) : null,
         };
       }),
       version: "1.0.0",
@@ -579,6 +620,12 @@ export function Canvas({
     };
     reader.readAsText(file);
   };
+
+  useImperativeHandle(ref, () => ({
+    handleExport,
+    triggerImport: () => fileInputRef.current?.click(),
+    handleDownloadPDF,
+  }));
 
   const handleDownloadPDF = async () => {
     if (pages.length === 0) return;
@@ -971,36 +1018,6 @@ export function Canvas({
 
         <div className="w-px h-4 bg-[#D1E1EF]" />
 
-        {/* Export / Import Controls */}
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleExport}
-            className="flex items-center gap-2 text-sm text-slate-600 hover:text-[#1C75BC] hover:bg-slate-50 px-2 py-1 rounded transition-colors"
-            title="Export Project JSON"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Export</span>
-          </button>
-          <label className="flex items-center gap-2 text-sm text-slate-600 hover:text-[#1C75BC] hover:bg-slate-50 px-2 py-1 rounded transition-colors cursor-pointer">
-            <FileUp className="w-4 h-4" />
-            <span className="hidden sm:inline">Import</span>
-            <input
-              type="file"
-              accept=".json"
-              className="hidden"
-              ref={fileInputRef}
-              onChange={handleImport}
-            />
-          </label>
-          <button
-            onClick={handleDownloadPDF}
-            className="flex items-center gap-2 text-sm text-slate-600 hover:text-red-600 hover:bg-red-50 px-2 py-1 rounded transition-colors"
-            title="Download as PDF"
-          >
-            <FileText className="w-4 h-4" />
-            <span className="hidden sm:inline">PDF</span>
-          </button>
-        </div>
       </div>
 
       {/* Artboards */}
@@ -1112,4 +1129,6 @@ export function Canvas({
       )}
     </div>
   );
-}
+});
+
+Canvas.displayName = "Canvas";

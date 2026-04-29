@@ -249,7 +249,7 @@ function PricingContent() {
             </div>
 
             <div className="space-y-6 pt-4">
-              <Link href="/editor" className="block w-full">
+              <Link href="/select-design" className="block w-full">
                 <Button 
                   className="w-full h-16 bg-gradient-to-r from-[#1C75BC] to-[#4A86E8] hover:from-[#155a8f] hover:to-[#3b6dc2] text-white rounded-2xl font-black text-xl uppercase tracking-[0.2em] shadow-xl shadow-blue-500/20 active:scale-95 transition-all"
                 >

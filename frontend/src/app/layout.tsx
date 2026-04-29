@@ -1,3 +1,4 @@
+import { EditorProvider } from "@/context/EditorContext";
 import "./globals.css";
 
 export default function RootLayout({
@@ -8,7 +9,9 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="antialiased text-[#1C75BC]">
-        {children}
+        <EditorProvider>
+          {children}
+        </EditorProvider>
       </body>
     </html>
   );
