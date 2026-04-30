@@ -141,7 +141,7 @@ export function LayersPanel({ canvas }: LayersPanelProps) {
     const updateLayers = () => {
       clearTimeout(timeout);
       timeout = setTimeout(() => {
-        setObjects([...canvas.getObjects()].reverse());
+        setObjects([...canvas.getObjects()].filter(o => (o as any).id !== 'bleed-guide').reverse());
         setActiveObject(canvas.getActiveObject() || null);
       }, 50); // Debounce updates to avoid flickering during bulk operations
     };

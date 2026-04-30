@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import * as fabric from "fabric";
 import { 
-  Plus, 
+  Plus as PlusIcon, 
   Minus as MinusIcon, 
   Bold, 
   Italic, 
@@ -107,9 +107,19 @@ const GOOGLE_FONTS_LIB = [
 
 interface PropertiesPanelProps {
   canvas: fabric.Canvas | null;
+  bleed: number;
+  onBleedChange: (val: number) => void;
+  showBleedGuides: boolean;
+  onShowBleedGuidesChange: (val: boolean) => void;
 }
 
-export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
+export function PropertiesPanel({ 
+  canvas, 
+  bleed, 
+  onBleedChange, 
+  showBleedGuides, 
+  onShowBleedGuidesChange 
+}: PropertiesPanelProps) {
   const [selectedObject, setSelectedObject] = useState<fabric.Object | null>(null);
   const [props, setProps] = useState({
     width: 0,
@@ -141,6 +151,10 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
     patternOffsetX: 0,
     patternOffsetY: 0,
   });
+
+  const PX_TO_MM = 25.4 / 72;
+  const mmToPx = (mm: number) => mm / PX_TO_MM;
+  const pxToMm = (px: number) => px * PX_TO_MM;
 
   const refreshPattern = React.useCallback((obj: fabric.Object) => {
     if (obj.fill instanceof fabric.Pattern && obj.fill.source) {
@@ -290,8 +304,56 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
       }
     }
     
-    canvas.requestRenderAll();
     setProps((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const alignObject = (type: "left" | "center" | "right" | "top" | "middle" | "bottom") => {
+    if (!canvas || !selectedObject) return;
+
+    const activeObjects = canvas.getActiveObjects();
+    const isMulti = activeObjects.length > 1;
+    const canvasWidth = canvas.width!;
+    const canvasHeight = canvas.height!;
+
+    canvas.discardActiveObject();
+
+    activeObjects.forEach((obj) => {
+      const bound = obj.getBoundingRect();
+      
+      switch (type) {
+        case "left":
+          obj.set("left", obj.left! - bound.left);
+          break;
+        case "center":
+          obj.set("left", (canvasWidth - bound.width) / 2 + (obj.left! - bound.left));
+          break;
+        case "right":
+          obj.set("left", (canvasWidth - bound.width) + (obj.left! - bound.left));
+          break;
+        case "top":
+          obj.set("top", obj.top! - bound.top);
+          break;
+        case "middle":
+          obj.set("top", (canvasHeight - bound.height) / 2 + (obj.top! - bound.top));
+          break;
+        case "bottom":
+          obj.set("top", (canvasHeight - bound.height) + (obj.top! - bound.top));
+          break;
+      }
+      obj.setCoords();
+    });
+
+    const selection = isMulti 
+      ? new fabric.ActiveSelection(activeObjects, { canvas }) 
+      : activeObjects[0];
+    
+    canvas.setActiveObject(selection);
+    canvas.requestRenderAll();
+    // Use setTimeout to ensure the selection is fully updated before triggering props sync
+    setTimeout(() => {
+      // @ts-ignore
+      canvas.fire("object:modified", { target: selection });
+    }, 10);
   };
 
   const handleImageFill = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -397,8 +459,121 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
                 <option value="Corporate">Corporate</option>
             </select>
           </div>
+          <div className="pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-between mb-3">
+              <label className="text-[10px] text-slate-500 font-bold uppercase tracking-tight">Bleed System</label>
+              <div className="flex items-center gap-2">
+                <span className="text-[9px] text-slate-400 font-bold uppercase">Guides</span>
+                <button 
+                  onClick={() => onShowBleedGuidesChange(!showBleedGuides)}
+                  className={`w-8 h-4 rounded-full relative transition-colors ${showBleedGuides ? 'bg-[#1C75BC]' : 'bg-slate-200'}`}
+                >
+                  <div className={`absolute top-0.5 w-3 h-3 bg-white rounded-full transition-transform ${showBleedGuides ? 'translate-x-4' : 'translate-x-0'}`} />
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-1">
+                <button 
+                  onClick={() => onBleedChange(Math.max(0, bleed - 1))}
+                  className="w-8 h-8 flex items-center justify-center bg-slate-50 border border-[#D1E1EF] rounded hover:bg-slate-100 text-slate-600 active:bg-slate-200 transition-all"
+                >
+                  <PlusIcon className="w-3 h-3 rotate-45" />
+                </button>
+                <div className="flex-1 relative">
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    className="w-full bg-white border border-[#D1E1EF] rounded px-2 h-8 text-center text-xs font-bold text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all pr-6"
+                    value={bleed}
+                    onChange={(e) => onBleedChange(parseFloat(e.target.value) || 0)}
+                  />
+                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-slate-400 font-bold uppercase">mm</span>
+                </div>
+                <button 
+                  onClick={() => onBleedChange(bleed + 1)}
+                  className="w-8 h-8 flex items-center justify-center bg-slate-50 border border-[#D1E1EF] rounded hover:bg-slate-100 text-slate-600 active:bg-slate-200 transition-all"
+                >
+                  <PlusIcon className="w-3 h-3" />
+                </button>
+              </div>
+              <p className="text-[9px] text-slate-400 font-medium italic leading-tight">
+                Recommended: 3mm to 5mm for professional printing.
+              </p>
+            </div>
+          </div>
         </div>
       </div>
+
+      {/* Alignment Tools */}
+      {selectedObject && (
+        <div className="pb-4 border-b border-slate-100">
+          <h4 className="text-[10px] font-bold mb-3 text-slate-400 uppercase tracking-widest">Alignment</h4>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              onClick={() => alignObject("left")}
+              className="flex flex-col items-center justify-center p-2 bg-slate-50 border border-[#D1E1EF] rounded hover:bg-[#E8F1F8] hover:border-[#1C75BC] transition-all group"
+              title="Align Left"
+            >
+              <div className="w-4 h-4 border-l-2 border-slate-400 group-hover:border-[#1C75BC] relative">
+                <div className="absolute top-1 left-1 w-2 h-2 bg-slate-300 group-hover:bg-[#1C75BC]/30" />
+              </div>
+              <span className="text-[8px] mt-1 font-bold text-slate-500 uppercase">Left</span>
+            </button>
+            <button
+              onClick={() => alignObject("center")}
+              className="flex flex-col items-center justify-center p-2 bg-slate-50 border border-[#D1E1EF] rounded hover:bg-[#E8F1F8] hover:border-[#1C75BC] transition-all group"
+              title="Align Horizontal Center"
+            >
+              <div className="w-4 h-4 border-x border-slate-400 group-hover:border-[#1C75BC] flex items-center justify-center">
+                <div className="w-2 h-2 bg-slate-300 group-hover:bg-[#1C75BC]/30" />
+              </div>
+              <span className="text-[8px] mt-1 font-bold text-slate-500 uppercase">Center</span>
+            </button>
+            <button
+              onClick={() => alignObject("right")}
+              className="flex flex-col items-center justify-center p-2 bg-slate-50 border border-[#D1E1EF] rounded hover:bg-[#E8F1F8] hover:border-[#1C75BC] transition-all group"
+              title="Align Right"
+            >
+              <div className="w-4 h-4 border-r-2 border-slate-400 group-hover:border-[#1C75BC] relative">
+                <div className="absolute top-1 right-1 w-2 h-2 bg-slate-300 group-hover:bg-[#1C75BC]/30" />
+              </div>
+              <span className="text-[8px] mt-1 font-bold text-slate-500 uppercase">Right</span>
+            </button>
+            <button
+              onClick={() => alignObject("top")}
+              className="flex flex-col items-center justify-center p-2 bg-slate-50 border border-[#D1E1EF] rounded hover:bg-[#E8F1F8] hover:border-[#1C75BC] transition-all group"
+              title="Align Top"
+            >
+              <div className="w-4 h-4 border-t-2 border-slate-400 group-hover:border-[#1C75BC] relative">
+                <div className="absolute top-1 left-1 w-2 h-2 bg-slate-300 group-hover:bg-[#1C75BC]/30" />
+              </div>
+              <span className="text-[8px] mt-1 font-bold text-slate-500 uppercase">Top</span>
+            </button>
+            <button
+              onClick={() => alignObject("middle")}
+              className="flex flex-col items-center justify-center p-2 bg-slate-50 border border-[#D1E1EF] rounded hover:bg-[#E8F1F8] hover:border-[#1C75BC] transition-all group"
+              title="Align Vertical Center"
+            >
+              <div className="w-4 h-4 border-y border-slate-400 group-hover:border-[#1C75BC] flex items-center justify-center">
+                <div className="w-2 h-2 bg-slate-300 group-hover:bg-[#1C75BC]/30" />
+              </div>
+              <span className="text-[8px] mt-1 font-bold text-slate-500 uppercase">Middle</span>
+            </button>
+            <button
+              onClick={() => alignObject("bottom")}
+              className="flex flex-col items-center justify-center p-2 bg-slate-50 border border-[#D1E1EF] rounded hover:bg-[#E8F1F8] hover:border-[#1C75BC] transition-all group"
+              title="Align Bottom"
+            >
+              <div className="w-4 h-4 border-b-2 border-slate-400 group-hover:border-[#1C75BC] relative">
+                <div className="absolute bottom-1 left-1 w-2 h-2 bg-slate-300 group-hover:bg-[#1C75BC]/30" />
+              </div>
+              <span className="text-[8px] mt-1 font-bold text-slate-500 uppercase">Bottom</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {!selectedObject ? (
         <div className="flex flex-col items-center justify-center py-10 text-center opacity-40">
@@ -411,42 +586,46 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
         <>
           {/* Dimensions */}
           <div>
-            <h4 className="text-[10px] font-bold mb-3 text-slate-400 uppercase tracking-widest">Dimensions</h4>
+            <h4 className="text-[10px] font-bold mb-3 text-slate-400 uppercase tracking-widest">Dimensions (mm)</h4>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] text-slate-500 block mb-1 font-bold">X</label>
+                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">X Position</label>
                 <input
                   type="number"
-                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800"
-                  value={props.left}
-                  onChange={(e) => updateProperty("left", parseInt(e.target.value))}
+                  step="0.1"
+                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
+                  value={parseFloat(pxToMm(props.left).toFixed(1))}
+                  onChange={(e) => updateProperty("left", mmToPx(parseFloat(e.target.value)))}
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-500 block mb-1 font-bold">Y</label>
+                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">Y Position</label>
                 <input
                   type="number"
-                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800"
-                  value={props.top}
-                  onChange={(e) => updateProperty("top", parseInt(e.target.value))}
+                  step="0.1"
+                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
+                  value={parseFloat(pxToMm(props.top).toFixed(1))}
+                  onChange={(e) => updateProperty("top", mmToPx(parseFloat(e.target.value)))}
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-500 block mb-1 font-bold">Width</label>
+                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">Width</label>
                 <input
                   type="number"
-                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800"
-                  value={props.width}
-                  onChange={(e) => updateProperty("width", parseInt(e.target.value))}
+                  step="0.1"
+                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
+                  value={parseFloat(pxToMm(props.width).toFixed(1))}
+                  onChange={(e) => updateProperty("width", mmToPx(parseFloat(e.target.value)))}
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-500 block mb-1 font-bold">Height</label>
+                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">Height</label>
                 <input
                   type="number"
-                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800"
-                  value={props.height}
-                  onChange={(e) => updateProperty("height", parseInt(e.target.value))}
+                  step="0.1"
+                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
+                  value={parseFloat(pxToMm(props.height).toFixed(1))}
+                  onChange={(e) => updateProperty("height", mmToPx(parseFloat(e.target.value)))}
                 />
               </div>
             </div>
@@ -685,32 +864,32 @@ export function PropertiesPanel({ canvas }: PropertiesPanelProps) {
                   <div className="space-y-4">
                     <div>
                       <div className="flex justify-between items-center mb-1">
-                        <label className="text-[10px] text-slate-500 font-bold uppercase">X Position</label>
-                        <span className="text-[10px] text-slate-800 font-bold">{Math.round(props.patternOffsetX)}px</span>
+                        <label className="text-[10px] text-slate-500 font-bold uppercase">X Position (mm)</label>
+                        <span className="text-[10px] text-slate-800 font-bold">{pxToMm(props.patternOffsetX).toFixed(1)} mm</span>
                       </div>
                       <input
                         type="range"
-                        min="-1000"
-                        max="1000"
-                        step="1"
+                        min="-200"
+                        max="200"
+                        step="0.5"
                         className="w-full accent-[#1C75BC]"
-                        value={props.patternOffsetX}
-                        onChange={(e) => updateProperty("patternOffsetX", parseInt(e.target.value))}
+                        value={pxToMm(props.patternOffsetX)}
+                        onChange={(e) => updateProperty("patternOffsetX", mmToPx(parseFloat(e.target.value)))}
                       />
                     </div>
                     <div>
                       <div className="flex justify-between items-center mb-1">
-                        <label className="text-[10px] text-slate-500 font-bold uppercase">Y Position</label>
-                        <span className="text-[10px] text-slate-800 font-bold">{Math.round(props.patternOffsetY)}px</span>
+                        <label className="text-[10px] text-slate-500 font-bold uppercase">Y Position (mm)</label>
+                        <span className="text-[10px] text-slate-800 font-bold">{pxToMm(props.patternOffsetY).toFixed(1)} mm</span>
                       </div>
                       <input
                         type="range"
-                        min="-1000"
-                        max="1000"
-                        step="1"
+                        min="-200"
+                        max="200"
+                        step="0.5"
                         className="w-full accent-[#1C75BC]"
-                        value={props.patternOffsetY}
-                        onChange={(e) => updateProperty("patternOffsetY", parseInt(e.target.value))}
+                        value={pxToMm(props.patternOffsetY)}
+                        onChange={(e) => updateProperty("patternOffsetY", mmToPx(parseFloat(e.target.value)))}
                       />
                     </div>
                   </div>

@@ -31,8 +31,12 @@ export interface CanvasHandle {
 
 export const Canvas = forwardRef<
   CanvasHandle,
-  { onCanvasActive?: (canvas: fabric.Canvas | null) => void }
->(({ onCanvasActive }, ref) => {
+  { 
+    onCanvasActive?: (canvas: fabric.Canvas | null) => void;
+    bleed?: number;
+    showBleedGuides?: boolean;
+  }
+>(({ onCanvasActive, bleed = 0, showBleedGuides = true }, ref) => {
   interface Page {
     id: number;
     name: string;
@@ -45,8 +49,8 @@ export const Canvas = forwardRef<
   const [pages, setPages] = useState<Page[]>([]);
   const [activePageId, setActivePageId] = useState<number | null>(null);
   const [showCustomSizeModal, setShowCustomSizeModal] = useState(false);
-  const [customWidth, setCustomWidth] = useState("800");
-  const [customHeight, setCustomHeight] = useState("600");
+  const [customWidth, setCustomWidth] = useState("210");
+  const [customHeight, setCustomHeight] = useState("297");
   const canvasRefs = useRef<Map<number, fabric.Canvas>>(new Map());
 
   // History state
@@ -57,6 +61,14 @@ export const Canvas = forwardRef<
     history: [[]],
     index: 0,
   });
+
+  const PT_PER_MM = 72 / 25.4;
+
+  useEffect(() => {
+    canvasRefs.current.forEach(canvas => {
+      (canvas as any).refreshBleed?.();
+    });
+  }, [bleed, showBleedGuides]);
 
   const saveToHistory = useCallback((currentPages: Page[]) => {
     setHistoryState((prev) => {
@@ -287,6 +299,89 @@ export const Canvas = forwardRef<
     if (activePageId === pageId && onCanvasActive) {
       onCanvasActive(canvas);
     }
+
+    const updateBleedSystem = () => {
+      // 1. Remove existing guides/marks
+      canvas.getObjects().forEach(o => {
+        if ((o as any).id?.startsWith('bleed-')) {
+          canvas.remove(o);
+        }
+      });
+
+      if (bleed <= 0 || !showBleedGuides) {
+        canvas.backgroundColor = "#ffffff";
+        canvas.requestRenderAll();
+        return;
+      }
+
+      // Set outer background to light grey for contrast
+      canvas.backgroundColor = "#f1f5f9";
+
+      const ptPerMm = 72 / 25.4;
+      const bleedPt = bleed * ptPerMm;
+      const w = canvas.width! / zoom;
+      const h = canvas.height! / zoom;
+
+      // 1.5. White Design Area (Trim Area)
+      const trimBg = new fabric.Rect({
+        left: bleedPt,
+        top: bleedPt,
+        width: w - bleedPt * 2,
+        height: h - bleedPt * 2,
+        fill: "#ffffff",
+        selectable: false,
+        evented: false,
+        // @ts-ignore
+        excludeFromExport: true,
+        id: 'bleed-trim-bg'
+      });
+      canvas.add(trimBg);
+      canvas.sendObjectToBack(trimBg);
+
+      // 2. Inner Trim Area Guide
+      const trimRect = new fabric.Rect({
+        left: bleedPt,
+        top: bleedPt,
+        width: w - bleedPt * 2,
+        height: h - bleedPt * 2,
+        fill: "transparent",
+        stroke: "#1C75BC",
+        strokeDashArray: [4, 4],
+        selectable: false,
+        evented: false,
+        strokeWidth: 0.5,
+        opacity: 0.8,
+        // @ts-ignore
+        excludeFromExport: true,
+        id: 'bleed-trim-line'
+      });
+
+      // 3. Bleed Marks (Corner Marks)
+      const markLen = 15; // pt
+      const marks = [];
+      
+      // Top-Left
+      marks.push(new fabric.Line([bleedPt, 0, bleedPt, bleedPt - 2], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-tl1' }));
+      marks.push(new fabric.Line([0, bleedPt, bleedPt - 2, bleedPt], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-tl2' }));
+      
+      // Top-Right
+      marks.push(new fabric.Line([w - bleedPt, 0, w - bleedPt, bleedPt - 2], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-tr1' }));
+      marks.push(new fabric.Line([w, bleedPt, w - bleedPt + 2, bleedPt], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-tr2' }));
+      
+      // Bottom-Left
+      marks.push(new fabric.Line([bleedPt, h, bleedPt, h - bleedPt + 2], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-bl1' }));
+      marks.push(new fabric.Line([0, h - bleedPt, bleedPt - 2, h - bleedPt], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-bl2' }));
+      
+      // Bottom-Right
+      marks.push(new fabric.Line([w - bleedPt, h, w - bleedPt, h - bleedPt + 2], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-br1' }));
+      marks.push(new fabric.Line([w, h - bleedPt, w - bleedPt + 2, h - bleedPt], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-br2' }));
+
+      canvas.add(trimRect, ...marks);
+      canvas.requestRenderAll();
+    };
+
+    updateBleedSystem();
+    (canvas as any).refreshBleed = updateBleedSystem;
 
     // Also attach selection listeners to update active canvas if needed
     canvas.on("mouse:down", () => {
@@ -653,51 +748,29 @@ export const Canvas = forwardRef<
         canvas.discardActiveObject();
         canvas.requestRenderAll();
 
-        // 1. Calculate Bleed Margin and Gaps
-        const bleedMm = 5;
-        const gapMm = 2; // Offset mark from design corner
+        // 1. Calculate Bleed Offset (to crop it out)
         const ptPerMm = 72 / 25.4;
-        const bleedPt = bleedMm * ptPerMm;
-        const gapPt = gapMm * ptPerMm;
-        const finalWidth = page.width + bleedPt * 2;
-        const finalHeight = page.height + bleedPt * 2;
+        const bleedPt = bleed * ptPerMm;
 
-        // Correct page adding logic with bleed size
+        // 2. Add page matching the EXACT trim size
         if (i === 0) {
-            // Re-initialize first page with bleed
             pdf.deletePage(1);
         }
-        pdf.addPage([finalWidth, finalHeight], page.width > page.height ? "landscape" : "portrait");
+        pdf.addPage([page.width, page.height], page.width > page.height ? "landscape" : "portrait");
 
-        // Convert to high-res image
+        // 3. Capture ONLY the trim area (exclude the bleed area)
         const dataUrl = canvas.toDataURL({
           format: "png",
           quality: 1,
           multiplier: 4, 
+          left: bleedPt,
+          top: bleedPt,
+          width: page.width,
+          height: page.height
         });
 
-        // 2. Add artboard image centered on the larger page
-        pdf.addImage(dataUrl, "PNG", bleedPt, bleedPt, page.width, page.height);
-
-        // 3. Black Cut Marks (Crop Marks) with 2mm GAP
-        pdf.setDrawColor(0, 0, 0); // Black
-        pdf.setLineWidth(1);
-
-        // Top Left
-        pdf.line(bleedPt, 0, bleedPt, bleedPt - gapPt); 
-        pdf.line(0, bleedPt, bleedPt - gapPt, bleedPt);
-
-        // Top Right
-        pdf.line(finalWidth - bleedPt, 0, finalWidth - bleedPt, bleedPt - gapPt);
-        pdf.line(finalWidth, bleedPt, finalWidth - bleedPt + gapPt, bleedPt);
-
-        // Bottom Left
-        pdf.line(bleedPt, finalHeight, bleedPt, finalHeight - bleedPt + gapPt);
-        pdf.line(0, finalHeight - bleedPt, bleedPt - gapPt, finalHeight - bleedPt);
-
-        // Bottom Right
-        pdf.line(finalWidth - bleedPt, finalHeight, finalWidth - bleedPt, finalHeight - bleedPt + gapPt);
-        pdf.line(finalWidth, finalHeight - bleedPt, finalWidth - bleedPt + gapPt, finalHeight - bleedPt);
+        // 4. Add the cropped image to PDF
+        pdf.addImage(dataUrl, "PNG", 0, 0, page.width, page.height);
 
         // Restore selection
         if (activeObject) {
@@ -711,18 +784,16 @@ export const Canvas = forwardRef<
   };
 
   const pageSizes = [
-    { label: "Custom", value: "custom", width: 800, height: 600 },
-    { label: "A5 (Portrait)", value: "a5-portrait", width: 419.5, height: 595.3 },
-    { label: "A5 (Landscape)", value: "a5-landscape", width: 595.3, height: 419.5 },
-    { label: "A4 (Portrait)", value: "a4-portrait", width: 595.3, height: 841.9 },
-    { label: "A4 (Landscape)", value: "a4-landscape", width: 841.9, height: 595.3 },
-    { label: "A3 (Portrait)", value: "a3-portrait", width: 841.9, height: 1190.6 },
-    { label: "A3 (Landscape)", value: "a3-landscape", width: 1190.6, height: 841.9 },
-    { label: "Letter", value: "letter", width: 612, height: 792 },
-    { label: "Legal", value: "legal", width: 612, height: 1008 },
-    { label: "Tabloid", value: "tabloid", width: 792, height: 1224 },
-    { label: "1920x1080", value: "1080p", width: 1920, height: 1080 },
-    { label: "1080x1080 (Square)", value: "square", width: 1080, height: 1080 },
+    { label: "Custom Size", value: "custom", width: 800, height: 600 },
+    { label: "A5 Portrait (148x210mm)", value: "a5-portrait", width: 419.5, height: 595.3 },
+    { label: "A5 Landscape (210x148mm)", value: "a5-landscape", width: 595.3, height: 419.5 },
+    { label: "A4 Portrait (210x297mm)", value: "a4-portrait", width: 595.3, height: 841.9 },
+    { label: "A4 Landscape (297x210mm)", value: "a4-landscape", width: 841.9, height: 595.3 },
+    { label: "A3 Portrait (297x420mm)", value: "a3-portrait", width: 841.9, height: 1190.6 },
+    { label: "A3 Landscape (420x297mm)", value: "a3-landscape", width: 1190.6, height: 841.9 },
+    { label: "Letter (216x279mm)", value: "letter", width: 612, height: 792 },
+    { label: "Legal (216x356mm)", value: "legal", width: 612, height: 1008 },
+    { label: "Tabloid (279x432mm)", value: "tabloid", width: 792, height: 1224 },
   ];
 
   const addPage = () => {
@@ -747,8 +818,9 @@ export const Canvas = forwardRef<
 
   const handleCustomSizeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const width = parseInt(customWidth) || 800;
-    const height = parseInt(customHeight) || 600;
+    // Convert mm to px (72 dpi)
+    const width = (parseFloat(customWidth) * 72 / 25.4) || 800;
+    const height = (parseFloat(customHeight) * 72 / 25.4) || 600;
 
     const newPage = {
       id: Date.now(),
@@ -1025,21 +1097,25 @@ export const Canvas = forwardRef<
         <div
           className="min-h-full flex flex-col items-center justify-start gap-16 py-16 origin-top transition-transform duration-200 ease-out"
         >
-          {pages.map((page) => (
-            <div key={page.id} className="relative group/page">
-              <div
-                className={`bg-white shadow-2xl relative transition-shadow ${
-                  activePageId === page.id ? "ring-2 ring-[#1C75BC]" : ""
-                }`}
-                style={{ width: page.width * zoom, height: page.height * zoom }}
-                onClick={() => setActivePageId(page.id)}
-              >
-                <FabricCanvas
-                  width={page.width}
-                  height={page.height}
-                  zoom={zoom}
-                  onCanvasReady={(canvas) => handleCanvasReady(page.id, canvas)}
-                />
+          {pages.map((page) => {
+            const totalW = page.width + (bleed * PT_PER_MM * 2);
+            const totalH = page.height + (bleed * PT_PER_MM * 2);
+            
+            return (
+              <div key={page.id} className="relative group/page">
+                <div
+                  className={`bg-white shadow-2xl relative transition-shadow ${
+                    activePageId === page.id ? "ring-2 ring-[#1C75BC]" : ""
+                  }`}
+                  style={{ width: totalW * zoom, height: totalH * zoom }}
+                  onClick={() => setActivePageId(page.id)}
+                >
+                  <FabricCanvas
+                    width={totalW}
+                    height={totalH}
+                    zoom={zoom}
+                    onCanvasReady={(canvas) => handleCanvasReady(page.id, canvas)}
+                  />
 
 
                 {/* Artboard Label */}
@@ -1052,7 +1128,8 @@ export const Canvas = forwardRef<
                     title="Rename Artboard"
                   />
                   <span className="text-slate-400">
-                    ({page.width} × {page.height}px)
+                    ({(page.width * 25.4 / 72).toFixed(1)} × {(page.height * 25.4 / 72).toFixed(1)}mm)
+                    {bleed > 0 && <span className="text-[#1C75BC] ml-1"> + {bleed}mm Bleed</span>}
                   </span>
                 </div>
 
@@ -1067,9 +1144,10 @@ export const Canvas = forwardRef<
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -1084,27 +1162,29 @@ export const Canvas = forwardRef<
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-600 mb-1">
-                    Width (px)
+                    Width (mm)
                   </label>
                   <input
                     type="number"
+                    step="0.1"
                     value={customWidth}
                     onChange={(e) => setCustomWidth(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1C75BC] focus:border-transparent"
-                    placeholder="e.g. 800"
+                    placeholder="e.g. 210"
                     autoFocus
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-600 mb-1">
-                    Height (px)
+                    Height (mm)
                   </label>
                   <input
                     type="number"
+                    step="0.1"
                     value={customHeight}
                     onChange={(e) => setCustomHeight(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1C75BC] focus:border-transparent"
-                    placeholder="e.g. 600"
+                    placeholder="e.g. 297"
                   />
                 </div>
               </div>

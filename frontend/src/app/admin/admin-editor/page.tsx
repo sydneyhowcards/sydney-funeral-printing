@@ -23,6 +23,8 @@ export default function Page() {
   const router = useRouter();
   const [activeCanvas, setActiveCanvas] = useState<fabric.Canvas | null>(null);
   const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);
+  const [bleed, setBleed] = useState(0);
+  const [showBleedGuides, setShowBleedGuides] = useState(true);
   const canvasRef = useRef<CanvasHandle>(null);
 
   const handleSave = () => {
@@ -52,11 +54,22 @@ export default function Page() {
         <ToolPalette canvas={activeCanvas} />
 
         {/* Canvas Area */}
-        <Canvas ref={canvasRef} onCanvasActive={setActiveCanvas} />
+        <Canvas 
+          ref={canvasRef} 
+          onCanvasActive={setActiveCanvas} 
+          bleed={bleed}
+          showBleedGuides={showBleedGuides}
+        />
 
         {/* Right Panels */}
         <div className="w-64 bg-white border-l border-[#D1E1EF] flex flex-col pt-2 shadow-inner">
-          <PropertiesPanel canvas={activeCanvas} />
+          <PropertiesPanel 
+            canvas={activeCanvas} 
+            bleed={bleed}
+            onBleedChange={setBleed}
+            showBleedGuides={showBleedGuides}
+            onShowBleedGuidesChange={setShowBleedGuides}
+          />
           <LayersPanel canvas={activeCanvas} />
         </div>
       </div>
