@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
+import type { TemplateDesign } from "@/lib/template-storage";
+
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useEditor } from "@/context/EditorContext";
@@ -41,6 +43,7 @@ import {
   X,
   Sun,
   Minus,
+  Settings2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -53,8 +56,14 @@ import { ImageElement, TextElement, ShapeElement, Page } from "./typs";
 import { PageCanvas } from "./PageCanvas";
 import { TextEditModal } from "./TextEditModal";
 import { CloudUploadModal } from "./CloudUploadModal";
+import { ShapeEditModal } from "./ShapeEditModal";
 
-export function InvitationEditor() {
+interface InvitationEditorProps {
+  /** Admin-saved template design to initialize from */
+  template?: TemplateDesign | null;
+}
+
+export function InvitationEditor({ template }: InvitationEditorProps) {
   const router = useRouter();
   const {
     currentStep,
@@ -69,16 +78,25 @@ export function InvitationEditor() {
     setZoom,
     historyState,
     setHistoryState,
+    markExternallyLoaded,
+    unit,
+    setUnit,
   } = useEditor();
 
+  // Track whether we loaded from a template (so sync effect can behave differently)
+  const templateLoadedRef = useRef(false);
+
   const [loading, setLoading] = useState(true);
+  const [templateBleed, setTemplateBleed] = useState(0);
   const [selectedElement, setSelectedElement] = useState<string | null>(null);
   const [canvasInstances, setCanvasInstances] = useState<
     Record<number, fabric.Canvas>
   >({});
   const [editingText, setEditingText] = useState<TextElement | null>(null);
   const [editingImage, setEditingImage] = useState<ImageElement | null>(null);
+  const [editingShape, setEditingShape] = useState<ShapeElement | null>(null);
   const [isImagePickerOpen, setIsImagePickerOpen] = useState(false);
+  const [showShapePicker, setShowShapePicker] = useState(false);
   const [elementPosition, setElementPosition] = useState<{
     x: number;
     y: number;
@@ -159,8 +177,8 @@ export function InvitationEditor() {
     const currentPageData = pages.find((p) => p.id === currentPage);
     if (!currentPageData) return;
 
-    const canvasWidth = currentPageData.width || 794;
-    const canvasHeight = currentPageData.height || 1123;
+    const canvasWidth = currentPageData.width || 595.3;
+    const canvasHeight = currentPageData.height || 841.9;
 
     // Calculate group center of clipboard items to align with canvas center
     let minX = Infinity,
@@ -445,6 +463,47 @@ export function InvitationEditor() {
             height: rect.height,
           });
           setEditingImage(imageElement);
+        } else if (
+          target && (
+            target.type === "rect" ||
+            target.type === "circle" ||
+            target.type === "triangle" ||
+            target.type === "polygon" ||
+            target.type === "ellipse" ||
+            target.type === "path"
+          )
+        ) {
+          const isPattern = target.fill instanceof fabric.Pattern;
+          let patternSource = "";
+          if (isPattern && (target.fill as fabric.Pattern).source) {
+            patternSource = ((target.fill as fabric.Pattern).source as HTMLImageElement).src || "";
+          }
+          
+          const shapeElement = {
+            id: target.id || `shape-${Date.now()}`,
+            type: "shape",
+            shapeType: target.type,
+            left: target.left,
+            top: target.top,
+            width: target.width * (target.scaleX || 1),
+            height: target.height * (target.scaleY || 1),
+            fill: !isPattern ? ((target.fill as string) || "#cccccc") : "#cccccc",
+            rotation: target.angle,
+            isPattern: isPattern,
+            patternSource: patternSource,
+            patternZoom: (target as any).patternZoom || 1,
+            patternOffsetX: (target as any).patternOffsetX || 0,
+            patternOffsetY: (target as any).patternOffsetY || 0,
+          } as ShapeElement;
+          
+          const rect = target.getBoundingRect(true);
+          setElementPosition({
+            x: rect.left,
+            y: rect.top,
+            width: rect.width,
+            height: rect.height,
+          });
+          setEditingShape(shapeElement);
         }
       });
     },
@@ -625,8 +684,8 @@ export function InvitationEditor() {
       id: newId,
       elements: [],
       backgroundColor: "#ffffff",
-      width: firstPage.width || 794,
-      height: firstPage.height || 1123,
+      width: firstPage.width || 595.3,
+      height: firstPage.height || 841.9,
     };
     const updated = [...pages, newPage];
     setPages(updated);
@@ -825,7 +884,7 @@ export function InvitationEditor() {
     const handleOutsideClick = (e: MouseEvent) => {
       // If a modal is open, we don't want to deselect anything from the global click
       // as the interaction is occurring with the modal.
-      if (editingText || editingImage) return;
+      if (editingText || editingImage || editingShape) return;
 
       if (
         containerRef.current &&
@@ -844,91 +903,146 @@ export function InvitationEditor() {
 
     document.addEventListener("mousedown", handleOutsideClick);
     return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [currentPage, canvasInstances, editingText, editingImage]);
+  }, [currentPage, canvasInstances, editingText, editingImage, editingShape]);
+
+  // Helper to extract elements from canvas JSON objects
+  const extractElementsFromCanvasData = (canvasData: any) => {
+    if (!canvasData || !canvasData.objects) return [];
+    const elements: any[] = [];
+
+    const extractElements = (objects: any[], parentId?: string) => {
+      objects.forEach((obj: any, index: number) => {
+        const type = obj.type?.toLowerCase();
+
+        // Ensure EVERY object has a STABLE ID in the JSON
+        if (!obj.id) {
+          obj.id = parentId ? `${parentId}-${index}` : `obj-${index}`;
+        }
+        const id = obj.id;
+
+        // Skip bleed guide objects (they'll be re-created dynamically)
+        if (id?.startsWith('bleed-')) return;
+
+        // Add ALL objects to the elements list to track them in state
+        if (
+          type === "text" ||
+          type === "itext" ||
+          type === "textbox"
+        ) {
+          elements.push({
+            id: id,
+            type: "text",
+            content: obj.text || "",
+            left: obj.left,
+            top: obj.top,
+            fontSize: obj.fontSize,
+            fontFamily: obj.fontFamily,
+            color: obj.fill,
+            bold: obj.fontWeight === "bold",
+            italic: obj.fontStyle === "italic",
+            underline: obj.underline,
+            align: obj.textAlign || "left",
+          });
+        } else if (type === "image") {
+          elements.push({
+            id: id,
+            type: "image",
+            url: obj.src || "",
+            left: obj.left,
+            top: obj.top,
+            width: obj.width * (obj.scaleX || 1),
+            height: obj.height * (obj.scaleY || 1),
+            rotation: obj.angle || 0,
+            brightness: 100,
+            contrast: 100,
+            saturation: 100,
+          });
+        } else if (type === "group") {
+          elements.push({
+            id: id,
+            type: "group",
+            left: obj.left,
+            top: obj.top,
+            width: obj.width * (obj.scaleX || 1),
+            height: obj.height * (obj.scaleY || 1),
+          });
+        } else {
+          elements.push({
+            id: id,
+            type: type,
+            left: obj.left,
+            top: obj.top,
+          });
+        }
+
+        if (obj.objects) {
+          extractElements(obj.objects, id);
+        }
+      });
+    };
+
+    extractElements(canvasData.objects);
+    return elements;
+  };
 
   useEffect(() => {
+    // If a template is provided, initialize from it
+    if (template) {
+      const bleedMm = template.bleed || 0;
+      setTemplateBleed(bleedMm);
+
+      const initializedPages = template.pages.map((p: any) => {
+        // Extract elements from canvasData if elements array doesn't exist
+        const elements = p.elements || extractElementsFromCanvasData(p.canvasData);
+
+        // Filter out bleed guide objects from canvasData
+        let cleanedCanvasData = p.canvasData;
+        if (cleanedCanvasData && cleanedCanvasData.objects) {
+          cleanedCanvasData = {
+            ...cleanedCanvasData,
+            objects: cleanedCanvasData.objects.filter(
+              (obj: any) => !obj.id?.startsWith('bleed-')
+            ),
+          };
+        }
+
+        return {
+          ...p,
+          elements,
+          canvasData: cleanedCanvasData,
+          // Store the page dimensions (trim size, without bleed)
+          width: p.width,
+          height: p.height,
+          backgroundColor: p.canvasData?.background || "#ffffff",
+        };
+      });
+
+      if (initializedPages.length > 0) {
+        // Prevent EditorContext's async init from overwriting our pages
+        markExternallyLoaded();
+        templateLoadedRef.current = true;
+
+        setPages(initializedPages);
+        setCurrentPage(initializedPages[0].id);
+        setHistoryState({
+          history: [JSON.stringify(initializedPages)],
+          index: 0,
+        });
+      }
+
+      setLoading(false);
+      return;
+    }
+
+    // Fallback: load from static project.json
     const loadProject = async () => {
       try {
         const response = await fetch("/project/project.json");
         const data = await response.json();
         if (data.pages) {
-          // Initialize elements array for each page from canvasData if elements don't exist
           const initializedPages = data.pages.map((p: any) => {
             if (!p.elements && p.canvasData && p.canvasData.objects) {
-              const elements: any[] = [];
-
-              // Helper to extract editable elements from canvas objects
-              const extractElements = (objects: any[], parentId?: string) => {
-                objects.forEach((obj: any, index: number) => {
-                  const type = obj.type?.toLowerCase();
-
-                  // Ensure EVERY object has a STABLE ID in the JSON
-                  if (!obj.id) {
-                    obj.id = parentId ? `${parentId}-${index}` : `obj-${index}`;
-                  }
-                  const id = obj.id;
-
-                  // Add ALL objects to the elements list to track them in state
-                  if (
-                    type === "text" ||
-                    type === "itext" ||
-                    type === "textbox"
-                  ) {
-                    elements.push({
-                      id: id,
-                      type: "text",
-                      content: obj.text || "",
-                      left: obj.left,
-                      top: obj.top,
-                      fontSize: obj.fontSize,
-                      fontFamily: obj.fontFamily,
-                      color: obj.fill,
-                      bold: obj.fontWeight === "bold",
-                      italic: obj.fontStyle === "italic",
-                      underline: obj.underline,
-                      align: obj.textAlign || "left",
-                    });
-                  } else if (type === "image") {
-                    elements.push({
-                      id: id,
-                      type: "image",
-                      url: obj.src || "",
-                      left: obj.left,
-                      top: obj.top,
-                      width: obj.width * (obj.scaleX || 1),
-                      height: obj.height * (obj.scaleY || 1),
-                      rotation: obj.angle || 0,
-                      brightness: 100,
-                      contrast: 100,
-                      saturation: 100,
-                    });
-                  } else if (type === "group") {
-                    // Add the group itself to elements to track it
-                    elements.push({
-                      id: id,
-                      type: "group",
-                      left: obj.left,
-                      top: obj.top,
-                      width: obj.width * (obj.scaleX || 1),
-                      height: obj.height * (obj.scaleY || 1),
-                    });
-                  } else {
-                    // Track other types (shapes, paths, etc.) generically so they don't get deleted by sync
-                    elements.push({
-                      id: id,
-                      type: type,
-                      left: obj.left,
-                      top: obj.top,
-                    });
-                  }
-
-                  if (obj.objects) {
-                    extractElements(obj.objects, id);
-                  }
-                });
-              };
-
-              extractElements(p.canvasData.objects);
+              const elements = extractElementsFromCanvasData(p.canvasData);
               return { ...p, elements };
             }
             return p;
@@ -956,7 +1070,7 @@ export function InvitationEditor() {
     };
 
     loadProject();
-  }, []);
+  }, [template]);
 
   const handleElementSelect = useCallback(
     (
@@ -1034,6 +1148,37 @@ export function InvitationEditor() {
             contrast: 100,
             saturation: 100,
           };
+        } else if (
+          type === "rect" ||
+          type === "circle" ||
+          type === "triangle" ||
+          type === "polygon" ||
+          type === "ellipse" ||
+          type === "path"
+        ) {
+          const isPattern = fabricObj.fill instanceof fabric.Pattern;
+          let patternSource = "";
+          if (isPattern && (fabricObj.fill as fabric.Pattern).source) {
+            patternSource = ((fabricObj.fill as fabric.Pattern).source as HTMLImageElement).src || "";
+          }
+
+          element = {
+            ...(element || {}),
+            id: elementId,
+            type: "shape",
+            shapeType: type,
+            left: fabricObj.left,
+            top: fabricObj.top,
+            width: fabricObj.width * (fabricObj.scaleX || 1),
+            height: fabricObj.height * (fabricObj.scaleY || 1),
+            fill: !isPattern ? ((fabricObj.fill as string) || "#cccccc") : "#cccccc",
+            rotation: fabricObj.angle,
+            isPattern: isPattern,
+            patternSource: patternSource,
+            patternZoom: (fabricObj as any).patternZoom || 1,
+            patternOffsetX: (fabricObj as any).patternOffsetX || 0,
+            patternOffsetY: (fabricObj as any).patternOffsetY || 0,
+          };
         }
       }
 
@@ -1043,6 +1188,8 @@ export function InvitationEditor() {
           setEditingText(element as TextElement);
         } else if (element.type === "image") {
           setEditingImage(element as ImageElement);
+        } else if (element.type === "shape") {
+          setEditingShape(element as ShapeElement);
         }
       }
     },
@@ -1138,9 +1285,55 @@ export function InvitationEditor() {
     [currentPage],
   );
 
+  const handleShapeUpdate = useCallback(
+    (updatedShape: ShapeElement) => {
+      setPages((prevPages) => {
+        return prevPages.map((p) => {
+          if (p.id === currentPage) {
+            const elements = p.elements || [];
+            const exists = elements.some((e: any) => e.id === updatedShape.id);
+            const updatedElements = exists
+              ? elements.map((e: any) =>
+                  e.id === updatedShape.id ? { ...updatedShape } : e,
+                )
+              : [...elements, { ...updatedShape }];
+
+            return {
+              ...p,
+              elements: updatedElements,
+            };
+          }
+          return p;
+        });
+      });
+      setEditingShape({ ...updatedShape });
+    },
+    [currentPage],
+  );
+
+  const handleShapeDelete = useCallback(
+    (shapeId: string) => {
+      setPages((prevPages) => {
+        return prevPages.map((p) => {
+          if (p.id === currentPage) {
+            return {
+              ...p,
+              elements: (p.elements || []).filter((e: any) => e.id !== shapeId),
+            };
+          }
+          return p;
+        });
+      });
+      setEditingShape(null);
+      setSelectedElement(null);
+    },
+    [currentPage],
+  );
+
   const handleModalClose = useCallback(() => {
     setEditingText(null);
     setEditingImage(null);
+    setEditingShape(null);
     setSelectedElement(null);
   }, []);
 
@@ -1165,16 +1358,16 @@ export function InvitationEditor() {
       const { jsPDF } = await import("jspdf");
 
       const firstPage = pages[0];
-      const margin = 5; // Reduced margin for "less outside space"
       const pxToMm = 0.352778;
+      const bleedMm = templateBleed || 0;
 
-      const designWidthMm = (firstPage.width || 794) * pxToMm;
-      const designHeightMm = (firstPage.height || 1123) * pxToMm;
-      const pdfWidth = designWidthMm + margin * 2;
-      const pdfHeight = designHeightMm + margin * 2;
+      const trimWidthMm = (firstPage.width || 595.3) * pxToMm;
+      const trimHeightMm = (firstPage.height || 841.9) * pxToMm;
+      const pdfWidth = trimWidthMm + (bleedMm * 2);
+      const pdfHeight = trimHeightMm + (bleedMm * 2);
 
       const doc = new jsPDF({
-        orientation: designWidthMm > designHeightMm ? "landscape" : "portrait",
+        orientation: pdfWidth > pdfHeight ? "landscape" : "portrait",
         unit: "mm",
         format: [pdfWidth, pdfHeight],
       });
@@ -1182,11 +1375,14 @@ export function InvitationEditor() {
       for (let i = 0; i < pages.length; i++) {
         const p = pages[i];
         if (i > 0) {
-          const pWidth = p.width * pxToMm + margin * 2;
-          const pHeight = p.height * pxToMm + margin * 2;
+          const pTrimWidthMm = p.width * pxToMm;
+          const pTrimHeightMm = p.height * pxToMm;
+          const pPdfWidth = pTrimWidthMm + (bleedMm * 2);
+          const pPdfHeight = pTrimHeightMm + (bleedMm * 2);
+
           doc.addPage(
-            [pWidth, pHeight],
-            p.width > p.height ? "landscape" : "portrait",
+            [pPdfWidth, pPdfHeight],
+            pPdfWidth > pPdfHeight ? "landscape" : "portrait",
           );
         }
 
@@ -1195,6 +1391,7 @@ export function InvitationEditor() {
 
         if (activeCanvas) {
           // Use the actual live canvas instance that has all user changes
+          // The canvas size already includes the bleed area!
           imgData = activeCanvas.toDataURL({
             format: "png",
             multiplier: 2,
@@ -1202,12 +1399,15 @@ export function InvitationEditor() {
         } else if (p.canvasData) {
           // Fallback if canvas instance is somehow not available
           const tempCanvasEl = document.createElement("canvas");
-          tempCanvasEl.width = p.width * 2;
-          tempCanvasEl.height = p.height * 2;
+          const ptPerMm = 72 / 25.4;
+          const bleedPt = bleedMm * ptPerMm;
+          
+          tempCanvasEl.width = (p.width + bleedPt * 2) * 2;
+          tempCanvasEl.height = (p.height + bleedPt * 2) * 2;
 
           const staticCanvas = new fabric.StaticCanvas(tempCanvasEl, {
-            width: p.width,
-            height: p.height,
+            width: p.width + bleedPt * 2,
+            height: p.height + bleedPt * 2,
             backgroundColor: p.backgroundColor || "#ffffff",
           });
 
@@ -1221,79 +1421,19 @@ export function InvitationEditor() {
         }
 
         if (imgData) {
-          const pDesignWidthMm = p.width * pxToMm;
-          const pDesignHeightMm = p.height * pxToMm;
+          const pTrimWidthMm = p.width * pxToMm;
+          const pTrimHeightMm = p.height * pxToMm;
+          const pFullWidthMm = pTrimWidthMm + (bleedMm * 2);
+          const pFullHeightMm = pTrimHeightMm + (bleedMm * 2);
 
+          // Draw the full image (trim + bleed) onto the PDF, taking up the whole page
           doc.addImage(
             imgData,
             "PNG",
-            margin,
-            margin,
-            pDesignWidthMm,
-            pDesignHeightMm,
-          );
-
-          // Draw professional cut marks as per user image
-          doc.setDrawColor(0, 0, 0); // Black marks
-          doc.setLineWidth(0.05); // Hairline thickness
-
-          const markLen = 4; // Length of the mark
-          const markOffset = 0.5; // Small gap from design
-
-          // Top-left
-          doc.line(
-            margin - markLen - markOffset,
-            margin,
-            margin - markOffset,
-            margin,
-          );
-          doc.line(
-            margin,
-            margin - markLen - markOffset,
-            margin,
-            margin - markOffset,
-          );
-
-          // Top-right
-          doc.line(
-            margin + pDesignWidthMm + markOffset,
-            margin,
-            margin + pDesignWidthMm + markLen + markOffset,
-            margin,
-          );
-          doc.line(
-            margin + pDesignWidthMm,
-            margin - markLen - markOffset,
-            margin + pDesignWidthMm,
-            margin - markOffset,
-          );
-
-          // Bottom-left
-          doc.line(
-            margin - markLen - markOffset,
-            margin + pDesignHeightMm,
-            margin - markOffset,
-            margin + pDesignHeightMm,
-          );
-          doc.line(
-            margin,
-            margin + pDesignHeightMm + markOffset,
-            margin,
-            margin + pDesignHeightMm + markLen + markOffset,
-          );
-
-          // Bottom-right
-          doc.line(
-            margin + pDesignWidthMm + markOffset,
-            margin + pDesignHeightMm,
-            margin + pDesignWidthMm + markLen + markOffset,
-            margin + pDesignHeightMm,
-          );
-          doc.line(
-            margin + pDesignWidthMm,
-            margin + pDesignHeightMm + markOffset,
-            margin + pDesignWidthMm,
-            margin + pDesignHeightMm + markLen + markOffset,
+            0,
+            0,
+            pFullWidthMm,
+            pFullHeightMm,
           );
         }
       }
@@ -1898,6 +2038,7 @@ export function InvitationEditor() {
                         handleCanvasReady(p.id, canvas)
                       }
                       zoom={zoom}
+                      bleedMm={templateBleed}
                     />
                   </div>
                 ))}
@@ -1960,6 +2101,41 @@ export function InvitationEditor() {
                     Add Photo
                   </button>
 
+                  <div>
+                    <button
+                      onClick={() => setShowShapePicker(!showShapePicker)}
+                      className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-between text-sm text-gray-700"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Square className="w-4 h-4 text-gray-500" />
+                        Add Shape
+                      </span>
+                      <span className="text-gray-400 text-xs">{showShapePicker ? '▼' : '▶'}</span>
+                    </button>
+                    {showShapePicker && (
+                      <div className="mt-1 p-1.5 bg-slate-50 border border-slate-200 rounded-md flex flex-col gap-1">
+                        <button
+                          onClick={() => { handleAddShape('rect'); setShowShapePicker(false); }}
+                          className="flex items-center gap-2 p-2 rounded hover:bg-slate-100 text-xs text-slate-700"
+                        >
+                          <Square className="w-4 h-4" /> Rectangle
+                        </button>
+                        <button
+                          onClick={() => { handleAddShape('circle'); setShowShapePicker(false); }}
+                          className="flex items-center gap-2 p-2 rounded hover:bg-slate-100 text-xs text-slate-700"
+                        >
+                          <Circle className="w-4 h-4" /> Circle
+                        </button>
+                        <button
+                          onClick={() => { handleAddShape('triangle'); setShowShapePicker(false); }}
+                          className="flex items-center gap-2 p-2 rounded hover:bg-slate-100 text-xs text-slate-700"
+                        >
+                          <TriangleIcon className="w-4 h-4" /> Triangle
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     onClick={handleToggleVisibility}
                     disabled={!selectedElement}
@@ -2007,6 +2183,26 @@ export function InvitationEditor() {
                     >
                       <ZoomIn className="w-4 h-4 text-gray-600" />
                     </button>
+                  </div>
+                </div>
+
+                <div className="px-3 py-2 text-[11px] font-semibold text-gray-500 border-y border-gray-100 uppercase tracking-wide bg-gray-50/50">
+                  Unit System
+                </div>
+
+                <div className="p-2">
+                  <div className="flex items-center gap-2 px-3 h-10 rounded-md border border-gray-200 bg-white">
+                    <Settings2 className="w-4 h-4 text-gray-400" />
+                    <select 
+                      value={unit}
+                      onChange={(e) => setUnit(e.target.value as any)}
+                      className="flex-1 bg-transparent border-none text-xs font-bold text-gray-600 outline-none uppercase cursor-pointer"
+                    >
+                      <option value="mm">Millimeters (mm)</option>
+                      <option value="px">Pixels (px)</option>
+                      <option value="cm">Centimeters (cm)</option>
+                      <option value="inch">Inches (in)</option>
+                    </select>
                   </div>
                 </div>
               </div>
@@ -2221,6 +2417,16 @@ export function InvitationEditor() {
           position={elementPosition}
           onUpdate={handleImageUpdate}
           onDelete={handleImageDelete}
+          onClose={handleModalClose}
+        />
+      )}
+
+      {editingShape && elementPosition && (
+        <ShapeEditModal
+          shape={editingShape}
+          position={elementPosition}
+          onUpdate={handleShapeUpdate}
+          onDelete={handleShapeDelete}
           onClose={handleModalClose}
         />
       )}

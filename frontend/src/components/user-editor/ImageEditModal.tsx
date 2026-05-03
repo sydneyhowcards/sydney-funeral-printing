@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { ImageElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
+import { useEditor } from "@/context/EditorContext";
 
 interface ImageEditModalProps {
   image: ImageElement;
@@ -33,6 +34,24 @@ export function ImageEditModal({
   const [brightness, setBrightness] = useState(image.brightness || 100);
   const [contrast, setContrast] = useState(image.contrast || 100);
   const [saturation, setSaturation] = useState(image.saturation || 100);
+
+  const { unit } = useEditor();
+
+  const getUnitFactors = (u: 'mm' | 'px' | 'cm' | 'inch') => {
+    switch (u) {
+      case 'mm': return { label: 'mm', factor: 25.4 / 72 };
+      case 'cm': return { label: 'cm', factor: 2.54 / 72 };
+      case 'inch': return { label: 'in', factor: 1 / 72 };
+      case 'px': return { label: 'px', factor: 1 };
+      default: return { label: 'mm', factor: 25.4 / 72 };
+    }
+  };
+
+  const { label: unitLabel, factor: toUserFactor } = getUnitFactors(unit);
+  const fromUserFactor = 1 / toUserFactor;
+
+  const toUser = (val: number) => val * toUserFactor;
+  const fromUser = (val: number) => val * fromUserFactor;
 
   // Center the modal on the screen initially
   const initialX =
@@ -221,6 +240,53 @@ export function ImageEditModal({
               }
               className="w-full accent-sky-500"
             />
+          </div>
+
+          {/* Dimensions */}
+          <div className="pt-4 border-t border-slate-200 space-y-3">
+            <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Dimensions ({unitLabel})</h4>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase">X Position</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 outline-none focus:border-sky-500"
+                  value={parseFloat(toUser(image.left).toFixed(2))}
+                  onChange={(e) => onUpdate({ ...image, left: fromUser(parseFloat(e.target.value) || 0) })}
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase">Y Position</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 outline-none focus:border-sky-500"
+                  value={parseFloat(toUser(image.top).toFixed(2))}
+                  onChange={(e) => onUpdate({ ...image, top: fromUser(parseFloat(e.target.value) || 0) })}
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase">Width</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 outline-none focus:border-sky-500"
+                  value={parseFloat(toUser(image.width).toFixed(2))}
+                  onChange={(e) => onUpdate({ ...image, width: fromUser(parseFloat(e.target.value) || 0) })}
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase">Height</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 outline-none focus:border-sky-500"
+                  value={parseFloat(toUser(image.height).toFixed(2))}
+                  onChange={(e) => onUpdate({ ...image, height: fromUser(parseFloat(e.target.value) || 0) })}
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>

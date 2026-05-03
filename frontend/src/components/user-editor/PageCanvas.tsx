@@ -17,6 +17,8 @@ interface PageCanvasProps {
   ) => void;
   onCanvasReady?: (canvas: fabric.Canvas) => void;
   zoom?: number;
+  /** Bleed value in mm. 0 = no bleed. Defaults to 0. */
+  bleedMm?: number;
 }
 
 export function PageCanvas({
@@ -26,11 +28,15 @@ export function PageCanvas({
   onElementDoubleClick,
   onCanvasReady,
   zoom = 1,
+  bleedMm = 0,
 }: PageCanvasProps) {
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const fabricCanvasRef = useRef<fabric.Canvas | null>(null);
 
   const isReadyRef = useRef(false);
+  // When objects are loaded from canvasData (via loadFromJSON), their positions
+  // are already correct — the sync effect should NOT add bleedPt offset again.
+  const loadedFromCanvasDataRef = useRef(false);
   const [hoveredObject, setHoveredObject] = useState<{
     x: number;
     y: number;
@@ -38,6 +44,11 @@ export function PageCanvas({
     height: number;
     type: string;
   } | null>(null);
+  
+  const [showBleedGuide, setShowBleedGuide] = useState(false);
+  
+  const PT_PER_MM = 72 / 25.4;
+  const bleedPt = bleedMm * PT_PER_MM;
 
   // Use refs for callbacks to avoid stale closures in fabric listeners
   const onElementSelectRef = useRef(onElementSelect);
@@ -105,11 +116,15 @@ export function PageCanvas({
   useEffect(() => {
     if (!canvasEl.current) return;
     isReadyRef.current = false;
+    let disposed = false;
 
-    // Initialize fabric canvas
+    // Initialize fabric canvas with bleed
+    const canvasWidth = (page.width || 595.3) + (bleedPt * 2);
+    const canvasHeight = (page.height || 841.9) + (bleedPt * 2);
+
     const canvas = new fabric.Canvas(canvasEl.current, {
-      width: page.width || 794,
-      height: page.height || 1123,
+      width: canvasWidth,
+      height: canvasHeight,
       backgroundColor: page.backgroundColor || "#ffffff",
       preserveObjectStacking: true,
     });
@@ -120,68 +135,86 @@ export function PageCanvas({
     }
 
     // Load canvas data if available
-    if (page.canvasData) {
+    // Store canvasData in a local variable so it's not affected by React re-renders
+    const canvasDataToLoad = page.canvasData;
+    if (canvasDataToLoad) {
+      loadedFromCanvasDataRef.current = true;
       // Fabric 6+ loadFromJSON might not preserve custom properties like 'id'
       // unless we explicitly handle them or they are in the JSON.
-      canvas.loadFromJSON(page.canvasData).then(() => {
-        const canvasObjects = canvas.getObjects();
-        const jsonObjects = page.canvasData.objects || [];
+      // Use a small delay to let React settle before loading JSON
+      const loadTimer = setTimeout(() => {
+        if (disposed || !fabricCanvasRef.current) return;
+        
+        canvas.loadFromJSON(canvasDataToLoad).then(() => {
+          // Guard: if the canvas was disposed while loadFromJSON was resolving, bail out
+          if (disposed || !fabricCanvasRef.current) return;
+          
+          const canvasObjects = canvas.getObjects();
+          const jsonObjects = canvasDataToLoad.objects || [];
 
-        // Helper to recursively assign IDs and properties
-        const processObjects = (fabObjs: any[], jsonObjs: any[], parentId?: string) => {
-          fabObjs.forEach((obj: any, index: number) => {
-            const jsonObj = jsonObjs[index];
+          // Helper to recursively assign IDs and properties
+          const processObjects = (fabObjs: any[], jsonObjs: any[], parentId?: string) => {
+            fabObjs.forEach((obj: any, index: number) => {
+              const jsonObj = jsonObjs[index];
 
-            // Sync ID from JSON if missing on Fabric object
-            if (!obj.id && jsonObj && jsonObj.id) {
-              obj.id = jsonObj.id;
-            }
+              // Sync ID from JSON if missing on Fabric object
+              if (!obj.id && jsonObj && jsonObj.id) {
+                obj.id = jsonObj.id;
+              }
 
-            // Assign a unique DETERMINISTIC ID if still missing
-            if (!obj.id) {
-              obj.id = parentId ? `${parentId}-${index}` : `obj-${index}`;
-            }
+              // Assign a unique DETERMINISTIC ID if still missing
+              if (!obj.id) {
+                obj.id = parentId ? `${parentId}-${index}` : `obj-${index}`;
+              }
 
-            // Ensure the ID is set as a property that Fabric's get('id') can see
-            if (obj.set) {
-              obj.set("id", obj.id);
-            }
+              // Ensure the ID is set as a property that Fabric's get('id') can see
+              if (obj.set) {
+                obj.set("id", obj.id);
+              }
 
-            obj.set({
-              hasControls: true,
-              lockScalingFlip: true,
-              editable: false,
-              // Make sure objects are not protected from deletion
-              selectable: true,
-              evented: true,
+              obj.set({
+                hasControls: true,
+                lockScalingFlip: true,
+                editable: false,
+                // Make sure objects are not protected from deletion
+                selectable: true,
+                evented: true,
+              });
+
+              styleControls(obj);
+
+              const nestedFabObjects =
+                obj._objects || (obj.getObjects && obj.getObjects());
+              if (nestedFabObjects && jsonObj && jsonObj.objects) {
+                processObjects(nestedFabObjects, jsonObj.objects, obj.id);
+              }
             });
+          };
 
-            styleControls(obj);
-
-            const nestedFabObjects =
-              obj._objects || (obj.getObjects && obj.getObjects());
-            if (nestedFabObjects && jsonObj && jsonObj.objects) {
-              processObjects(nestedFabObjects, jsonObj.objects, obj.id);
-            }
+          processObjects(canvasObjects, jsonObjects);
+          
+          // Ensure dimensions are correct after load
+          canvas.setDimensions({
+            width: (page.width || 595.3) + (bleedPt * 2),
+            height: (page.height || 841.9) + (bleedPt * 2)
           });
-        };
-
-        processObjects(canvasObjects, jsonObjects);
-        
-        // Ensure dimensions are correct after load
-        canvas.setDimensions({
-          width: page.width || 794,
-          height: page.height || 1123
+          canvas.calcOffset();
+          canvas.renderAll();
+          
+          // Give it a tiny bit of time for images to settle before starting sync
+          setTimeout(() => {
+            if (!fabricCanvasRef.current || disposed) return;
+            isReadyRef.current = true;
+          }, 100);
+        }).catch((err: any) => {
+          if (!disposed) {
+            console.error('[PageCanvas] loadFromJSON error:', err);
+          }
         });
-        canvas.calcOffset();
-        canvas.renderAll();
-        
-        // Give it a tiny bit of time for images to settle before starting sync
-        setTimeout(() => {
-          if (!fabricCanvasRef.current) return;
-          isReadyRef.current = true;
-        }, 50);
-      });
+      }, 50);
+
+      // Store timer ref for cleanup
+      (canvas as any).__loadTimer = loadTimer;
     } else {
       isReadyRef.current = true;
     }
@@ -214,7 +247,13 @@ export function PageCanvas({
         objType === "text" ||
         objType === "itext" ||
         objType === "textbox" ||
-        objType === "image"
+        objType === "image" ||
+        objType === "rect" ||
+        objType === "circle" ||
+        objType === "triangle" ||
+        objType === "polygon" ||
+        objType === "ellipse" ||
+        objType === "path"
       ) {
         const bound = obj.getBoundingRect();
         setHoveredObject({
@@ -241,7 +280,7 @@ export function PageCanvas({
           const textChild = children.find((child: any) => {
             const t = (child.type || "").toLowerCase();
             return (
-              t === "text" || t === "itext" || t === "textbox" || t === "image"
+              t === "text" || t === "itext" || t === "textbox" || t === "image" || t === "rect" || t === "circle" || t === "triangle" || t === "polygon" || t === "ellipse" || t === "path"
             );
           });
           if (textChild) {
@@ -255,7 +294,13 @@ export function PageCanvas({
         objType !== "text" &&
         objType !== "itext" &&
         objType !== "textbox" &&
-        objType !== "image"
+        objType !== "image" &&
+        objType !== "rect" &&
+        objType !== "circle" &&
+        objType !== "triangle" &&
+        objType !== "polygon" &&
+        objType !== "ellipse" &&
+        objType !== "path"
       ) {
         return;
       }
@@ -276,12 +321,50 @@ export function PageCanvas({
     });
 
     // Handle object modifications (moving, scaling)
-    canvas.on("object:modified", (e) => {
+    canvas.on("object:moving", (e) => {
       const obj = e.target;
       if (obj) {
+        checkBleedCollision(obj);
         handleObjectSelection(obj);
       }
     });
+
+    canvas.on("object:scaling", (e) => {
+      const obj = e.target;
+      if (obj) {
+        checkBleedCollision(obj);
+        handleObjectSelection(obj);
+      }
+    });
+
+    canvas.on("object:modified", (e) => {
+      const obj = e.target;
+      if (obj) {
+        checkBleedCollision(obj);
+        handleObjectSelection(obj);
+      }
+    });
+
+    const checkBleedCollision = (obj: fabric.Object) => {
+      // Only check bleed collision if bleed is actually set
+      if (bleedPt <= 0) {
+        setShowBleedGuide(false);
+        return;
+      }
+
+      const bound = obj.getBoundingRect();
+      const trimW = page.width || 595.3;
+      const trimH = page.height || 841.9;
+      
+      // Check if object touches or crosses the trim boundary (centered at bleedPt)
+      const isColliding = 
+        bound.left <= bleedPt || 
+        bound.top <= bleedPt || 
+        bound.left + bound.width >= trimW + bleedPt || 
+        bound.top + bound.height >= trimH + bleedPt;
+      
+      setShowBleedGuide(isColliding);
+    };
 
     const handleObjectSelection = (obj: fabric.Object) => {
       const bound = obj.getBoundingRect();
@@ -290,17 +373,22 @@ export function PageCanvas({
       console.log("Object selected in canvas:", obj.type, "ID:", id);
 
       onElementSelectRef.current(id || "unknown", {
-        x: bound.left,
-        y: bound.top,
+        x: bound.left - bleedPt,
+        y: bound.top - bleedPt,
         width: bound.width,
         height: bound.height,
       });
     };
 
     return () => {
+      disposed = true;
+      // Clear any pending loadFromJSON timer
+      if ((canvas as any).__loadTimer) {
+        clearTimeout((canvas as any).__loadTimer);
+      }
       canvas.dispose();
     };
-  }, [page.id]); // Only re-initialize on page ID change, not every page update
+  }, [page.id, bleedMm]); // Re-initialize on page ID change or bleed change
 
   // Handle external updates to the canvas (e.g. from modals)
   useEffect(() => {
@@ -409,9 +497,14 @@ export function PageCanvas({
             (el.scaleY !== undefined && obj.scaleY !== el.scaleY);
 
           if (positionChanged) {
+            // If objects were loaded from canvasData (via loadFromJSON), their
+            // positions are already in absolute canvas coordinates (including
+            // bleed offset). Don't add bleedPt again or we'll double-offset.
+            const offsetX = loadedFromCanvasDataRef.current ? 0 : bleedPt;
+            const offsetY = loadedFromCanvasDataRef.current ? 0 : bleedPt;
             obj.set({
-              left: el.left ?? obj.left,
-              top: el.top ?? obj.top,
+              left: (el.left ?? 0) + offsetX,
+              top: (el.top ?? 0) + offsetY,
               angle: el.rotation ?? obj.angle,
               scaleX: el.scaleX ?? obj.scaleX,
               scaleY: el.scaleY ?? obj.scaleY,
@@ -531,9 +624,49 @@ export function PageCanvas({
             imageObj.setCoords();
             needsRender = true;
           } else if (el.type === "shape") {
-            (obj as any).set({
-              fill: el.fill || "#3b82f6",
-            });
+            if (el.isPattern && el.patternSource) {
+              // Try to load the pattern image
+              fabric.util.loadImage(el.patternSource, { crossOrigin: "anonymous" }).then((imgElement) => {
+                if (aborted || !fabricCanvasRef.current) return;
+                
+                const iw = imgElement.width || (imgElement as any).naturalWidth || 1;
+                const ih = imgElement.height || (imgElement as any).naturalHeight || 1;
+                const sw = obj.width || 100;
+                const sh = obj.height || 100;
+                const sx = Math.abs(obj.scaleX || 1);
+                const sy = Math.abs(obj.scaleY || 1);
+                
+                const finalW = sw * sx;
+                const finalH = sh * sy;
+                const coverScale = Math.max(finalW / iw, finalH / ih);
+                
+                const pZoom = el.patternZoom || 1;
+                const psx = (coverScale * pZoom) / sx;
+                const psy = (coverScale * pZoom) / sy;
+                
+                const pOffX = el.patternOffsetX || 0;
+                const pOffY = el.patternOffsetY || 0;
+                const tx = ((sw - (iw * psx)) / 2) + pOffX;
+                const ty = ((sh - (ih * psy)) / 2) + pOffY;
+
+                const pattern = new fabric.Pattern({
+                  source: imgElement as any,
+                  repeat: 'no-repeat',
+                  patternTransform: [psx, 0, 0, psy, tx, ty]
+                });
+                
+                (obj as any).set({ fill: pattern });
+                obj.setCoords();
+                if (canvas) canvas.requestRenderAll();
+              }).catch(err => {
+                console.error("Error loading pattern image:", err);
+                (obj as any).set({ fill: el.fill || "#3b82f6" });
+              });
+            } else {
+              (obj as any).set({
+                fill: el.fill || "#3b82f6",
+              });
+            }
             obj.setCoords();
             needsRender = true;
           }
@@ -548,8 +681,8 @@ export function PageCanvas({
           ) {
             const textObj = new fabric.IText(el.content || "", {
               id: el.id,
-              left: el.left,
-              top: el.top,
+              left: (el.left ?? 0) + bleedPt,
+              top: (el.top ?? 0) + bleedPt,
               fill: el.color || "#000000",
               fontSize: el.fontSize || 20,
               fontFamily: el.fontFamily || "Arial",
@@ -576,8 +709,8 @@ export function PageCanvas({
 
                 const imageObj = new fabric.FabricImage(imgElement, {
                   id: el.id,
-                  left: el.left,
-                  top: el.top,
+                  left: (el.left ?? 0) + bleedPt,
+                  top: (el.top ?? 0) + bleedPt,
                   angle: el.rotation || 0,
                   scaleX: el.scaleX || el.width / imgElement.width || 1,
                   scaleY: el.scaleY || el.height / imgElement.height || 1,
@@ -594,8 +727,8 @@ export function PageCanvas({
             let shape: fabric.FabricObject;
             const commonProps = {
               id: el.id,
-              left: el.left,
-              top: el.top,
+              left: (el.left ?? 0) + bleedPt,
+              top: (el.top ?? 0) + bleedPt,
               fill: el.fill || "#3b82f6",
               angle: el.rotation || 0,
               scaleX: el.scaleX || 1,
@@ -622,6 +755,44 @@ export function PageCanvas({
             }
             styleControls(shape);
             canvas.add(shape);
+            
+            if (el.isPattern && el.patternSource) {
+              fabric.util.loadImage(el.patternSource, { crossOrigin: "anonymous" }).then((imgElement) => {
+                if (aborted || !fabricCanvasRef.current) return;
+                
+                const iw = imgElement.width || (imgElement as any).naturalWidth || 1;
+                const ih = imgElement.height || (imgElement as any).naturalHeight || 1;
+                const sw = shape.width || 100;
+                const sh = shape.height || 100;
+                const sx = Math.abs(shape.scaleX || 1);
+                const sy = Math.abs(shape.scaleY || 1);
+                
+                const finalW = sw * sx;
+                const finalH = sh * sy;
+                const coverScale = Math.max(finalW / iw, finalH / ih);
+                
+                const pZoom = el.patternZoom || 1;
+                const psx = (coverScale * pZoom) / sx;
+                const psy = (coverScale * pZoom) / sy;
+                
+                const pOffX = el.patternOffsetX || 0;
+                const pOffY = el.patternOffsetY || 0;
+                const tx = ((sw - (iw * psx)) / 2) + pOffX;
+                const ty = ((sh - (ih * psy)) / 2) + pOffY;
+
+                const pattern = new fabric.Pattern({
+                  source: imgElement as any,
+                  repeat: 'no-repeat',
+                  patternTransform: [psx, 0, 0, psy, tx, ty]
+                });
+                
+                (shape as any).set({ fill: pattern });
+                if (canvas) canvas.requestRenderAll();
+              }).catch(err => {
+                console.error("Error loading pattern image:", err);
+              });
+            }
+            
             needsRender = true;
           }
         }
@@ -651,15 +822,32 @@ export function PageCanvas({
 
   return (
     <div
-      className="relative transition-transform duration-300 ease-out"
+      className="relative transition-transform duration-300 ease-out bg-slate-200 p-[1px] shadow-sm rounded-sm"
       style={{ 
-        width: (page.width || 794), 
-        height: (page.height || 1123),
+        width: (page.width || 595.3) + (bleedPt * 2) + 2, 
+        height: (page.height || 841.9) + (bleedPt * 2) + 2,
         transform: `scale(${zoom})`,
         transformOrigin: "top center"
       }}
     >
       <canvas ref={canvasEl} />
+
+      {/* Bleed/Trim Guide Overlay */}
+      {showBleedGuide && (
+        <div 
+          className="absolute pointer-events-none border-2 border-dashed border-red-500/60 z-50 animate-pulse"
+          style={{
+            left: bleedPt,
+            top: bleedPt,
+            width: page.width || 595.3,
+            height: page.height || 841.9,
+          }}
+        >
+          <div className="absolute -top-6 left-0 bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-sm font-bold uppercase tracking-wider shadow-sm">
+            Bleed Area / Trim Line
+          </div>
+        </div>
+      )}
 
       {/* Hover Tooltip/Alert */}
       {hoveredObject && (

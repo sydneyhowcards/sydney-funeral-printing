@@ -38,7 +38,7 @@ export interface ImageElement extends BaseElement {
 }
 export interface ShapeElement extends BaseElement {
   type: 'shape';
-  shapeType: 'rect' | 'circle' | 'triangle';
+  shapeType: 'rect' | 'circle' | 'triangle' | 'polygon' | 'ellipse' | 'path' | string;
   left: number;
   top: number;
   width: number;
@@ -47,6 +47,11 @@ export interface ShapeElement extends BaseElement {
   rotation: number;
   scaleX?: number;
   scaleY?: number;
+  isPattern?: boolean;
+  patternSource?: string;
+  patternZoom?: number;
+  patternOffsetX?: number;
+  patternOffsetY?: number;
 }
 
 export type PageElement = TextElement | ImageElement | ShapeElement | any;
@@ -55,4 +60,8 @@ export interface Page {
   id: number;
   elements: PageElement[];
   backgroundColor?: string;
+  width?: number;
+  height?: number;
+  /** fabric.js canvas JSON data (from admin template) */
+  canvasData?: any;
 }

@@ -2,16 +2,18 @@
 
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
-import { Download, FileUp, FileText } from "lucide-react";
+import { Download, FileUp, FileText, Settings2 } from "lucide-react";
 
 interface TopMenuBarProps {
   onSave?: () => void;
   onExport?: () => void;
   onImport?: () => void;
   onDownloadPDF?: () => void;
+  unit: 'mm' | 'px' | 'cm' | 'inch';
+  onUnitChange: (unit: 'mm' | 'px' | 'cm' | 'inch') => void;
 }
 
-export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF }: TopMenuBarProps) {
+export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF, unit, onUnitChange }: TopMenuBarProps) {
   const router = useRouter();
   return (
     <div className="h-12 bg-white border-b border-[#D1E1EF] flex items-center px-4 justify-between shadow-sm z-50">
@@ -65,6 +67,21 @@ export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF }: TopMen
             <FileText className="w-3.5 h-3.5" />
             <span>PDF</span>
           </button>
+        </div>
+
+        {/* Unit Selection */}
+        <div className="flex items-center gap-2 px-3 py-1 bg-slate-50 border border-[#D1E1EF] rounded-lg mr-2">
+          <Settings2 className="w-3 h-3 text-slate-400" />
+          <select 
+            value={unit}
+            onChange={(e) => onUnitChange(e.target.value as any)}
+            className="bg-transparent border-none text-[10px] font-bold text-slate-600 outline-none uppercase cursor-pointer"
+          >
+            <option value="mm">MM</option>
+            <option value="px">PX</option>
+            <option value="cm">CM</option>
+            <option value="inch">INCH</option>
+          </select>
         </div>
         
         {/* Save/Publish could go here */}

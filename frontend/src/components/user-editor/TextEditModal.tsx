@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { TextElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
+import { useEditor } from "@/context/EditorContext";
 
 const GOOGLE_FONTS_LIB = [
   // Sans-Serif (Modern)
@@ -90,6 +91,27 @@ export function TextEditModal({
   const [fontFilter, setFontFilter] = useState("all");
   const [isLoadingFont, setIsLoadingFont] = useState(false);
 
+  const [left, setLeft] = useState(text.left);
+  const [top, setTop] = useState(text.top);
+
+  const { unit } = useEditor();
+
+  const getUnitFactors = (u: 'mm' | 'px' | 'cm' | 'inch') => {
+    switch (u) {
+      case 'mm': return { label: 'mm', factor: 25.4 / 72 };
+      case 'cm': return { label: 'cm', factor: 2.54 / 72 };
+      case 'inch': return { label: 'in', factor: 1 / 72 };
+      case 'px': return { label: 'px', factor: 1 };
+      default: return { label: 'mm', factor: 25.4 / 72 };
+    }
+  };
+
+  const { label: unitLabel, factor: toUserFactor } = getUnitFactors(unit);
+  const fromUserFactor = 1 / toUserFactor;
+
+  const toUser = (val: number) => val * toUserFactor;
+  const fromUser = (val: number) => val * fromUserFactor;
+
   const lastSentValues = useRef<any>(null);
 
   // Center the modal on the screen initially
@@ -146,6 +168,8 @@ export function TextEditModal({
       align,
       lineHeight,
       charSpacing,
+      left,
+      top,
     };
 
     if (
@@ -189,6 +213,8 @@ export function TextEditModal({
       align,
       lineHeight,
       charSpacing,
+      left,
+      top,
     });
   };
 
@@ -386,9 +412,32 @@ export function TextEditModal({
         </div>
       </div>
 
-      <div
-        className={`p-4 bg-white ${isLoadingFont ? "opacity-60" : "opacity-100"}`}
-      >
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-slate-200 p-4">
+          <div>
+            <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">X Pos ({unitLabel})</label>
+            <input
+              type="number"
+              step="0.1"
+              value={parseFloat(toUser(left).toFixed(2))}
+              onChange={(e) => setLeft(fromUser(parseFloat(e.target.value) || 0))}
+              className="w-full h-8 px-2 border border-slate-300 rounded bg-white text-xs outline-none focus:border-sky-500"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">Y Pos ({unitLabel})</label>
+            <input
+              type="number"
+              step="0.1"
+              value={parseFloat(toUser(top).toFixed(2))}
+              onChange={(e) => setTop(fromUser(parseFloat(e.target.value) || 0))}
+              className="w-full h-8 px-2 border border-slate-300 rounded bg-white text-xs outline-none focus:border-sky-500"
+            />
+          </div>
+        </div>
+
+        <div
+          className={`p-4 bg-white ${isLoadingFont ? "opacity-60" : "opacity-100"}`}
+        >
         <textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}

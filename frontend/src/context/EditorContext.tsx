@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { saveToDB, getFromDB } from "@/lib/storage";
 
 interface EditorContextType {
@@ -16,6 +16,11 @@ interface EditorContextType {
   setZoom: React.Dispatch<React.SetStateAction<number>>;
   historyState: { history: string[]; index: number };
   setHistoryState: React.Dispatch<React.SetStateAction<{ history: string[]; index: number }>>;
+  /** Call this BEFORE setting pages from an external source (e.g. template) 
+   *  to prevent the async context initialization from overwriting them. */
+  markExternallyLoaded: () => void;
+  unit: 'mm' | 'px' | 'cm' | 'inch';
+  setUnit: React.Dispatch<React.SetStateAction<'mm' | 'px' | 'cm' | 'inch'>>;
 }
 
 const EditorContext = createContext<EditorContextType | undefined>(undefined);
@@ -30,13 +35,28 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
     history: [] as string[],
     index: -1,
   });
+  const [unit, setUnit] = useState<'mm' | 'px' | 'cm' | 'inch'>('mm');
+
+  // When an external source (template) has loaded pages, skip the async init
+  const externallyLoadedRef = useRef(false);
+  const markExternallyLoaded = () => {
+    externallyLoadedRef.current = true;
+  };
 
   // Initialize from storage
   useEffect(() => {
     const initialize = async () => {
+      // If pages were already loaded externally (e.g. from an admin template),
+      // don't overwrite them with old saved state.
+      if (externallyLoadedRef.current) return;
+
       // Try IndexedDB first
       try {
         const saved = await getFromDB("editor-state");
+
+        // Re-check after await — template loading may have happened while we waited
+        if (externallyLoadedRef.current) return;
+
         if (saved) {
           if (saved.selectedBackground) setSelectedBackground(saved.selectedBackground);
           if (saved.pages && saved.pages.length > 0) {
@@ -48,6 +68,9 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         console.warn("Failed to load from IndexedDB, trying localStorage", e);
       }
+
+      // Re-check after catch
+      if (externallyLoadedRef.current) return;
 
       // Fallback to localStorage
       const legacySaved = localStorage.getItem("editor-state");
@@ -68,8 +91,8 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
           id: 1,
           elements: [],
           backgroundColor: "#ffffff",
-          width: 794,
-          height: 1123,
+          width: 595.3, // A4 at 72 DPI
+          height: 841.9, // A4 at 72 DPI
         }]);
       }
     };
@@ -110,7 +133,10 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
         zoom,
         setZoom,
         historyState,
-        setHistoryState
+        setHistoryState,
+        markExternallyLoaded,
+        unit,
+        setUnit,
       }}
     >
       {children}

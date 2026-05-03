@@ -27,6 +27,10 @@ export interface CanvasHandle {
   handleExport: () => void;
   triggerImport: () => void;
   handleDownloadPDF: () => void;
+  /** Get all pages with their serialized canvas JSON data. */
+  getPagesData: () => any[];
+  /** Get project metadata (title, category). */
+  getProjectMeta?: () => { title: string; category: string };
 }
 
 export const Canvas = forwardRef<
@@ -35,8 +39,9 @@ export const Canvas = forwardRef<
     onCanvasActive?: (canvas: fabric.Canvas | null) => void;
     bleed?: number;
     showBleedGuides?: boolean;
+    unit?: 'mm' | 'px' | 'cm' | 'inch';
   }
->(({ onCanvasActive, bleed = 0, showBleedGuides = true }, ref) => {
+>(({ onCanvasActive, bleed = 0, showBleedGuides = true, unit = 'mm' }, ref) => {
   interface Page {
     id: number;
     name: string;
@@ -52,6 +57,22 @@ export const Canvas = forwardRef<
   const [customWidth, setCustomWidth] = useState("210");
   const [customHeight, setCustomHeight] = useState("297");
   const canvasRefs = useRef<Map<number, fabric.Canvas>>(new Map());
+
+  const getUnitFactors = (u: 'mm' | 'px' | 'cm' | 'inch') => {
+    switch (u) {
+      case 'mm': return { label: 'mm', factor: 25.4 / 72 };
+      case 'cm': return { label: 'cm', factor: 2.54 / 72 };
+      case 'inch': return { label: 'in', factor: 1 / 72 };
+      case 'px': return { label: 'px', factor: 1 };
+      default: return { label: 'mm', factor: 25.4 / 72 };
+    }
+  };
+
+  const { label: unitLabel, factor: toUserFactor } = getUnitFactors(unit);
+  const fromUserFactor = 1 / toUserFactor;
+
+  const toUser = (val: number) => val * toUserFactor;
+  const fromUser = (val: number) => val * fromUserFactor;
 
   // History state
   const [historyState, setHistoryState] = useState<{
@@ -314,69 +335,6 @@ export const Canvas = forwardRef<
         return;
       }
 
-      // Set outer background to light grey for contrast
-      canvas.backgroundColor = "#f1f5f9";
-
-      const ptPerMm = 72 / 25.4;
-      const bleedPt = bleed * ptPerMm;
-      const w = canvas.width! / zoom;
-      const h = canvas.height! / zoom;
-
-      // 1.5. White Design Area (Trim Area)
-      const trimBg = new fabric.Rect({
-        left: bleedPt,
-        top: bleedPt,
-        width: w - bleedPt * 2,
-        height: h - bleedPt * 2,
-        fill: "#ffffff",
-        selectable: false,
-        evented: false,
-        // @ts-ignore
-        excludeFromExport: true,
-        id: 'bleed-trim-bg'
-      });
-      canvas.add(trimBg);
-      canvas.sendObjectToBack(trimBg);
-
-      // 2. Inner Trim Area Guide
-      const trimRect = new fabric.Rect({
-        left: bleedPt,
-        top: bleedPt,
-        width: w - bleedPt * 2,
-        height: h - bleedPt * 2,
-        fill: "transparent",
-        stroke: "#1C75BC",
-        strokeDashArray: [4, 4],
-        selectable: false,
-        evented: false,
-        strokeWidth: 0.5,
-        opacity: 0.8,
-        // @ts-ignore
-        excludeFromExport: true,
-        id: 'bleed-trim-line'
-      });
-
-      // 3. Bleed Marks (Corner Marks)
-      const markLen = 15; // pt
-      const marks = [];
-      
-      // Top-Left
-      marks.push(new fabric.Line([bleedPt, 0, bleedPt, bleedPt - 2], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-tl1' }));
-      marks.push(new fabric.Line([0, bleedPt, bleedPt - 2, bleedPt], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-tl2' }));
-      
-      // Top-Right
-      marks.push(new fabric.Line([w - bleedPt, 0, w - bleedPt, bleedPt - 2], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-tr1' }));
-      marks.push(new fabric.Line([w, bleedPt, w - bleedPt + 2, bleedPt], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-tr2' }));
-      
-      // Bottom-Left
-      marks.push(new fabric.Line([bleedPt, h, bleedPt, h - bleedPt + 2], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-bl1' }));
-      marks.push(new fabric.Line([0, h - bleedPt, bleedPt - 2, h - bleedPt], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-bl2' }));
-      
-      // Bottom-Right
-      marks.push(new fabric.Line([w - bleedPt, h, w - bleedPt, h - bleedPt + 2], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-br1' }));
-      marks.push(new fabric.Line([w, h - bleedPt, w - bleedPt + 2, h - bleedPt], { stroke: '#000', strokeWidth: 0.5, selectable: false, evented: false, id: 'bleed-mark-br2' }));
-
-      canvas.add(trimRect, ...marks);
       canvas.requestRenderAll();
     };
 
@@ -716,10 +674,23 @@ export const Canvas = forwardRef<
     reader.readAsText(file);
   };
 
+  const getPagesData = () => {
+    return pages.map((page) => {
+      const canvas = canvasRefs.current.get(page.id);
+      return {
+        ...page,
+        canvasData: canvas
+          ? (canvas as any).toJSON(['id', 'data', 'patternZoom', 'patternOffsetX', 'patternOffsetY'])
+          : null,
+      };
+    });
+  };
+
   useImperativeHandle(ref, () => ({
     handleExport,
     triggerImport: () => fileInputRef.current?.click(),
     handleDownloadPDF,
+    getPagesData,
   }));
 
   const handleDownloadPDF = async () => {
@@ -748,29 +719,32 @@ export const Canvas = forwardRef<
         canvas.discardActiveObject();
         canvas.requestRenderAll();
 
-        // 1. Calculate Bleed Offset (to crop it out)
         const ptPerMm = 72 / 25.4;
         const bleedPt = bleed * ptPerMm;
+        
+        // The PDF page should be exactly the size of the full canvas (Trim + Bleed)
+        const pdfPageWidth = page.width + (bleedPt * 2);
+        const pdfPageHeight = page.height + (bleedPt * 2);
 
-        // 2. Add page matching the EXACT trim size
+        // 2. Add page
         if (i === 0) {
             pdf.deletePage(1);
         }
-        pdf.addPage([page.width, page.height], page.width > page.height ? "landscape" : "portrait");
+        pdf.addPage([pdfPageWidth, pdfPageHeight], pdfPageWidth > pdfPageHeight ? "landscape" : "portrait");
 
-        // 3. Capture ONLY the trim area (exclude the bleed area)
+        // 3. Capture the FULL canvas (trim + bleed area)
         const dataUrl = canvas.toDataURL({
           format: "png",
           quality: 1,
           multiplier: 4, 
-          left: bleedPt,
-          top: bleedPt,
-          width: page.width,
-          height: page.height
+          left: 0,
+          top: 0,
+          width: canvas.width!,
+          height: canvas.height!
         });
 
-        // 4. Add the cropped image to PDF
-        pdf.addImage(dataUrl, "PNG", 0, 0, page.width, page.height);
+        // 4. Add the full image to PDF covering the entire page
+        pdf.addImage(dataUrl, "PNG", 0, 0, pdfPageWidth, pdfPageHeight);
 
         // Restore selection
         if (activeObject) {
@@ -818,9 +792,9 @@ export const Canvas = forwardRef<
 
   const handleCustomSizeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Convert mm to px (72 dpi)
-    const width = (parseFloat(customWidth) * 72 / 25.4) || 800;
-    const height = (parseFloat(customHeight) * 72 / 25.4) || 600;
+    // Convert current user unit to px (72 dpi)
+    const width = fromUser(parseFloat(customWidth) || 800);
+    const height = fromUser(parseFloat(customHeight) || 600);
 
     const newPage = {
       id: Date.now(),
@@ -1118,32 +1092,50 @@ export const Canvas = forwardRef<
                   />
 
 
+                {/* User Editor Style CSS Bleed/Trim Guide Overlay */}
+                {showBleedGuides && bleed > 0 && (
+                  <div 
+                    className="absolute pointer-events-none border-2 border-dashed border-red-500/60 z-50 animate-pulse"
+                    style={{
+                      left: bleed * PT_PER_MM * zoom,
+                      top: bleed * PT_PER_MM * zoom,
+                      width: page.width * zoom,
+                      height: page.height * zoom,
+                    }}
+                  >
+                    <div className="absolute -top-6 left-0 bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-sm font-bold uppercase tracking-wider shadow-sm" style={{ transform: `scale(${1/Math.max(0.5, zoom)})`, transformOrigin: 'top left' }}>
+                      Bleed Area / Trim Line
+                    </div>
+                  </div>
+                )}
+                
                 {/* Artboard Label */}
                 <div className="absolute -top-10 left-0 text-xs text-slate-500 font-medium flex items-center gap-2 z-50 bg-[#E8F1F8] px-2 py-1 rounded group-hover/page:bg-white transition-colors">
                   <input 
                     type="text" 
                     value={page.name}
-                    onChange={(e) => updatePageName(page.id, e.target.value)}
-                    className="bg-transparent border-none focus:outline-none focus:ring-1 focus:ring-[#1C75BC] rounded px-1 w-24 font-bold text-slate-700"
-                    title="Rename Artboard"
+                    className="bg-transparent border-none focus:ring-1 focus:ring-[#1C75BC] rounded px-1 outline-none font-bold"
+                    onChange={(e) => {
+                      const newPages = pages.map(p => p.id === page.id ? { ...p, name: e.target.value } : p);
+                      setPages(newPages);
+                    }}
                   />
-                  <span className="text-slate-400">
-                    ({(page.width * 25.4 / 72).toFixed(1)} × {(page.height * 25.4 / 72).toFixed(1)}mm)
-                    {bleed > 0 && <span className="text-[#1C75BC] ml-1"> + {bleed}mm Bleed</span>}
+                  <span className="text-slate-400 font-normal">
+                    {toUser(page.width).toFixed(1)} x {toUser(page.height).toFixed(1)} {unitLabel}
+                    {bleed > 0 && <span className="text-[#1C75BC] ml-1"> + {toUser(bleed).toFixed(2)}{unitLabel} Bleed</span>}
                   </span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deletePage(page.id);
+                    }}
+                    className="p-1 hover:bg-red-50 text-slate-400 hover:text-red-500 rounded opacity-0 group-hover/page:opacity-100 transition-all"
+                    title="Delete Page"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
                 </div>
 
-                {/* Delete Button */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    deletePage(page.id);
-                  }}
-                  className="absolute -top-10 right-0 p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors opacity-0 group-hover/page:opacity-100 z-50 bg-white shadow-sm border border-slate-200"
-                  title="Delete Page"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
                 </div>
               </div>
             );
@@ -1162,7 +1154,7 @@ export const Canvas = forwardRef<
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-600 mb-1">
-                    Width (mm)
+                    Width ({unitLabel})
                   </label>
                   <input
                     type="number"
@@ -1170,13 +1162,13 @@ export const Canvas = forwardRef<
                     value={customWidth}
                     onChange={(e) => setCustomWidth(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1C75BC] focus:border-transparent"
-                    placeholder="e.g. 210"
+                    placeholder={`e.g. ${toUser(210).toFixed(1)}`}
                     autoFocus
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-600 mb-1">
-                    Height (mm)
+                    Height ({unitLabel})
                   </label>
                   <input
                     type="number"

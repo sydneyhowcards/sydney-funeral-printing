@@ -111,6 +111,7 @@ interface PropertiesPanelProps {
   onBleedChange: (val: number) => void;
   showBleedGuides: boolean;
   onShowBleedGuidesChange: (val: boolean) => void;
+  unit: 'mm' | 'px' | 'cm' | 'inch';
 }
 
 export function PropertiesPanel({ 
@@ -118,7 +119,8 @@ export function PropertiesPanel({
   bleed, 
   onBleedChange, 
   showBleedGuides, 
-  onShowBleedGuidesChange 
+  onShowBleedGuidesChange,
+  unit
 }: PropertiesPanelProps) {
   const [selectedObject, setSelectedObject] = useState<fabric.Object | null>(null);
   const [props, setProps] = useState({
@@ -152,9 +154,21 @@ export function PropertiesPanel({
     patternOffsetY: 0,
   });
 
-  const PX_TO_MM = 25.4 / 72;
-  const mmToPx = (mm: number) => mm / PX_TO_MM;
-  const pxToMm = (px: number) => px * PX_TO_MM;
+  const getUnitFactors = (u: 'mm' | 'px' | 'cm' | 'inch') => {
+    switch (u) {
+      case 'mm': return { label: 'mm', factor: 25.4 / 72 };
+      case 'cm': return { label: 'cm', factor: 2.54 / 72 };
+      case 'inch': return { label: 'in', factor: 1 / 72 };
+      case 'px': return { label: 'px', factor: 1 };
+      default: return { label: 'mm', factor: 25.4 / 72 };
+    }
+  };
+
+  const { label: unitLabel, factor: toUserFactor } = getUnitFactors(unit);
+  const fromUserFactor = 1 / toUserFactor;
+
+  const toUser = (val: number) => val * toUserFactor;
+  const fromUser = (val: number) => val * fromUserFactor;
 
   const refreshPattern = React.useCallback((obj: fabric.Object) => {
     if (obj.fill instanceof fabric.Pattern && obj.fill.source) {
@@ -475,7 +489,7 @@ export function PropertiesPanel({
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-1">
                 <button 
-                  onClick={() => onBleedChange(Math.max(0, bleed - 1))}
+                  onClick={() => onBleedChange(fromUser(toUser(bleed) - 1))}
                   className="w-8 h-8 flex items-center justify-center bg-slate-50 border border-[#D1E1EF] rounded hover:bg-slate-100 text-slate-600 active:bg-slate-200 transition-all"
                 >
                   <PlusIcon className="w-3 h-3 rotate-45" />
@@ -483,16 +497,15 @@ export function PropertiesPanel({
                 <div className="flex-1 relative">
                   <input
                     type="number"
-                    step="1"
-                    min="0"
-                    className="w-full bg-white border border-[#D1E1EF] rounded px-2 h-8 text-center text-xs font-bold text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all pr-6"
-                    value={bleed}
-                    onChange={(e) => onBleedChange(parseFloat(e.target.value) || 0)}
+                    step="0.1"
+                    className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-3 h-8 text-xs font-bold text-slate-800 outline-none focus:border-[#1C75BC] transition-all"
+                    value={parseFloat(toUser(bleed).toFixed(2))}
+                    onChange={(e) => onBleedChange(fromUser(parseFloat(e.target.value) || 0))}
                   />
-                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-slate-400 font-bold uppercase">mm</span>
+                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-slate-400 font-bold uppercase">{unitLabel}</span>
                 </div>
                 <button 
-                  onClick={() => onBleedChange(bleed + 1)}
+                  onClick={() => onBleedChange(fromUser(toUser(bleed) + 1))}
                   className="w-8 h-8 flex items-center justify-center bg-slate-50 border border-[#D1E1EF] rounded hover:bg-slate-100 text-slate-600 active:bg-slate-200 transition-all"
                 >
                   <PlusIcon className="w-3 h-3" />
@@ -586,16 +599,16 @@ export function PropertiesPanel({
         <>
           {/* Dimensions */}
           <div>
-            <h4 className="text-[10px] font-bold mb-3 text-slate-400 uppercase tracking-widest">Dimensions (mm)</h4>
+            <h4 className="text-[10px] font-bold mb-3 text-slate-400 uppercase tracking-widest">Dimensions ({unitLabel})</h4>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">X Position</label>
                 <input
                   type="number"
                   step="0.1"
-                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
-                  value={parseFloat(pxToMm(props.left).toFixed(1))}
-                  onChange={(e) => updateProperty("left", mmToPx(parseFloat(e.target.value)))}
+                   className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
+                  value={parseFloat(toUser(props.left).toFixed(2))}
+                  onChange={(e) => updateProperty("left", fromUser(parseFloat(e.target.value)))}
                 />
               </div>
               <div>
@@ -603,9 +616,9 @@ export function PropertiesPanel({
                 <input
                   type="number"
                   step="0.1"
-                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
-                  value={parseFloat(pxToMm(props.top).toFixed(1))}
-                  onChange={(e) => updateProperty("top", mmToPx(parseFloat(e.target.value)))}
+                   className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
+                  value={parseFloat(toUser(props.top).toFixed(2))}
+                  onChange={(e) => updateProperty("top", fromUser(parseFloat(e.target.value)))}
                 />
               </div>
               <div>
@@ -613,9 +626,9 @@ export function PropertiesPanel({
                 <input
                   type="number"
                   step="0.1"
-                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
-                  value={parseFloat(pxToMm(props.width).toFixed(1))}
-                  onChange={(e) => updateProperty("width", mmToPx(parseFloat(e.target.value)))}
+                   className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
+                  value={parseFloat(toUser(props.width).toFixed(2))}
+                  onChange={(e) => updateProperty("width", fromUser(parseFloat(e.target.value)))}
                 />
               </div>
               <div>
@@ -623,9 +636,9 @@ export function PropertiesPanel({
                 <input
                   type="number"
                   step="0.1"
-                  className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
-                  value={parseFloat(pxToMm(props.height).toFixed(1))}
-                  onChange={(e) => updateProperty("height", mmToPx(parseFloat(e.target.value)))}
+                   className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 focus:ring-1 focus:ring-[#1C75BC] outline-none transition-all"
+                  value={parseFloat(toUser(props.height).toFixed(2))}
+                  onChange={(e) => updateProperty("height", fromUser(parseFloat(e.target.value)))}
                 />
               </div>
             </div>
@@ -795,13 +808,16 @@ export function PropertiesPanel({
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-slate-500 block mb-1 font-bold">Spacing</label>
-                      <input
-                        type="number"
-                        className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800"
-                        value={props.charSpacing}
-                        onChange={(e) => updateProperty("charSpacing", parseInt(e.target.value))}
-                      />
+                      <label className="text-[10px] text-slate-500 block mb-1 font-bold">Spacing ({unitLabel})</label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800 pr-6"
+                          value={parseFloat(toUser(props.charSpacing).toFixed(2))}
+                          onChange={(e) => updateProperty("charSpacing", fromUser(parseFloat(e.target.value)))}
+                        />
+                        <span className="text-[8px] text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 uppercase font-bold">{unitLabel}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -864,32 +880,32 @@ export function PropertiesPanel({
                   <div className="space-y-4">
                     <div>
                       <div className="flex justify-between items-center mb-1">
-                        <label className="text-[10px] text-slate-500 font-bold uppercase">X Position (mm)</label>
-                        <span className="text-[10px] text-slate-800 font-bold">{pxToMm(props.patternOffsetX).toFixed(1)} mm</span>
+                        <label className="text-[10px] text-slate-500 font-bold uppercase">X Position ({unitLabel})</label>
+                        <span className="text-[10px] text-slate-800 font-bold">{toUser(props.patternOffsetX).toFixed(1)} {unitLabel}</span>
                       </div>
                       <input
                         type="range"
-                        min="-200"
-                        max="200"
-                        step="0.5"
+                        min={fromUser(-200)}
+                        max={fromUser(200)}
+                        step={fromUser(0.5)}
                         className="w-full accent-[#1C75BC]"
-                        value={pxToMm(props.patternOffsetX)}
-                        onChange={(e) => updateProperty("patternOffsetX", mmToPx(parseFloat(e.target.value)))}
+                        value={toUser(props.patternOffsetX)}
+                        onChange={(e) => updateProperty("patternOffsetX", fromUser(parseFloat(e.target.value)))}
                       />
                     </div>
                     <div>
                       <div className="flex justify-between items-center mb-1">
-                        <label className="text-[10px] text-slate-500 font-bold uppercase">Y Position (mm)</label>
-                        <span className="text-[10px] text-slate-800 font-bold">{pxToMm(props.patternOffsetY).toFixed(1)} mm</span>
+                        <label className="text-[10px] text-slate-500 font-bold uppercase">Y Position ({unitLabel})</label>
+                        <span className="text-[10px] text-slate-800 font-bold">{toUser(props.patternOffsetY).toFixed(1)} {unitLabel}</span>
                       </div>
                       <input
                         type="range"
-                        min="-200"
-                        max="200"
-                        step="0.5"
+                        min={fromUser(-200)}
+                        max={fromUser(200)}
+                        step={fromUser(0.5)}
                         className="w-full accent-[#1C75BC]"
-                        value={pxToMm(props.patternOffsetY)}
-                        onChange={(e) => updateProperty("patternOffsetY", mmToPx(parseFloat(e.target.value)))}
+                        value={toUser(props.patternOffsetY)}
+                        onChange={(e) => updateProperty("patternOffsetY", fromUser(parseFloat(e.target.value)))}
                       />
                     </div>
                   </div>
@@ -904,12 +920,13 @@ export function PropertiesPanel({
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                   <label className="text-[10px] text-slate-500 block mb-1 font-bold">Blur</label>
+                   <label className="text-[10px] text-slate-500 block mb-1 font-bold">Blur ({unitLabel})</label>
                    <input
                     type="number"
+                    step="0.1"
                     className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800"
-                    value={props.shadowBlur}
-                    onChange={(e) => updateProperty("shadowBlur", parseInt(e.target.value))}
+                    value={parseFloat(toUser(props.shadowBlur).toFixed(1))}
+                    onChange={(e) => updateProperty("shadowBlur", fromUser(parseFloat(e.target.value)))}
                   />
                 </div>
                 <div>
@@ -922,21 +939,23 @@ export function PropertiesPanel({
                   />
                 </div>
                 <div>
-                   <label className="text-[10px] text-slate-500 block mb-1 font-bold">X Offset</label>
+                   <label className="text-[10px] text-slate-500 block mb-1 font-bold">X Off ({unitLabel})</label>
                    <input
                     type="number"
+                    step="0.1"
                     className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800"
-                    value={props.shadowOffsetX}
-                    onChange={(e) => updateProperty("shadowOffsetX", parseInt(e.target.value))}
+                    value={parseFloat(toUser(props.shadowOffsetX).toFixed(1))}
+                    onChange={(e) => updateProperty("shadowOffsetX", fromUser(parseFloat(e.target.value)))}
                   />
                 </div>
                 <div>
-                   <label className="text-[10px] text-slate-500 block mb-1 font-bold">Y Offset</label>
+                   <label className="text-[10px] text-slate-500 block mb-1 font-bold">Y Off ({unitLabel})</label>
                    <input
                     type="number"
+                    step="0.1"
                     className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-2 py-1 text-xs text-slate-800"
-                    value={props.shadowOffsetY}
-                    onChange={(e) => updateProperty("shadowOffsetY", parseInt(e.target.value))}
+                    value={parseFloat(toUser(props.shadowOffsetY).toFixed(1))}
+                    onChange={(e) => updateProperty("shadowOffsetY", fromUser(parseFloat(e.target.value)))}
                   />
                 </div>
               </div>
