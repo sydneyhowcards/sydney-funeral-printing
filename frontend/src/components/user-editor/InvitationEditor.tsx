@@ -583,7 +583,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     });
   };
 
-  const handleAddShape = (shapeType: "rect" | "circle" | "triangle") => {
+  const handleAddShape = (shapeType: "rect" | "circle" | "triangle" | "pentagon") => {
     const canvas = canvasInstances[currentPage];
     if (!canvas) return;
 
@@ -605,6 +605,14 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
       shape = new fabric.Circle({
         ...commonProps,
         radius: 50,
+      });
+    } else if (shapeType === "pentagon") {
+      // Create a pentagon path
+      const pathData = "M 50 0 L 100 38 L 82 100 L 18 100 L 0 38 Z";
+      shape = new fabric.Path(pathData, {
+        ...commonProps,
+        width: 100,
+        height: 100,
       });
     } else {
       shape = new fabric.Triangle({
@@ -888,7 +896,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
       if (
         containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
+        !containerRef.current.contains(e.target as Node) &&
+        !(e.target as HTMLElement).closest('.no-deselect')
       ) {
         // Click was outside the editor container
         const canvas = canvasInstances[currentPage];
@@ -1336,6 +1345,24 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     setEditingShape(null);
     setSelectedElement(null);
   }, []);
+
+  const handleOpenEditModal = useCallback(() => {
+    if (!selectedElement) return;
+    const canvas = canvasInstances[currentPage];
+    if (!canvas) return;
+    const activeObject = canvas.getActiveObject();
+    if (!activeObject) return;
+
+    const boundingRect = activeObject.getBoundingRect();
+    const position = {
+      x: boundingRect.left,
+      y: boundingRect.top,
+      width: boundingRect.width,
+      height: boundingRect.height
+    };
+    
+    handleElementDoubleClick(selectedElement, position, activeObject);
+  }, [selectedElement, currentPage, canvasInstances, handleElementDoubleClick]);
 
   const handleImagePickerClose = useCallback(() => {
     setIsImagePickerOpen(false);
@@ -1826,7 +1853,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   return (
     <div className="min-h-screen flex flex-col bg-[#E8F1F8]">
       {/* Stepper */}
-      <div className="w-full max-w-4xl mx-auto pt-4 pb-12 px-6">
+      <div className="w-full max-w-4xl mx-auto pt-4 pb-6 md:pb-12 px-4 md:px-6">
         <div className="relative flex justify-between">
           <div className="absolute top-5 left-0 w-full h-0.5 bg-gray-200 -z-0">
             <div
@@ -1858,7 +1885,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                 {step.number}
               </div>
               <div
-                className={`mt-2 text-xs font-medium transition-colors ${currentStep >= step.number ? "text-[#1C75BC]" : "text-gray-400"}`}
+                className={`mt-2 text-xs font-medium transition-colors hidden sm:block ${currentStep >= step.number ? "text-[#1C75BC]" : "text-gray-400"}`}
               >
                 {step.label}
               </div>
@@ -1868,7 +1895,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
       </div>
 
       {currentStep === 1 && (
-        <div className="flex-1 flex flex-col items-center p-8">
+        <div className="flex-1 flex flex-col items-center p-4 md:p-8">
           <div className="w-full max-w-6xl flex justify-between items-center mb-8 px-4">
             <Button
               onClick={handleBack}
@@ -1885,11 +1912,11 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
               Next
             </Button>
           </div>
-          <div className="w-full max-w-6xl bg-white rounded-xl border border-gray-100 p-12">
+          <div className="w-full max-w-6xl bg-white rounded-xl border border-gray-100 p-4 md:p-12">
             <h2 className="text-xl font-bold text-gray-800 mb-8">
               Step 1 - Choose your background
             </h2>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 md:gap-6">
               {backgrounds.map((bg) => (
                 <div
                   key={bg.id}
@@ -1939,7 +1966,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
       {currentStep === 2 && (
         <>
-          <div className="w-full max-w-6xl mx-auto flex justify-between items-center py-4 px-8 border-b border-gray-200 bg-white">
+          <div className="w-full max-w-6xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2 py-3 sm:py-4 px-4 sm:px-8 border-b border-gray-200 bg-white">
             <Button
               onClick={handleBack}
               variant="outline"
@@ -1947,7 +1974,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             >
               Back
             </Button>
-            <span className="text-gray-500 font-bold text-lg uppercase tracking-widest">
+            <span className="text-gray-500 font-bold text-xs sm:text-lg uppercase tracking-widest text-center">
               Step 2 - Personalize Your Design
             </span>
             <Button
@@ -2047,7 +2074,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
           </div>
 
           {/* Main Editor Area */}
-          <div className="flex-1 flex flex-col items-center justify-start p-12 overflow-auto custom-scrollbar relative">
+          <div className="flex-1 flex flex-col items-center justify-start p-4 md:p-12 overflow-auto custom-scrollbar relative">
             <div ref={containerRef} className="relative flex items-center">
               <div>
                 {pages.map((p) => (
@@ -2072,7 +2099,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
               {/* Toolbar */}
               <div
-                className="fixed flex flex-col bg-white shadow-2xl rounded-xl overflow-hidden border border-gray-200 z-[200]"
+                className="fixed flex flex-col bg-white shadow-2xl rounded-xl overflow-hidden border border-gray-200 z-[200] hidden md:flex no-deselect"
                 style={{
                   left: `${sideToolsPos.x}px`,
                   top: `${sideToolsPos.y}px`,
@@ -2234,18 +2261,112 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             </div>
 
             {/* Bottom Nav Column */}
-            <div className="mt-12 flex items-center gap-4">
+            <div className="mt-8 md:mt-12 flex items-center gap-4">
               <button
                 onClick={handleBack}
-                className="px-12 py-2.5 bg-white text-gray-600 font-bold rounded shadow-sm border border-gray-200 hover:bg-gray-50"
+                className="px-8 md:px-12 py-2.5 bg-white text-gray-600 font-bold rounded shadow-sm border border-gray-200 hover:bg-gray-50"
               >
                 Back
               </button>
               <button
                 onClick={handleNext}
-                className="px-12 py-2.5 bg-gradient-to-b from-blue-400 to-blue-600 text-white font-bold rounded shadow-md hover:from-blue-500 hover:to-blue-700 transition-all"
+                className="px-8 md:px-12 py-2.5 bg-gradient-to-b from-blue-400 to-blue-600 text-white font-bold rounded shadow-md hover:from-blue-500 hover:to-blue-700 transition-all"
               >
                 {getActionButton()}
+              </button>
+            </div>
+
+            {/* Mobile Bottom Toolbar */}
+            <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-xl z-[200] flex md:hidden items-center justify-around py-2 px-1 no-deselect">
+              {/* Mobile Shape Picker Overlay */}
+              {showShapePicker && (
+                <div className="absolute bottom-full left-0 right-0 p-4 bg-white border-t border-gray-200 shadow-2xl animate-in slide-in-from-bottom-2 duration-200 flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Select Shape</span>
+                    <button onClick={() => setShowShapePicker(false)} className="p-1 hover:bg-gray-100 rounded">
+                      <X className="w-4 h-4 text-gray-400" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    <button
+                      onClick={() => {
+                        handleAddShape("rect");
+                        setShowShapePicker(false);
+                      }}
+                      className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-100 hover:bg-slate-50"
+                    >
+                      <Square className="w-6 h-6 text-slate-600" />
+                      <span className="text-[10px] font-semibold text-slate-500">Square</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        handleAddShape("circle");
+                        setShowShapePicker(false);
+                      }}
+                      className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-100 hover:bg-slate-50"
+                    >
+                      <Circle className="w-6 h-6 text-slate-600" />
+                      <span className="text-[10px] font-semibold text-slate-500">Circle</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        handleAddShape("triangle");
+                        setShowShapePicker(false);
+                      }}
+                      className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-100 hover:bg-slate-50"
+                    >
+                      <TriangleIcon className="w-6 h-6 text-slate-600" />
+                      <span className="text-[10px] font-semibold text-slate-500">Triangle</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        handleAddShape("pentagon");
+                        setShowShapePicker(false);
+                      }}
+                      className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-100 hover:bg-slate-50"
+                    >
+                      <div className="w-6 h-6 border-2 border-slate-600" style={{ clipPath: 'polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%)' }} />
+                      <span className="text-[10px] font-semibold text-slate-500">Pentagon</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button onClick={undo} disabled={historyState.index <= 0} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30">
+                <Undo2 className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Undo</span>
+              </button>
+              <button onClick={redo} disabled={historyState.index >= historyState.history.length - 1} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30">
+                <Redo2 className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Redo</span>
+              </button>
+              <button onClick={handleAddText} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600">
+                <Type className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Text</span>
+              </button>
+              <button onClick={() => setIsImagePickerOpen(true)} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600">
+                <LucideImage className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Photo</span>
+              </button>
+              <button onClick={() => setShowShapePicker(!showShapePicker)} className={`flex flex-col items-center gap-0.5 p-1.5 rounded-lg transition-colors ${showShapePicker ? 'text-blue-600 bg-blue-50' : 'text-gray-600'}`}>
+                <Square className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Shape</span>
+              </button>
+              <button 
+                onClick={handleOpenEditModal} 
+                disabled={!selectedElement} 
+                className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-blue-600 disabled:opacity-30"
+              >
+                <Settings2 className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Edit</span>
+              </button>
+              <button 
+                onClick={handleDelete} 
+                disabled={!selectedElement} 
+                className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-red-500 disabled:opacity-30"
+              >
+                <Trash2 className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Delete</span>
               </button>
             </div>
           </div>
@@ -2253,8 +2374,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
       )}
 
       {currentStep === 3 && (
-        <div className="flex-1 flex flex-col items-center p-8 overflow-y-auto">
-          <div className="w-full max-w-6xl flex justify-between items-center mb-8 px-4">
+        <div className="flex-1 flex flex-col items-center p-4 md:p-8 overflow-y-auto">
+          <div className="w-full max-w-6xl flex justify-between items-center mb-6 md:mb-8 px-2 md:px-4">
             <Button
               onClick={handleBack}
               variant="outline"
@@ -2269,14 +2390,14 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
               Purchase
             </Button>
           </div>
-          <div className="w-full max-w-6xl flex gap-8">
+          <div className="w-full max-w-6xl flex flex-col lg:flex-row gap-6 lg:gap-8">
             {/* Form Side */}
             <div className="flex-1 space-y-6">
-              <div className="bg-white p-8 rounded-xl border border-gray-100">
+              <div className="bg-white p-4 md:p-8 rounded-xl border border-gray-100">
                 <h3 className="text-xl font-bold text-[#1C75BC] mb-6">
                   Contact Information
                 </h3>
-                <div className="grid grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
                   <div className="space-y-1">
                     <label className="text-sm font-bold text-gray-700">
                       First Name
@@ -2316,7 +2437,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                 </div>
               </div>
 
-              <div className="bg-white p-8 rounded-xl border border-gray-100">
+              <div className="bg-white p-4 md:p-8 rounded-xl border border-gray-100">
                 <h3 className="text-xl font-bold text-[#1C75BC] mb-6 flex items-center gap-2">
                   <span className="w-6 h-6 flex items-center justify-center border-2 border-[#1C75BC] rounded text-xs">
                     P
@@ -2367,7 +2488,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             </div>
 
             {/* Summary Side */}
-            <div className="w-[380px]">
+            <div className="w-full lg:w-[380px]">
               <div className="bg-white p-6 rounded-xl border border-[#1C75BC] sticky top-8">
                 <div className="flex items-center gap-2 text-[#1C75BC] font-bold mb-6 border-b border-gray-100 pb-4">
                   <div className="w-5 h-5 flex items-center justify-center border-2 border-[#1C75BC] rounded text-[10px]">
@@ -2404,15 +2525,15 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             </div>
           </div>
 
-          <div className="mt-12 flex items-center gap-4 w-full max-w-6xl">
+          <div className="mt-8 md:mt-12 flex flex-col sm:flex-row items-center gap-4 w-full max-w-6xl">
             <button
               onClick={handleBack}
-              className="px-16 py-3 bg-white text-gray-800 font-bold rounded border border-gray-200 hover:bg-gray-50"
+              className="w-full sm:w-auto px-10 md:px-16 py-3 bg-white text-gray-800 font-bold rounded border border-gray-200 hover:bg-gray-50"
             >
               Back
             </button>
-            <div className="flex-1" />
-            <button className="px-16 py-3 bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold rounded shadow-lg transition-all">
+            <div className="flex-1 hidden sm:block" />
+            <button className="w-full sm:w-auto px-10 md:px-16 py-3 bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold rounded shadow-lg transition-all">
               Purchase
             </button>
           </div>

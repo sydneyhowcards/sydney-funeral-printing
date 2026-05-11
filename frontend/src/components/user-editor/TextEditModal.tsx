@@ -128,6 +128,15 @@ export function TextEditModal({
     initialY,
   );
 
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
   const loadGoogleFont = useCallback(async (family: string) => {
     setIsLoadingFont(true);
     const linkId = `google-font-${family.replace(/\s+/g, "-").toLowerCase()}`;
@@ -249,17 +258,19 @@ export function TextEditModal({
 
   return (
     <div
-      className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col w-230 max-w-[95vw] max-h-[90vh] z-1000"
-      style={{
+      className={`fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col z-[1000] transition-all duration-200 ${
+        isMobile 
+          ? "inset-4 w-auto h-auto max-w-none max-h-none" 
+          : "w-[920px] max-w-[95vw] max-h-[90vh]"
+      }`}
+      style={!isMobile ? {
         left: `${modalPos.x}px`,
         top: `${modalPos.y}px`,
-        transform: "none",
-        transition: "none",
-      }}
+      } : {}}
     >
       <div
-        className="px-4 py-3 flex items-center justify-between bg-slate-50 border-b border-slate-200 cursor-move"
-        onMouseDown={handleMouseDown}
+        className={`px-4 py-3 flex items-center justify-between bg-slate-50 border-b border-slate-200 ${!isMobile ? "cursor-move" : ""}`}
+        onMouseDown={!isMobile ? handleMouseDown : undefined}
       >
         <div className="flex items-center gap-2 text-slate-700">
           <Type className="w-4 h-4" />
@@ -274,9 +285,9 @@ export function TextEditModal({
         </button>
       </div>
 
-      <div className="p-4 border-b border-slate-200 bg-slate-50 space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-[1.2fr_140px_auto_auto_auto_auto_auto_auto_auto] gap-2 items-center">
-          <div className="relative">
+      <div className="p-4 border-b border-slate-200 bg-slate-50 space-y-4 overflow-y-auto max-h-[300px] sm:max-h-none">
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="relative flex-1 min-w-[150px]">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"

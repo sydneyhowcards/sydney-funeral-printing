@@ -267,9 +267,7 @@ export function PageCanvas({
     });
 
     canvas.on("selection:cleared", () => {
-      setTimeout(() => {
-        onElementSelectRef.current("", { x: 0, y: 0, width: 0, height: 0 });
-      }, 0);
+      onElementSelectRef.current("", { x: 0, y: 0, width: 0, height: 0 });
     });
 
     canvas.on("mouse:over", (e) => {
@@ -406,14 +404,12 @@ export function PageCanvas({
       const id = (obj as any).id || (obj.get && (obj.get as any)("id"));
       console.log("Object selected in canvas:", obj.type, "ID:", id);
 
-      setTimeout(() => {
-        onElementSelectRef.current(id || "unknown", {
-          x: bound.left - bleedPt,
-          y: bound.top - bleedPt,
-          width: bound.width,
-          height: bound.height,
-        });
-      }, 0);
+      onElementSelectRef.current(id || "unknown", {
+        x: bound.left - bleedPt,
+        y: bound.top - bleedPt,
+        width: bound.width,
+        height: bound.height,
+      });
     };
 
     return () => {

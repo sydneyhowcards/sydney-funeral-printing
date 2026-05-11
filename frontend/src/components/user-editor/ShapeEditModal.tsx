@@ -71,6 +71,15 @@ export function ShapeEditModal({
     initialY,
   );
 
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
   const handleRotate = () => {
     onUpdate({
       ...shape,
@@ -206,18 +215,20 @@ export function ShapeEditModal({
 
   return (
     <div
-      className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col w-120 max-w-[95vw] max-h-[90vh] z-1000"
-      style={{
+      className={`fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col z-[1000] transition-all duration-200 ${
+        isMobile 
+          ? "inset-4 w-auto h-auto max-w-none max-h-none" 
+          : "w-[600px] max-w-[95vw] max-h-[90vh]"
+      } overflow-hidden`}
+      style={!isMobile ? {
         left: `${modalPos.x}px`,
         top: `${modalPos.y}px`,
-        transform: "none",
-        transition: "none",
-      }}
+      } : {}}
     >
       {/* Header */}
       <div
-        className="px-4 py-3 flex items-center justify-between bg-slate-50 border-b border-slate-200 cursor-move"
-        onMouseDown={handleMouseDown}
+        className={`px-4 py-3 flex items-center justify-between bg-slate-50 border-b border-slate-200 ${!isMobile ? "cursor-move" : ""}`}
+        onMouseDown={!isMobile ? handleMouseDown : undefined}
       >
         <div className="flex items-center gap-2 text-slate-700">
           {renderShapeIcon()}
@@ -232,8 +243,8 @@ export function ShapeEditModal({
         </button>
       </div>
 
-      <div className="p-4 border-b border-slate-200 bg-slate-50">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+      <div className="p-4 border-b border-slate-200 bg-slate-50 overflow-y-auto max-h-[200px] sm:max-h-none">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <label className="h-10 px-3 border border-slate-300 rounded bg-white hover:bg-slate-100 flex items-center justify-center gap-2 text-sm text-slate-700 cursor-pointer">
             <Upload className="w-4 h-4" />
             Image Fill

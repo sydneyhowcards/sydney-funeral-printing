@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Upload,
   RotateCw,
@@ -63,6 +63,18 @@ export function ImageEditModal({
     initialY,
   );
 
+
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const checkMobile = () => setIsMobile(window.innerWidth < 768);
+      checkMobile();
+      window.addEventListener('resize', checkMobile);
+      return () => window.removeEventListener('resize', checkMobile);
+    }
+  }, []);
+
   const handleRotate = () => {
     onUpdate({
       ...image,
@@ -107,18 +119,20 @@ export function ImageEditModal({
 
   return (
     <div
-      className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col w-212.5 max-w-[95vw] max-h-[90vh] overflow-hidden z-1000"
-      style={{
+      className={`fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col z-[1000] transition-all duration-200 ${
+        isMobile 
+          ? "inset-4 w-auto h-auto max-w-none max-h-none" 
+          : "w-[850px] max-w-[95vw] max-h-[90vh]"
+      } overflow-hidden`}
+      style={!isMobile ? {
         left: `${modalPos.x}px`,
         top: `${modalPos.y}px`,
-        transform: "none",
-        transition: "none",
-      }}
+      } : {}}
     >
       {/* Header */}
       <div
-        className="px-4 py-3 flex items-center justify-between bg-slate-50 border-b border-slate-200 cursor-move"
-        onMouseDown={handleMouseDown}
+        className={`px-4 py-3 flex items-center justify-between bg-slate-50 border-b border-slate-200 ${!isMobile ? "cursor-move" : ""}`}
+        onMouseDown={!isMobile ? handleMouseDown : undefined}
       >
         <div className="flex items-center gap-2 text-slate-700">
           <Camera className="w-4 h-4" />
@@ -172,8 +186,8 @@ export function ImageEditModal({
         </div>
       </div>
 
-      <div className="p-4 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 overflow-y-auto">
-        <div className="border border-slate-300 rounded bg-slate-50 min-h-75 flex items-center justify-center p-4">
+      <div className="p-4 grid grid-cols-1 md:grid-cols-[1fr_320px] gap-4 overflow-y-auto">
+        <div className="border border-slate-300 rounded bg-slate-50 min-h-[200px] md:min-h-75 flex items-center justify-center p-4">
           <img
             src={image.url}
             alt="Preview"
