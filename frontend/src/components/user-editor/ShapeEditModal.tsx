@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   RotateCw,
   Trash2,
@@ -16,6 +16,8 @@ import {
 import type { ShapeElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
 import { useEditor } from "@/context/EditorContext";
+import { BASE_COLORS } from "@/lib/colors";
+import { ColorPaletteModal } from "./ColorPaletteModal";
 
 interface ShapeEditModalProps {
   shape: ShapeElement;
@@ -38,6 +40,8 @@ export function ShapeEditModal({
   const [patternZoom, setPatternZoom] = useState(shape.patternZoom || 1);
   const [patternOffsetX, setPatternOffsetX] = useState(shape.patternOffsetX || 0);
   const [patternOffsetY, setPatternOffsetY] = useState(shape.patternOffsetY || 0);
+  const [showPalette, setShowPalette] = useState(false);
+  const [showColorPlate, setShowColorPlate] = useState(false);
 
   const { unit } = useEditor();
 
@@ -109,6 +113,18 @@ export function ShapeEditModal({
       reader.readAsDataURL(file);
     }
   };
+
+  // Click outside to close color plate
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (showColorPlate && !target.closest(".color-picker-container")) {
+        setShowColorPlate(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showColorPlate]);
 
   const clearImageFill = () => {
     setIsPattern(false);
@@ -190,7 +206,7 @@ export function ShapeEditModal({
 
   return (
     <div
-      className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col w-120 max-w-[95vw] max-h-[90vh] overflow-hidden z-1000"
+      className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col w-120 max-w-[95vw] max-h-[90vh] z-1000"
       style={{
         left: `${modalPos.x}px`,
         top: `${modalPos.y}px`,
@@ -267,14 +283,55 @@ export function ShapeEditModal({
                 <Palette className="w-4 h-4 text-sky-500" /> Color Fill
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={fill}
-                onChange={(e) => updateColor(e.target.value)}
-                className="w-10 h-10 border-none bg-transparent cursor-pointer p-0"
-              />
-              <span className="text-xs text-slate-500 uppercase">{fill}</span>
+            <div className="relative color-picker-container">
+              <button
+                onClick={() => setShowColorPlate(!showColorPlate)}
+                className={`flex items-center gap-3 p-2 border rounded-xl transition-all w-full shadow-sm group bg-white ${showColorPlate ? "border-sky-500 ring-2 ring-sky-100" : "border-slate-200 hover:bg-slate-50"}`}
+              >
+                <div 
+                  className="w-10 h-10 rounded-lg border border-slate-100 shadow-inner transition-transform group-hover:scale-105"
+                  style={{ backgroundColor: fill }}
+                />
+                <div className="flex flex-col items-start">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Current Fill</span>
+                  <span className="text-xs font-mono text-slate-600 uppercase">{fill}</span>
+                </div>
+              </button>
+
+              {showColorPlate && (
+                <div className="absolute top-full left-0 mt-2 z-[100] bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 animate-in fade-in slide-in-from-top-2 duration-200 w-full min-w-48">
+                  <div className="flex items-center justify-between mb-3 px-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Select Color</span>
+                    <button onClick={() => setShowColorPlate(false)} className="text-slate-400 hover:text-slate-600 p-1">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-6 gap-2 mb-4">
+                    {BASE_COLORS.slice(0, 12).map((c) => (
+                      <button
+                        key={c}
+                        onClick={() => {
+                          updateColor(c);
+                          setShowColorPlate(false);
+                        }}
+                        className={`w-7 h-7 rounded-full border transition-all hover:scale-110 active:scale-90 ${fill === c ? "border-black ring-2 ring-black/10" : "border-slate-100"}`}
+                        style={{ backgroundColor: c }}
+                        title={c}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    onClick={() => {
+                      setShowPalette(true);
+                      setShowColorPlate(false);
+                    }}
+                    className="w-full py-2.5 text-[11px] text-sky-600 font-bold hover:bg-sky-50 rounded-xl border border-sky-100 flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                  >
+                    <div className="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-red-500 via-green-500 to-blue-500 shadow-sm" />
+                    Custom Color
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -398,6 +455,15 @@ export function ShapeEditModal({
           OK
         </button>
       </div>
+
+      <ColorPaletteModal
+        isOpen={showPalette}
+        onClose={() => setShowPalette(false)}
+        onSelect={(c) => {
+          updateColor(c);
+        }}
+        currentColor={fill}
+      />
     </div>
   );
 }

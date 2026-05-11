@@ -16,6 +16,8 @@ import {
 import type { TextElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
 import { useEditor } from "@/context/EditorContext";
+import { BASE_COLORS } from "@/lib/colors";
+import { ColorPaletteModal } from "./ColorPaletteModal";
 
 const GOOGLE_FONTS_LIB = [
   // Sans-Serif (Modern)
@@ -90,6 +92,8 @@ export function TextEditModal({
   const [fontSearch, setFontSearch] = useState("");
   const [fontFilter, setFontFilter] = useState("all");
   const [isLoadingFont, setIsLoadingFont] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
+  const [showColorPlate, setShowColorPlate] = useState(false);
 
   const [left, setLeft] = useState(text.left);
   const [top, setTop] = useState(text.top);
@@ -225,6 +229,18 @@ export function TextEditModal({
     return () => window.removeEventListener("keydown", handleEsc);
   }, [onCancel]);
 
+  // Click outside to close color plate
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (showColorPlate && !target.closest(".color-picker-container")) {
+        setShowColorPlate(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showColorPlate]);
+
   const filteredFonts = GOOGLE_FONTS_LIB.filter(
     (f) =>
       (fontFilter === "all" || f.category === fontFilter) &&
@@ -233,7 +249,7 @@ export function TextEditModal({
 
   return (
     <div
-      className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col w-230 max-w-[95vw] max-h-[90vh] overflow-hidden z-1000"
+      className="fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col w-230 max-w-[95vw] max-h-[90vh] z-1000"
       style={{
         left: `${modalPos.x}px`,
         top: `${modalPos.y}px`,
@@ -331,17 +347,53 @@ export function TextEditModal({
             <Underline className="w-4 h-4" />
           </button>
 
-          <label
-            className="h-9 w-12 flex items-center justify-center border border-slate-300 rounded bg-white cursor-pointer"
-            title="Text color"
-          >
-            <input
-              type="color"
-              value={color}
-              onChange={(e) => setColor(e.target.value)}
-              className="w-7 h-7 border-none bg-transparent cursor-pointer"
-            />
-          </label>
+          <div className="relative color-picker-container">
+            <button
+              onClick={() => setShowColorPlate(!showColorPlate)}
+              className={`h-9 w-12 flex items-center justify-center border rounded bg-white cursor-pointer hover:bg-slate-50 transition-colors shadow-sm ${showColorPlate ? "border-sky-500 ring-2 ring-sky-100" : "border-slate-300"}`}
+              title="Change color"
+            >
+              <div 
+                className="w-6 h-6 rounded-full border border-slate-200 shadow-inner"
+                style={{ backgroundColor: color }}
+              />
+            </button>
+
+            {showColorPlate && (
+              <div className="absolute top-full left-0 mt-2 z-[100] bg-white border border-slate-200 rounded-xl shadow-2xl p-3 animate-in fade-in slide-in-from-top-2 duration-200 min-w-48">
+                <div className="flex items-center justify-between mb-2 px-1">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">Select Color</span>
+                  <button onClick={() => setShowColorPlate(false)} className="text-slate-400 hover:text-slate-600">
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5 mb-3">
+                  {BASE_COLORS.slice(0, 12).map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => {
+                        setColor(c);
+                        setShowColorPlate(false);
+                      }}
+                      className={`w-6 h-6 rounded-full border transition-all hover:scale-110 ${color === c ? "border-black ring-1 ring-black/20" : "border-slate-100"}`}
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    />
+                  ))}
+                </div>
+                <button
+                  onClick={() => {
+                    setShowPalette(true);
+                    setShowColorPlate(false);
+                  }}
+                  className="w-full py-2 text-[10px] text-sky-600 font-bold hover:bg-sky-50 rounded-md border border-sky-100 flex items-center justify-center gap-2 transition-colors"
+                >
+                  <div className="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-red-500 via-green-500 to-blue-500" />
+                  Custom Color
+                </button>
+              </div>
+            )}
+          </div>
 
           <select
             value={align}
@@ -470,6 +522,15 @@ export function TextEditModal({
           OK
         </button>
       </div>
+
+      <ColorPaletteModal
+        isOpen={showPalette}
+        onClose={() => setShowPalette(false)}
+        onSelect={(c) => {
+          setColor(c);
+        }}
+        currentColor={color}
+      />
     </div>
   );
 }

@@ -9,7 +9,9 @@ import {
   Smartphone, 
   Search,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Facebook,
+  Instagram
 } from "lucide-react";
 import { 
   Dialog, 
@@ -26,8 +28,7 @@ interface CloudUploadModalProps {
 }
 
 export function CloudUploadModal({ isOpen, onClose, onUpload }: CloudUploadModalProps) {
-  const [activeTab, setActiveTab] = useState<'upload' | 'google' | 'dropbox' | 'url'>('upload');
-  const [url, setUrl] = useState('');
+  const [activeTab, setActiveTab] = useState<'upload' | 'google' | 'facebook' | 'instagram'>('upload');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,43 +59,28 @@ export function CloudUploadModal({ isOpen, onClose, onUpload }: CloudUploadModal
     reader.readAsDataURL(file);
   };
 
-  const handleUrlUpload = async () => {
-    if (!url) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch(url);
-      const blob = await response.blob();
-      if (!blob.type.startsWith('image/')) {
-        throw new Error("The URL does not point to a valid image.");
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        onUpload(reader.result as string);
-        setLoading(false);
-        onClose();
-      };
-      reader.readAsDataURL(blob);
-    } catch (err: any) {
-      setError(err.message || "Failed to load image from URL. Ensure the URL is public and CORS-enabled.");
-      setLoading(false);
-    }
-  };
 
-  // Modern Cloud Pickers Boilerplate (Placeholders)
   const openGooglePicker = () => {
-    alert("Google Drive Integration: Please configure your GOOGLE_CLIENT_ID in the environment to enable the picker.");
-    // Documentation: Once the user provides a key, we integrate the Google Picker API script here.
+    alert("Google Drive Integration (Frontend Design): This would initiate OAuth and open the Google Picker. In production, Cloudinary will fetch the selected file.");
   };
 
-  const openDropboxPicker = () => {
-    alert("Dropbox Integration: Please configure your DROPBOX_APP_KEY in the environment to enable the picker.");
-    // Documentation: Once the user provides a key, we integrate the Dropbox Chooser script here.
+  const openFacebookPicker = () => {
+    alert("Facebook Integration (Frontend Design): This would initiate Facebook OAuth and show your albums. Cloudinary will handle the secure ingestion.");
+  };
+
+  const openInstagramPicker = () => {
+    alert("Instagram Integration (Frontend Design): This would initiate Instagram OAuth and show your recent posts.");
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[600px] p-0 overflow-hidden border-none shadow-2xl rounded-3xl">
+        <DialogHeader className="sr-only">
+          <DialogTitle>Upload Image</DialogTitle>
+          <DialogDescription>
+            Select a source to upload or import an image to your design.
+          </DialogDescription>
+        </DialogHeader>
         <div className="flex h-[450px]">
           {/* Sidebar */}
           <div className="w-1/3 bg-gray-50/50 border-r border-gray-100 flex flex-col p-4">
@@ -119,21 +105,19 @@ export function CloudUploadModal({ isOpen, onClose, onUpload }: CloudUploadModal
             </button>
 
             <button 
-              onClick={() => setActiveTab('dropbox')}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all mb-1 ${activeTab === 'dropbox' ? 'bg-white text-blue-600 shadow-sm ring-1 ring-gray-200' : 'text-gray-500 hover:bg-white hover:text-gray-700'}`}
+              onClick={() => setActiveTab('facebook')}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all mb-1 ${activeTab === 'facebook' ? 'bg-white text-blue-600 shadow-sm ring-1 ring-gray-200' : 'text-gray-500 hover:bg-white hover:text-gray-700'}`}
             >
-              <div className="w-4 h-4 flex items-center justify-center">
-                <svg viewBox="0 0 24 24" className="w-4 h-4"><path fill="#0061FF" d="M6 2l6 4-6 4L0 6l6-4zm12 0l6 4-6 4-6-4 6-4zM6 14l6 4-6 4-6-4 6-4zm12 0l6 4-6 4-6-4 6-4zM12 10.5l6 4-6 4-6-4 6-4z"/></svg>
-              </div>
-              Dropbox
+              <Facebook className="w-4 h-4 text-[#1877F2]" />
+              Facebook
             </button>
 
             <button 
-              onClick={() => setActiveTab('url')}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${activeTab === 'url' ? 'bg-white text-blue-600 shadow-sm ring-1 ring-gray-200' : 'text-gray-500 hover:bg-white hover:text-gray-700'}`}
+              onClick={() => setActiveTab('instagram')}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all mb-1 ${activeTab === 'instagram' ? 'bg-white text-blue-600 shadow-sm ring-1 ring-gray-200' : 'text-gray-500 hover:bg-white hover:text-gray-700'}`}
             >
-              <Cloud className="w-4 h-4" />
-              Import URL
+              <Instagram className="w-4 h-4 text-[#E4405F]" />
+              Instagram
             </button>
           </div>
 
@@ -174,49 +158,40 @@ export function CloudUploadModal({ isOpen, onClose, onUpload }: CloudUploadModal
               </div>
             )}
 
-            {activeTab === 'dropbox' && (
+            {activeTab === 'facebook' && (
               <div className="w-full h-full flex flex-col justify-center items-center text-center">
                 <div className="w-20 h-20 bg-blue-50 rounded-3xl flex items-center justify-center mb-6">
-                  <svg viewBox="0 0 24 24" className="w-8 h-8"><path fill="#0061FF" d="M6 2l6 4-6 4L0 6l6-4zm12 0l6 4-6 4-6-4 6-4zM6 14l6 4-6 4-6-4 6-4zm12 0l6 4-6 4-6-4 6-4zM12 10.5l6 4-6 4-6-4 6-4z"/></svg>
+                  <Facebook className="w-8 h-8 text-[#1877F2]" />
                 </div>
-                <h2 className="text-xl font-bold text-gray-800 mb-2">Dropbox</h2>
-                <p className="text-sm text-gray-400 mb-8 max-w-[250px]">Access your Dropbox library to add your high-res photos.</p>
+                <h2 className="text-xl font-bold text-gray-800 mb-2">Facebook</h2>
+                <p className="text-sm text-gray-400 mb-8 max-w-[250px]">Choose photos from your Facebook albums directly.</p>
                 
                 <button 
-                  onClick={openDropboxPicker}
-                  className="px-8 py-3 bg-[#0061FF] text-white rounded-2xl font-bold text-sm shadow-xl hover:bg-[#0052D9] transition-all active:scale-95"
+                  onClick={openFacebookPicker}
+                  className="px-8 py-3 bg-[#1877F2] text-white rounded-2xl font-bold text-sm shadow-xl hover:bg-[#166fe5] transition-all active:scale-95"
                 >
-                  Open Dropbox
+                  Connect Facebook
                 </button>
               </div>
             )}
 
-            {activeTab === 'url' && (
-              <div className="w-full h-full flex flex-col justify-center items-center">
-                <div className="w-20 h-20 bg-blue-50 rounded-3xl flex items-center justify-center mb-6">
-                  <Cloud className="w-8 h-8 text-blue-500" />
+            {activeTab === 'instagram' && (
+              <div className="w-full h-full flex flex-col justify-center items-center text-center">
+                <div className="w-20 h-20 bg-pink-50 rounded-3xl flex items-center justify-center mb-6">
+                  <Instagram className="w-8 h-8 text-[#E4405F]" />
                 </div>
-                <h2 className="text-xl font-bold text-gray-800 mb-2">Import from URL</h2>
-                <p className="text-sm text-gray-400 text-center mb-8">Paste a direct image link below</p>
+                <h2 className="text-xl font-bold text-gray-800 mb-2">Instagram</h2>
+                <p className="text-sm text-gray-400 mb-8 max-w-[250px]">Access your Instagram library to add your latest posts.</p>
                 
-                <div className="w-full max-w-[300px] flex flex-col gap-3">
-                  <input 
-                    type="url" 
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder="https://example.com/image.jpg"
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-300 transition-all"
-                  />
-                  <button 
-                    onClick={handleUrlUpload}
-                    disabled={!url || loading}
-                    className="w-full py-3 bg-blue-600 text-white rounded-xl font-bold text-sm shadow-lg disabled:opacity-50 hover:bg-blue-700 transition-all"
-                  >
-                    {loading ? "Importing..." : "Import Image"}
-                  </button>
-                </div>
+                <button 
+                  onClick={openInstagramPicker}
+                  className="px-8 py-3 bg-gradient-to-tr from-[#f9ce34] via-[#ee2a7b] to-[#6228d7] text-white rounded-2xl font-bold text-sm shadow-xl hover:opacity-90 transition-all active:scale-95"
+                >
+                  Connect Instagram
+                </button>
               </div>
             )}
+
 
             {error && (
               <div className="absolute bottom-4 left-8 right-8 bg-red-50 text-red-600 px-4 py-3 rounded-xl text-xs flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2">
