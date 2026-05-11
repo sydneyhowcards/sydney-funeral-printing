@@ -1358,11 +1358,11 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
       const { jsPDF } = await import("jspdf");
 
       const firstPage = pages[0];
-      const pxToMm = 0.352778;
+      const ptToMm = 25.4 / 72;
       const bleedMm = templateBleed || 0;
 
-      const trimWidthMm = (firstPage.width || 595.3) * pxToMm;
-      const trimHeightMm = (firstPage.height || 841.9) * pxToMm;
+      const trimWidthMm = (firstPage.width || 595.3) * ptToMm;
+      const trimHeightMm = (firstPage.height || 841.9) * ptToMm;
       const pdfWidth = trimWidthMm + (bleedMm * 2);
       const pdfHeight = trimHeightMm + (bleedMm * 2);
 
@@ -1375,8 +1375,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
       for (let i = 0; i < pages.length; i++) {
         const p = pages[i];
         if (i > 0) {
-          const pTrimWidthMm = p.width * pxToMm;
-          const pTrimHeightMm = p.height * pxToMm;
+          const pTrimWidthMm = p.width * ptToMm;
+          const pTrimHeightMm = p.height * ptToMm;
           const pPdfWidth = pTrimWidthMm + (bleedMm * 2);
           const pPdfHeight = pTrimHeightMm + (bleedMm * 2);
 
@@ -1394,7 +1394,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
           // The canvas size already includes the bleed area!
           imgData = activeCanvas.toDataURL({
             format: "png",
-            multiplier: 2,
+            multiplier: 4,
           });
         } else if (p.canvasData) {
           // Fallback if canvas instance is somehow not available
@@ -1415,14 +1415,15 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
           staticCanvas.renderAll();
           imgData = staticCanvas.toDataURL({
             format: "png",
-            multiplier: 2,
+            multiplier: 4,
           });
           staticCanvas.dispose();
         }
 
         if (imgData) {
-          const pTrimWidthMm = p.width * pxToMm;
-          const pTrimHeightMm = p.height * pxToMm;
+          const ptToMm = 25.4 / 72;
+          const pTrimWidthMm = p.width * ptToMm;
+          const pTrimHeightMm = p.height * ptToMm;
           const pFullWidthMm = pTrimWidthMm + (bleedMm * 2);
           const pFullHeightMm = pTrimHeightMm + (bleedMm * 2);
 
@@ -1435,6 +1436,31 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             pFullWidthMm,
             pFullHeightMm,
           );
+
+          // Add Crop Marks at Trim Corners (White corner marks as requested)
+          if (bleedMm > 0) {
+            doc.setDrawColor(255, 255, 255);
+            doc.setLineWidth(0.3); // Thinner line for precision (~0.85pt)
+            
+            const markLen = 4; // 4mm mark length
+            const gap = 1; // 1mm gap from trim line to mark to avoid touching the design
+
+            // Top Left
+            doc.line(bleedMm, bleedMm - gap - markLen, bleedMm, bleedMm - gap);
+            doc.line(bleedMm - gap - markLen, bleedMm, bleedMm - gap, bleedMm);
+
+            // Top Right
+            doc.line(pFullWidthMm - bleedMm, bleedMm - gap - markLen, pFullWidthMm - bleedMm, bleedMm - gap);
+            doc.line(pFullWidthMm - bleedMm + gap + markLen, bleedMm, pFullWidthMm - bleedMm + gap, bleedMm);
+
+            // Bottom Left
+            doc.line(bleedMm, pFullHeightMm - bleedMm + gap + markLen, bleedMm, pFullHeightMm - bleedMm + gap);
+            doc.line(bleedMm - gap - markLen, pFullHeightMm - bleedMm, bleedMm - gap, pFullHeightMm - bleedMm);
+
+            // Bottom Right
+            doc.line(pFullWidthMm - bleedMm, pFullHeightMm - bleedMm + gap + markLen, pFullWidthMm - bleedMm, pFullHeightMm - bleedMm + gap);
+            doc.line(pFullWidthMm - bleedMm + gap + markLen, pFullHeightMm - bleedMm, pFullWidthMm - bleedMm + gap, pFullHeightMm - bleedMm);
+          }
         }
       }
 
@@ -2200,8 +2226,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     >
                       <option value="mm">Millimeters (mm)</option>
                       <option value="px">Pixels (px)</option>
-                      <option value="cm">Centimeters (cm)</option>
-                      <option value="inch">Inches (in)</option>
+                      <option value="pt">Points (pt)</option>
                     </select>
                   </div>
                 </div>

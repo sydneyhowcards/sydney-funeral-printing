@@ -35,13 +35,14 @@ export interface CanvasHandle {
 
 export const Canvas = forwardRef<
   CanvasHandle,
-  { 
+  {
     onCanvasActive?: (canvas: fabric.Canvas | null) => void;
     bleed?: number;
     showBleedGuides?: boolean;
-    unit?: 'mm' | 'px' | 'cm' | 'inch';
+    unit?: 'mm' | 'px' | 'pt';
+    onBleedChange?: (val: number) => void;
   }
->(({ onCanvasActive, bleed = 0, showBleedGuides = true, unit = 'mm' }, ref) => {
+>(({ onCanvasActive, bleed = 0, showBleedGuides = true, unit = 'mm', onBleedChange }, ref) => {
   interface Page {
     id: number;
     name: string;
@@ -58,12 +59,11 @@ export const Canvas = forwardRef<
   const [customHeight, setCustomHeight] = useState("297");
   const canvasRefs = useRef<Map<number, fabric.Canvas>>(new Map());
 
-  const getUnitFactors = (u: 'mm' | 'px' | 'cm' | 'inch') => {
+  const getUnitFactors = (u: 'mm' | 'px' | 'pt') => {
     switch (u) {
       case 'mm': return { label: 'mm', factor: 25.4 / 72 };
-      case 'cm': return { label: 'cm', factor: 2.54 / 72 };
-      case 'inch': return { label: 'in', factor: 1 / 72 };
       case 'px': return { label: 'px', factor: 1 };
+      case 'pt': return { label: 'pt', factor: 1 };
       default: return { label: 'mm', factor: 25.4 / 72 };
     }
   };
@@ -109,6 +109,28 @@ export const Canvas = forwardRef<
       };
     });
   }, []);
+
+  const prevBleedRef = useRef(bleed);
+
+  // Offset objects when bleed changes to keep design centered in trim area
+  useEffect(() => {
+    const diff = (bleed - prevBleedRef.current) * PT_PER_MM;
+    if (diff === 0) return;
+
+    canvasRefs.current.forEach(canvas => {
+      const objects = canvas.getObjects().filter(o => !(o as any).id?.startsWith('bleed-'));
+      objects.forEach(obj => {
+        obj.set({
+          left: (obj.left || 0) + diff,
+          top: (obj.top || 0) + diff
+        });
+        obj.setCoords();
+      });
+      canvas.requestRenderAll();
+    });
+
+    prevBleedRef.current = bleed;
+  }, [bleed]);
 
   const undo = useCallback(() => {
     setHistoryState((prev) => {
@@ -322,12 +344,17 @@ export const Canvas = forwardRef<
     }
 
     const updateBleedSystem = () => {
-      // 1. Remove existing guides/marks
+      // 1. Remove existing guides
       canvas.getObjects().forEach(o => {
         if ((o as any).id?.startsWith('bleed-')) {
           canvas.remove(o);
         }
       });
+
+      const pageObj = pages.find(p => p.id === pageId);
+      if (!pageObj) return;
+
+      const bleedPt = bleed * PT_PER_MM;
 
       if (bleed <= 0 || !showBleedGuides) {
         canvas.backgroundColor = "#ffffff";
@@ -335,6 +362,41 @@ export const Canvas = forwardRef<
         return;
       }
 
+      // Bleed zone color as per requirements: Red (#E8001D)
+      canvas.backgroundColor = "#E8001D";
+
+      // 2. Add Trim Area Background (White)
+      // This represents the safe printable area
+      const trimArea = new fabric.Rect({
+        left: bleedPt,
+        top: bleedPt,
+        width: pageObj.width,
+        height: pageObj.height,
+        fill: "#ffffff",
+        selectable: false,
+        evented: false,
+        id: 'bleed-trim-bg'
+      } as any);
+
+      // 3. Add Dashed Guides for Trim Line
+      const guideOptions = {
+        stroke: '#000000',
+        strokeDashArray: [5, 5],
+        strokeWidth: 1,
+        selectable: false,
+        evented: false,
+        opacity: 0.3,
+      };
+
+      const topGuide = new fabric.Line([0, bleedPt, canvas.width!, bleedPt], { ...guideOptions, id: 'bleed-guide-top' } as any);
+      const bottomGuide = new fabric.Line([0, pageObj.height + bleedPt, canvas.width!, pageObj.height + bleedPt], { ...guideOptions, id: 'bleed-guide-bottom' } as any);
+      const leftGuide = new fabric.Line([bleedPt, 0, bleedPt, canvas.height!], { ...guideOptions, id: 'bleed-guide-left' } as any);
+      const rightGuide = new fabric.Line([pageObj.width + bleedPt, 0, pageObj.width + bleedPt, canvas.height!], { ...guideOptions, id: 'bleed-guide-right' } as any);
+
+      // Add everything to canvas
+      canvas.insertAt(0, trimArea); // Put trim background at the bottom
+      canvas.add(topGuide, bottomGuide, leftGuide, rightGuide);
+      
       canvas.requestRenderAll();
     };
 
@@ -701,12 +763,17 @@ export const Canvas = forwardRef<
     // jsPDF uses mm by default, but we can pass points (pt) or pixels (px).
     // Let's use points which are 1/72 inch. Fabric pixels are usually 96dpi or 72dpi depending on context.
     // Ideally we match the pixel dimensions 1:1.
+    const ptToMm = 25.4 / 72;
+    
+    // First page dimensions including bleed
     const firstPage = pages[0];
+    const firstFullWidthMm = (firstPage.width * ptToMm) + (bleed * 2);
+    const firstFullHeightMm = (firstPage.height * ptToMm) + (bleed * 2);
+
     const pdf = new jsPDF({
-      orientation:
-        firstPage.width > firstPage.height ? "landscape" : "portrait",
-      unit: "px",
-      format: [firstPage.width, firstPage.height],
+      orientation: firstPage.width > firstPage.height ? "landscape" : "portrait",
+      unit: "mm",
+      format: [firstFullWidthMm, firstFullHeightMm],
     });
 
     for (let i = 0; i < pages.length; i++) {
@@ -714,25 +781,22 @@ export const Canvas = forwardRef<
       const canvas = canvasRefs.current.get(page.id);
 
       if (canvas) {
-        // Temporarily clear selection for clean export
+        // Temporarily hide bleed guides and clear selection for clean export
+        const bleedGuides = canvas.getObjects().filter(o => (o as any).id?.startsWith('bleed-'));
+        bleedGuides.forEach(o => o.set('visible', false));
+        
         const activeObject = canvas.getActiveObject();
         canvas.discardActiveObject();
         canvas.requestRenderAll();
 
-        const ptPerMm = 72 / 25.4;
-        const bleedPt = bleed * ptPerMm;
-        
-        // The PDF page should be exactly the size of the full canvas (Trim + Bleed)
-        const pdfPageWidth = page.width + (bleedPt * 2);
-        const pdfPageHeight = page.height + (bleedPt * 2);
+        const pdfPageWidthMm = (page.width * ptToMm) + (bleed * 2);
+        const pdfPageHeightMm = (page.height * ptToMm) + (bleed * 2);
 
-        // 2. Add page
-        if (i === 0) {
-            pdf.deletePage(1);
+        // Add page if not the first one
+        if (i > 0) {
+          pdf.addPage([pdfPageWidthMm, pdfPageHeightMm], page.width > page.height ? "landscape" : "portrait");
         }
-        pdf.addPage([pdfPageWidth, pdfPageHeight], pdfPageWidth > pdfPageHeight ? "landscape" : "portrait");
 
-        // 3. Capture the FULL canvas (trim + bleed area)
         const dataUrl = canvas.toDataURL({
           format: "png",
           quality: 1,
@@ -743,10 +807,35 @@ export const Canvas = forwardRef<
           height: canvas.height!
         });
 
-        // 4. Add the full image to PDF covering the entire page
-        pdf.addImage(dataUrl, "PNG", 0, 0, pdfPageWidth, pdfPageHeight);
+        pdf.addImage(dataUrl, "PNG", 0, 0, pdfPageWidthMm, pdfPageHeightMm);
 
-        // Restore selection
+        // Add Crop Marks at Trim Corners (White corner marks as requested)
+        if (bleed > 0) {
+          pdf.setDrawColor(255, 255, 255);
+          pdf.setLineWidth(0.3); // Thinner line for precision (~0.85pt)
+          
+          const markLen = 4; // 4mm mark length
+          const gap = 1; // 1mm gap from trim line to mark to avoid touching the design
+
+          // Top Left
+          pdf.line(bleed, bleed - gap - markLen, bleed, bleed - gap);
+          pdf.line(bleed - gap - markLen, bleed, bleed - gap, bleed);
+
+          // Top Right
+          pdf.line(pdfPageWidthMm - bleed, bleed - gap - markLen, pdfPageWidthMm - bleed, bleed - gap);
+          pdf.line(pdfPageWidthMm - bleed + gap + markLen, bleed, pdfPageWidthMm - bleed + gap, bleed);
+
+          // Bottom Left
+          pdf.line(bleed, pdfPageHeightMm - bleed + gap + markLen, bleed, pdfPageHeightMm - bleed + gap);
+          pdf.line(bleed - gap - markLen, pdfPageHeightMm - bleed, bleed - gap, pdfPageHeightMm - bleed);
+
+          // Bottom Right
+          pdf.line(pdfPageWidthMm - bleed, pdfPageHeightMm - bleed + gap + markLen, pdfPageWidthMm - bleed, pdfPageHeightMm - bleed + gap);
+          pdf.line(pdfPageWidthMm - bleed + gap + markLen, pdfPageHeightMm - bleed, pdfPageWidthMm - bleed + gap, pdfPageHeightMm - bleed);
+        }
+
+        // Restore visibility and selection
+        bleedGuides.forEach(o => o.set('visible', true));
         if (activeObject) {
           canvas.setActiveObject(activeObject);
           canvas.requestRenderAll();
@@ -757,17 +846,19 @@ export const Canvas = forwardRef<
     pdf.save(`project-${Date.now()}.pdf`);
   };
 
+  const MM_TO_PT = 72 / 25.4;
+
   const pageSizes = [
     { label: "Custom Size", value: "custom", width: 800, height: 600 },
-    { label: "A5 Portrait (148x210mm)", value: "a5-portrait", width: 419.5, height: 595.3 },
-    { label: "A5 Landscape (210x148mm)", value: "a5-landscape", width: 595.3, height: 419.5 },
-    { label: "A4 Portrait (210x297mm)", value: "a4-portrait", width: 595.3, height: 841.9 },
-    { label: "A4 Landscape (297x210mm)", value: "a4-landscape", width: 841.9, height: 595.3 },
-    { label: "A3 Portrait (297x420mm)", value: "a3-portrait", width: 841.9, height: 1190.6 },
-    { label: "A3 Landscape (420x297mm)", value: "a3-landscape", width: 1190.6, height: 841.9 },
-    { label: "Letter (216x279mm)", value: "letter", width: 612, height: 792 },
-    { label: "Legal (216x356mm)", value: "legal", width: 612, height: 1008 },
-    { label: "Tabloid (279x432mm)", value: "tabloid", width: 792, height: 1224 },
+    { label: "A5 Portrait (148x210mm)", value: "a5-portrait", width: 148 * MM_TO_PT, height: 210 * MM_TO_PT },
+    { label: "A5 Landscape (210x148mm)", value: "a5-landscape", width: 210 * MM_TO_PT, height: 148 * MM_TO_PT },
+    { label: "A4 Portrait (210x297mm)", value: "a4-portrait", width: 210 * MM_TO_PT, height: 297 * MM_TO_PT },
+    { label: "A4 Landscape (297x210mm)", value: "a4-landscape", width: 297 * MM_TO_PT, height: 210 * MM_TO_PT },
+    { label: "A3 Portrait (297x420mm)", value: "a3-portrait", width: 297 * MM_TO_PT, height: 420 * MM_TO_PT },
+    { label: "A3 Landscape (420x297mm)", value: "a3-landscape", width: 420 * MM_TO_PT, height: 297 * MM_TO_PT },
+    { label: "Letter (216x279mm)", value: "letter", width: 215.9 * MM_TO_PT, height: 279.4 * MM_TO_PT },
+    { label: "Legal (216x356mm)", value: "legal", width: 215.9 * MM_TO_PT, height: 355.6 * MM_TO_PT },
+    { label: "Tabloid (279x432mm)", value: "tabloid", width: 279.4 * MM_TO_PT, height: 431.8 * MM_TO_PT },
   ];
 
   const addPage = () => {
@@ -1051,6 +1142,22 @@ export const Canvas = forwardRef<
             </option>
           ))}
         </select>
+
+        <div className="w-px h-4 bg-[#D1E1EF]" />
+
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-slate-500">Bleed:</label>
+          <div className="flex items-center gap-1">
+            <input
+              type="number"
+              step="0.1"
+              value={bleed}
+              onChange={(e) => onBleedChange?.(parseFloat(e.target.value) || 0)}
+              className="w-16 bg-slate-50 text-sm text-slate-700 outline-none border border-[#D1E1EF] rounded px-2 py-1"
+            />
+            <span className="text-[10px] text-slate-400 font-bold uppercase">mm</span>
+          </div>
+        </div>
 
         <div className="w-px h-4 bg-[#D1E1EF]" />
 

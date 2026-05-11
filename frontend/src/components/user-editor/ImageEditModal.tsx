@@ -37,12 +37,11 @@ export function ImageEditModal({
 
   const { unit } = useEditor();
 
-  const getUnitFactors = (u: 'mm' | 'px' | 'cm' | 'inch') => {
+  const getUnitFactors = (u: 'mm' | 'px' | 'pt') => {
     switch (u) {
       case 'mm': return { label: 'mm', factor: 25.4 / 72 };
-      case 'cm': return { label: 'cm', factor: 2.54 / 72 };
-      case 'inch': return { label: 'in', factor: 1 / 72 };
       case 'px': return { label: 'px', factor: 1 };
+      case 'pt': return { label: 'pt', factor: 1 };
       default: return { label: 'mm', factor: 25.4 / 72 };
     }
   };

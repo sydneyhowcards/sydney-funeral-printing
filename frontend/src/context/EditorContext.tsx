@@ -19,8 +19,8 @@ interface EditorContextType {
   /** Call this BEFORE setting pages from an external source (e.g. template) 
    *  to prevent the async context initialization from overwriting them. */
   markExternallyLoaded: () => void;
-  unit: 'mm' | 'px' | 'cm' | 'inch';
-  setUnit: React.Dispatch<React.SetStateAction<'mm' | 'px' | 'cm' | 'inch'>>;
+  unit: 'mm' | 'px' | 'pt';
+  setUnit: React.Dispatch<React.SetStateAction<'mm' | 'px' | 'pt'>>;
 }
 
 const EditorContext = createContext<EditorContextType | undefined>(undefined);
@@ -35,7 +35,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
     history: [] as string[],
     index: -1,
   });
-  const [unit, setUnit] = useState<'mm' | 'px' | 'cm' | 'inch'>('mm');
+  const [unit, setUnit] = useState<'mm' | 'px' | 'pt'>('mm');
 
   // When an external source (template) has loaded pages, skip the async init
   const externallyLoadedRef = useRef(false);

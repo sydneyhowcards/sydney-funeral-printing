@@ -125,7 +125,7 @@ export function PageCanvas({
     const canvas = new fabric.Canvas(canvasEl.current, {
       width: canvasWidth,
       height: canvasHeight,
-      backgroundColor: page.backgroundColor || "#ffffff",
+      backgroundColor: bleedMm > 0 ? "#E8001D" : (page.backgroundColor || "#ffffff"),
       preserveObjectStacking: true,
     });
 
@@ -198,6 +198,38 @@ export function PageCanvas({
             width: (page.width || 595.3) + (bleedPt * 2),
             height: (page.height || 841.9) + (bleedPt * 2)
           });
+
+          // Add Bleed Visual Guides
+          if (bleedMm > 0) {
+            const trimArea = new fabric.Rect({
+              left: bleedPt,
+              top: bleedPt,
+              width: page.width || 595.3,
+              height: page.height || 841.9,
+              fill: page.backgroundColor || "#ffffff",
+              selectable: false,
+              evented: false,
+              id: 'bleed-trim-bg'
+            } as any);
+
+            const guideOptions = {
+              stroke: '#000000',
+              strokeDashArray: [5, 5],
+              strokeWidth: 1,
+              selectable: false,
+              evented: false,
+              opacity: 0.2,
+            };
+
+            const topGuide = new fabric.Line([0, bleedPt, canvas.width!, bleedPt], { ...guideOptions, id: 'bleed-guide-top' } as any);
+            const bottomGuide = new fabric.Line([0, (page.height || 841.9) + bleedPt, canvas.width!, (page.height || 841.9) + bleedPt], { ...guideOptions, id: 'bleed-guide-bottom' } as any);
+            const leftGuide = new fabric.Line([bleedPt, 0, bleedPt, canvas.height!], { ...guideOptions, id: 'bleed-guide-left' } as any);
+            const rightGuide = new fabric.Line([(page.width || 595.3) + bleedPt, 0, (page.width || 595.3) + bleedPt, canvas.height!], { ...guideOptions, id: 'bleed-guide-right' } as any);
+
+            canvas.insertAt(0, trimArea);
+            canvas.add(topGuide, bottomGuide, leftGuide, rightGuide);
+          }
+
           canvas.calcOffset();
           canvas.renderAll();
           

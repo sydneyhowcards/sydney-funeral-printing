@@ -31,7 +31,7 @@ export default function Page() {
   const [savedDesignId, setSavedDesignId] = useState<string | null>(null);
   const [bleed, setBleed] = useState(0);
   const [showBleedGuides, setShowBleedGuides] = useState(true);
-  const [unit, setUnit] = useState<'mm' | 'px' | 'cm' | 'inch'>('mm');
+  const [unit, setUnit] = useState<'mm' | 'px' | 'pt'>('mm');
   const canvasRef = useRef<CanvasHandle>(null);
 
   const handleSave = useCallback(async () => {
@@ -103,6 +103,7 @@ export default function Page() {
           bleed={bleed}
           showBleedGuides={showBleedGuides}
           unit={unit}
+          onBleedChange={setBleed}
         />
 
         {/* Right Panels */}

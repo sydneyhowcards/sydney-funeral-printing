@@ -9,8 +9,8 @@ interface TopMenuBarProps {
   onExport?: () => void;
   onImport?: () => void;
   onDownloadPDF?: () => void;
-  unit: 'mm' | 'px' | 'cm' | 'inch';
-  onUnitChange: (unit: 'mm' | 'px' | 'cm' | 'inch') => void;
+  unit: 'mm' | 'px' | 'pt';
+  onUnitChange: (unit: 'mm' | 'px' | 'pt') => void;
 }
 
 export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF, unit, onUnitChange }: TopMenuBarProps) {
@@ -79,8 +79,7 @@ export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF, unit, on
           >
             <option value="mm">MM</option>
             <option value="px">PX</option>
-            <option value="cm">CM</option>
-            <option value="inch">INCH</option>
+            <option value="pt">PT</option>
           </select>
         </div>
         

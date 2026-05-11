@@ -111,7 +111,7 @@ interface PropertiesPanelProps {
   onBleedChange: (val: number) => void;
   showBleedGuides: boolean;
   onShowBleedGuidesChange: (val: boolean) => void;
-  unit: 'mm' | 'px' | 'cm' | 'inch';
+  unit: 'mm' | 'px' | 'pt';
 }
 
 export function PropertiesPanel({ 
@@ -154,12 +154,11 @@ export function PropertiesPanel({
     patternOffsetY: 0,
   });
 
-  const getUnitFactors = (u: 'mm' | 'px' | 'cm' | 'inch') => {
+  const getUnitFactors = (u: 'mm' | 'px' | 'pt') => {
     switch (u) {
       case 'mm': return { label: 'mm', factor: 25.4 / 72 };
-      case 'cm': return { label: 'cm', factor: 2.54 / 72 };
-      case 'inch': return { label: 'in', factor: 1 / 72 };
       case 'px': return { label: 'px', factor: 1 };
+      case 'pt': return { label: 'pt', factor: 1 };
       default: return { label: 'mm', factor: 25.4 / 72 };
     }
   };
@@ -489,7 +488,7 @@ export function PropertiesPanel({
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-1">
                 <button 
-                  onClick={() => onBleedChange(fromUser(toUser(bleed) - 1))}
+                  onClick={() => onBleedChange(Math.max(0, bleed - 1))}
                   className="w-8 h-8 flex items-center justify-center bg-slate-50 border border-[#D1E1EF] rounded hover:bg-slate-100 text-slate-600 active:bg-slate-200 transition-all"
                 >
                   <PlusIcon className="w-3 h-3 rotate-45" />
@@ -499,13 +498,13 @@ export function PropertiesPanel({
                     type="number"
                     step="0.1"
                     className="w-full bg-slate-50 border border-[#D1E1EF] rounded px-3 h-8 text-xs font-bold text-slate-800 outline-none focus:border-[#1C75BC] transition-all"
-                    value={parseFloat(toUser(bleed).toFixed(2))}
-                    onChange={(e) => onBleedChange(fromUser(parseFloat(e.target.value) || 0))}
+                    value={bleed}
+                    onChange={(e) => onBleedChange(parseFloat(e.target.value) || 0)}
                   />
-                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-slate-400 font-bold uppercase">{unitLabel}</span>
+                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-slate-400 font-bold uppercase">mm</span>
                 </div>
                 <button 
-                  onClick={() => onBleedChange(fromUser(toUser(bleed) + 1))}
+                  onClick={() => onBleedChange(bleed + 1)}
                   className="w-8 h-8 flex items-center justify-center bg-slate-50 border border-[#D1E1EF] rounded hover:bg-slate-100 text-slate-600 active:bg-slate-200 transition-all"
                 >
                   <PlusIcon className="w-3 h-3" />
