@@ -1306,6 +1306,14 @@ export const Canvas = forwardRef<
           </div>
         </div>
       )}
+      {/* Hidden input for Import JSON */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        className="hidden"
+        accept=".json"
+        onChange={handleImport}
+      />
     </div>
   );
 });
