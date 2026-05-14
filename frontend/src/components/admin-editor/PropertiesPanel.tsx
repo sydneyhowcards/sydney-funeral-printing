@@ -15,7 +15,12 @@ import {
   Search,
   Image as ImageIcon,
   Trash2,
+  Settings2,
+  Layers as LayersIcon,
+  MousePointer2,
 } from "lucide-react";
+import { LayersPanel } from "./LayersPanel";
+import { ToolPalette } from "./ToolPalette";
 
 const GOOGLE_FONTS_LIB = [
   // Sans-Serif (Modern)
@@ -59,7 +64,6 @@ const GOOGLE_FONTS_LIB = [
   { name: "Great Vibes", category: "script" },
   { name: "Sacramento", category: "script" },
   { name: "Satisfy", category: "script" },
-  { name: "Pacifico", category: "script" },
   { name: "Caveat", category: "script" },
   { name: "Shadows Into Light", category: "script" },
   { name: "Indie Flower", category: "script" },
@@ -75,8 +79,6 @@ const GOOGLE_FONTS_LIB = [
   { name: "Homemade Apple", category: "script" },
   { name: "La Belle Aurore", category: "script" },
   { name: "Bad Script", category: "script" },
-  { name: "Homemade Apple", category: "script" },
-
   // Display (Bold / Funky)
   { name: "Oswald", category: "display" },
   { name: "Lobster", category: "display" },
@@ -153,6 +155,8 @@ export function PropertiesPanel({
     patternOffsetX: 0,
     patternOffsetY: 0,
   });
+
+  const [activeTab, setActiveTab] = useState<"design" | "layers" | "tools">("design");
 
   const getUnitFactors = (u: 'mm' | 'px' | 'pt') => {
     switch (u) {
@@ -317,6 +321,8 @@ export function PropertiesPanel({
       }
     }
     
+    selectedObject.setCoords();
+    canvas.requestRenderAll();
     setProps((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -445,8 +451,60 @@ export function PropertiesPanel({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-6">
-      {/* Project Info */}
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-white">
+      {/* Tabs Header */}
+      <div className="flex border-b border-[#D1E1EF] bg-slate-50/50">
+        <button
+          onClick={() => setActiveTab("design")}
+          className={`flex-1 flex flex-col items-center py-2 gap-1 transition-all border-b-2 ${
+            activeTab === "design" 
+              ? "border-[#1C75BC] text-[#1C75BC] bg-white" 
+              : "border-transparent text-slate-400 hover:text-slate-600 hover:bg-slate-100/50"
+          }`}
+        >
+          <Settings2 className="w-4 h-4" />
+          <span className="text-[9px] font-bold uppercase tracking-widest">Design</span>
+        </button>
+        <button
+          onClick={() => setActiveTab("layers")}
+          className={`flex-1 flex flex-col items-center py-2 gap-1 transition-all border-b-2 ${
+            activeTab === "layers" 
+              ? "border-[#1C75BC] text-[#1C75BC] bg-white" 
+              : "border-transparent text-slate-400 hover:text-slate-600 hover:bg-slate-100/50"
+          }`}
+        >
+          <LayersIcon className="w-4 h-4" />
+          <span className="text-[9px] font-bold uppercase tracking-widest">Layers</span>
+        </button>
+        <button
+          onClick={() => setActiveTab("tools")}
+          className={`flex-1 flex flex-col items-center py-2 gap-1 transition-all border-b-2 ${
+            activeTab === "tools" 
+              ? "border-[#1C75BC] text-[#1C75BC] bg-white" 
+              : "border-transparent text-slate-400 hover:text-slate-600 hover:bg-slate-100/50"
+          }`}
+        >
+          <MousePointer2 className="w-4 h-4" />
+          <span className="text-[9px] font-bold uppercase tracking-widest">Tools</span>
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-6 scrollbar-thin scrollbar-thumb-slate-200">
+        {activeTab === "layers" && (
+          <div className="-mx-4 -my-4 h-full">
+            <LayersPanel canvas={canvas} />
+          </div>
+        )}
+
+        {activeTab === "tools" && (
+          <div className="-mx-4 -my-4 h-full bg-slate-50/30">
+            <ToolPalette canvas={canvas} />
+          </div>
+        )}
+
+        {activeTab === "design" && (
+          <>
+            {/* Project Info */}
       <div className="pb-4 border-b border-slate-100">
         <h4 className="text-[10px] font-bold mb-3 text-slate-400 uppercase tracking-widest text-center">Admin Controls</h4>
         <div className="space-y-4">
@@ -701,6 +759,44 @@ export function PropertiesPanel({
 
               {selectedObject.type === "textbox" && (
                 <div className={`space-y-4 pt-2 border-t border-slate-100 mt-2 transition-opacity duration-300 ${isLoadingFont ? 'opacity-40 animate-pulse' : 'opacity-100'}`}>
+                  {/* Text Content */}
+                  <div>
+                    <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">Text Content</label>
+                    <textarea
+                      className="w-full bg-white border border-[#D1E1EF] rounded px-3 py-2 text-xs text-slate-800 outline-none focus:ring-1 focus:ring-[#1C75BC] transition-all min-h-[60px] resize-none"
+                      value={props.text}
+                      onChange={(e) => updateProperty("text", e.target.value)}
+                    />
+                  </div>
+
+                  {/* Font Size */}
+                  <div>
+                    <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">Font Size (pt)</label>
+                    <div className="flex items-center gap-2">
+                        <input
+                            type="number"
+                            className="flex-1 bg-white border border-[#D1E1EF] rounded px-3 py-1.5 text-xs text-slate-800 outline-none focus:ring-1 focus:ring-[#1C75BC] transition-all font-bold"
+                            value={props.fontSize}
+                            onChange={(e) => updateProperty("fontSize", parseInt(e.target.value) || 1)}
+                        />
+                        <div className="flex gap-1">
+                            {[12, 16, 24, 32, 48, 64].map(size => (
+                                <button
+                                    key={size}
+                                    onClick={() => updateProperty("fontSize", size)}
+                                    className={`w-7 h-7 flex items-center justify-center rounded text-[10px] font-bold transition-all ${
+                                        props.fontSize === size 
+                                        ? "bg-[#1C75BC] text-white" 
+                                        : "bg-slate-100 text-slate-400 hover:bg-slate-200"
+                                    }`}
+                                >
+                                    {size}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                  </div>
+
                   {/* Font Family Picker */}
                   <div>
                     <div className="flex items-center justify-between mb-1">
@@ -962,6 +1058,9 @@ export function PropertiesPanel({
           </div>
         </>
       )}
+      </>
+    )}
+      </div>
     </div>
   );
 }

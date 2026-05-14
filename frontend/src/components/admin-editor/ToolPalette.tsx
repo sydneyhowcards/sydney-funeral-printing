@@ -373,13 +373,7 @@ export function ToolPalette({ canvas }: ToolPaletteProps) {
             ? options.height
             : parseFloat(options.height) || group.height || 600;
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        if ((canvas as any).updatePageSize) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (canvas as any).updatePageSize(svgWidth, svgHeight);
-        }
-
-        const center = { x: svgWidth / 2, y: svgHeight / 2 };
+        const center = canvas.getVpCenter();
         group.set({
           left: center.x,
           top: center.y,
@@ -426,7 +420,7 @@ export function ToolPalette({ canvas }: ToolPaletteProps) {
     { id: "image", icon: ImageIcon, label: "Image (I)", action: () => fileInputRef.current?.click() },
   ];
   return (
-    <div className="w-[72px] bg-white border-r border-[#D1E1EF] flex flex-col items-center py-3 gap-3 overflow-y-auto">
+    <div className="w-full h-full flex flex-col items-center py-6 gap-6 overflow-y-auto px-4">
       <input
         type="file"
         ref={fileInputRef}
@@ -436,7 +430,7 @@ export function ToolPalette({ canvas }: ToolPaletteProps) {
       />
 
       {/* Main Tools Grid */}
-      <div className="grid grid-cols-2 gap-1 p-1">
+      <div className="w-full grid grid-cols-4 gap-2">
         {tools.map((tool) => {
           const Icon = tool.icon;
           const isActive = activeTool === tool.id;

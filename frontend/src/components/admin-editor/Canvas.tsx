@@ -89,7 +89,7 @@ export const Canvas = forwardRef<
     canvasRefs.current.forEach(canvas => {
       (canvas as any).refreshBleed?.();
     });
-  }, [bleed, showBleedGuides]);
+  }, [bleed, showBleedGuides, pages]);
 
   const saveToHistory = useCallback((currentPages: Page[]) => {
     setHistoryState((prev) => {
@@ -330,78 +330,48 @@ export const Canvas = forwardRef<
   const handleCanvasReady = (pageId: number, canvas: fabric.Canvas) => {
     canvasRefs.current.set(pageId, canvas);
 
-    // Attach a helper to update page size from within the canvas instance
-    // This allows external tools (like ToolPalette) to trigger a resize of the page state
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (canvas as any).updatePageSize = (width: number, height: number) => {
-      setPages((prevPages) =>
-        prevPages.map((p) => (p.id === pageId ? { ...p, width, height } : p)),
-      );
-    };
-
     if (activePageId === pageId && onCanvasActive) {
       onCanvasActive(canvas);
     }
 
-    const updateBleedSystem = () => {
+    const updateBleedSystem = (targetCanvas: fabric.Canvas, targetPageId: number) => {
       // 1. Remove existing guides
-      canvas.getObjects().forEach(o => {
+      targetCanvas.getObjects().forEach(o => {
         if ((o as any).id?.startsWith('bleed-')) {
-          canvas.remove(o);
+          targetCanvas.remove(o);
         }
       });
 
-      const pageObj = pages.find(p => p.id === pageId);
+      const pageObj = pages.find(p => p.id === targetPageId);
       if (!pageObj) return;
 
-      const bleedPt = bleed * PT_PER_MM;
+      // Self-correcting logic: Calculate bleed from actual canvas vs page dimensions
+      // This is more robust than relying on the bleed prop which might be stale during init
+      const currentZoom = targetCanvas.getZoom() || 1;
+      const actualCanvasWidth = targetCanvas.width! / currentZoom;
+      const actualCanvasHeight = targetCanvas.height! / currentZoom;
+      
+      const horizontalBleed = (actualCanvasWidth - pageObj.width) / 2;
+      const verticalBleed = (actualCanvasHeight - pageObj.height) / 2;
 
-      if (bleed <= 0 || !showBleedGuides) {
-        canvas.backgroundColor = "#ffffff";
-        canvas.requestRenderAll();
+      if (!showBleedGuides || (horizontalBleed <= 0 && verticalBleed <= 0)) {
+        targetCanvas.backgroundColor = "#ffffff";
+        targetCanvas.requestRenderAll();
         return;
       }
 
-      // Bleed zone color as per requirements: Red (#E8001D)
-      canvas.backgroundColor = "#E8001D";
-
-      // 2. Add Trim Area Background (White)
-      // This represents the safe printable area
-      const trimArea = new fabric.Rect({
-        left: bleedPt,
-        top: bleedPt,
-        width: pageObj.width,
-        height: pageObj.height,
-        fill: "#ffffff",
-        selectable: false,
-        evented: false,
-        id: 'bleed-trim-bg'
-      } as any);
-
-      // 3. Add Dashed Guides for Trim Line
-      const guideOptions = {
-        stroke: '#000000',
-        strokeDashArray: [5, 5],
-        strokeWidth: 1,
-        selectable: false,
-        evented: false,
-        opacity: 0.3,
-      };
-
-      const topGuide = new fabric.Line([0, bleedPt, canvas.width!, bleedPt], { ...guideOptions, id: 'bleed-guide-top' } as any);
-      const bottomGuide = new fabric.Line([0, pageObj.height + bleedPt, canvas.width!, pageObj.height + bleedPt], { ...guideOptions, id: 'bleed-guide-bottom' } as any);
-      const leftGuide = new fabric.Line([bleedPt, 0, bleedPt, canvas.height!], { ...guideOptions, id: 'bleed-guide-left' } as any);
-      const rightGuide = new fabric.Line([pageObj.width + bleedPt, 0, pageObj.width + bleedPt, canvas.height!], { ...guideOptions, id: 'bleed-guide-right' } as any);
-
-      // Add everything to canvas
-      canvas.insertAt(0, trimArea); // Put trim background at the bottom
-      canvas.add(topGuide, bottomGuide, leftGuide, rightGuide);
-      
-      canvas.requestRenderAll();
+      targetCanvas.backgroundColor = "#ffffff";
+      targetCanvas.requestRenderAll();
     };
 
-    updateBleedSystem();
-    (canvas as any).refreshBleed = updateBleedSystem;
+    // Ensure bleed system is updated after a short delay to allow canvas to settle
+    setTimeout(() => {
+      if (canvasRefs.current.has(pageId)) {
+        updateBleedSystem(canvas, pageId);
+      }
+    }, 50);
+
+    (canvas as any).refreshBleed = () => updateBleedSystem(canvas, pageId);
 
     // Also attach selection listeners to update active canvas if needed
     canvas.on("mouse:down", () => {
@@ -659,7 +629,9 @@ export const Canvas = forwardRef<
           canvasData: canvas ? (canvas as any).toJSON(['id', 'data', 'patternZoom', 'patternOffsetX', 'patternOffsetY']) : null,
         };
       }),
-      version: "1.0.0",
+      bleed,
+      unit,
+      version: "1.1.0",
       timestamp: Date.now(),
     };
 
@@ -695,7 +667,12 @@ export const Canvas = forwardRef<
           return;
         }
 
-        // 1. Restore pages state
+        // 1. Restore bleed and unit if present
+        if (projectData.bleed !== undefined) {
+          onBleedChange?.(projectData.bleed);
+        }
+
+        // 2. Restore pages state
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const newPages = projectData.pages.map((p: any) => ({
           id: p.id,
@@ -1008,24 +985,26 @@ export const Canvas = forwardRef<
                 ? _options.height
                 : parseFloat(_options.height) || group.height || 600;
 
-            // Update page state to show we have content and update dimensions
+            // Update page state to show we have content
             setPages(
               pages.map((page) =>
                 page.id === pageId
                   ? {
                       ...page,
                       hasContent: true,
-                      width: svgWidth,
-                      height: svgHeight,
                     }
                   : page,
               ),
             );
 
-            // Position the content in the center of the new dimensions
+            // Get existing page dimensions
+            const pageW = pages.find(p => p.id === pageId)?.width || svgWidth;
+            const pageH = pages.find(p => p.id === pageId)?.height || svgHeight;
+
+            // Position the content in the center of the existing dimensions
             group.set({
-              left: svgWidth / 2,
-              top: svgHeight / 2,
+              left: pageW / 2,
+              top: pageH / 2,
               originX: "center",
               originY: "center",
             });
@@ -1229,7 +1208,7 @@ export const Canvas = forwardRef<
                   />
                   <span className="text-slate-400 font-normal">
                     {toUser(page.width).toFixed(1)} x {toUser(page.height).toFixed(1)} {unitLabel}
-                    {bleed > 0 && <span className="text-[#1C75BC] ml-1"> + {toUser(bleed).toFixed(2)}{unitLabel} Bleed</span>}
+                    {bleed > 0 && <span className="text-[#1C75BC] ml-1"> + {bleed.toFixed(1)}{unitLabel} Bleed</span>}
                   </span>
                   <button
                     onClick={(e) => {

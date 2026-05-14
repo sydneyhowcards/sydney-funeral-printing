@@ -93,8 +93,17 @@ export default function Page() {
       />
       {/* Main Content Area */}
       <div className="flex-1 flex overflow-hidden">
-        {/* Left Tool Palette */}
-        <ToolPalette canvas={activeCanvas} />
+        {/* Left Sidebar with Tabs */}
+        <div className="w-80 bg-white border-r border-[#D1E1EF] flex flex-col shadow-inner">
+          <PropertiesPanel 
+            canvas={activeCanvas} 
+            bleed={bleed}
+            onBleedChange={setBleed}
+            showBleedGuides={showBleedGuides}
+            onShowBleedGuidesChange={setShowBleedGuides}
+            unit={unit}
+          />
+        </div>
 
         {/* Canvas Area */}
         <Canvas 
@@ -105,19 +114,6 @@ export default function Page() {
           unit={unit}
           onBleedChange={setBleed}
         />
-
-        {/* Right Panels */}
-        <div className="w-64 bg-white border-l border-[#D1E1EF] flex flex-col pt-2 shadow-inner">
-          <PropertiesPanel 
-            canvas={activeCanvas} 
-            bleed={bleed}
-            onBleedChange={setBleed}
-            showBleedGuides={showBleedGuides}
-            onShowBleedGuidesChange={setShowBleedGuides}
-            unit={unit}
-          />
-          {/* <LayersPanel canvas={activeCanvas} /> */}
-        </div>
       </div>
     </div>
   );

@@ -50,9 +50,8 @@ const LayerItem: React.FC<LayerItemProps> = ({
           e.stopPropagation();
           onSelect(obj);
         }}
-        className={`flex items-center gap-2 px-2 py-2 rounded cursor-pointer group text-slate-700 border border-transparent ${
-          isSelected ? "bg-[#E8F1F8] border-[#1C75BC]" : "hover:bg-[#E8F1F8]"
-        }`}
+        className={`flex items-center gap-2 px-2 py-2 rounded cursor-pointer group text-slate-700 border border-transparent ${isSelected ? "bg-[#E8F1F8] border-[#1C75BC]" : "hover:bg-[#E8F1F8]"
+          }`}
         style={{ paddingLeft: `${depth * 12 + 8}px` }}
       >
         {isGroup ? (
@@ -234,11 +233,7 @@ export function LayersPanel({ canvas }: LayersPanelProps) {
   };
 
   return (
-    <div className="flex-1 p-4 overflow-auto border-t border-[#D1E1EF] h-1/2">
-      <h3 className="text-xs font-semibold mb-4 text-[#1C75BC] uppercase flex items-center gap-2">
-        <Layers className="w-4 h-4" /> Layers
-      </h3>
-
+    <div className="flex-1 p-4 overflow-auto h-full">
       <div className="space-y-1">
         {objects.length === 0 && (
           <div className="text-xs text-slate-400 text-center py-4">
