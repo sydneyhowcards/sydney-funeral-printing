@@ -2,18 +2,19 @@
 
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
-import { Download, FileUp, FileText, Settings2 } from "lucide-react";
+import { Download, FileUp, FileText, Settings2, Trash2 } from "lucide-react";
 
 interface TopMenuBarProps {
   onSave?: () => void;
   onExport?: () => void;
   onImport?: () => void;
   onDownloadPDF?: () => void;
+  onClear?: () => void;
   unit: 'mm' | 'px' | 'pt';
   onUnitChange: (unit: 'mm' | 'px' | 'pt') => void;
 }
 
-export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF, unit, onUnitChange }: TopMenuBarProps) {
+export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF, onClear, unit, onUnitChange }: TopMenuBarProps) {
   const router = useRouter();
   return (
     <div className="h-12 bg-white border-b border-[#D1E1EF] flex items-center px-4 justify-between shadow-sm z-50">
@@ -43,6 +44,14 @@ export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF, unit, on
         </div>
 
         <div className="flex items-center gap-1 border-r border-[#D1E1EF] pr-4 mr-2">
+          <button
+            onClick={onClear}
+            className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-all"
+            title="Clear Full Design"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Clear</span>
+          </button>
           <button
             onClick={onExport}
             className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-[#1C75BC] hover:bg-slate-50 px-3 py-1.5 rounded-lg transition-all"

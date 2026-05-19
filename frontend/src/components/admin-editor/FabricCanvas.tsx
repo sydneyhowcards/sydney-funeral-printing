@@ -8,6 +8,7 @@ interface FabricCanvasProps {
   height: number;
   zoom?: number;
   onCanvasReady: (canvas: fabric.Canvas) => void;
+  onCanvasUnmount?: () => void;
 }
 
 export default function FabricCanvas({
@@ -15,6 +16,7 @@ export default function FabricCanvas({
   height,
   zoom = 1,
   onCanvasReady,
+  onCanvasUnmount,
 }: FabricCanvasProps) {
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const fabricCanvasRef = useRef<fabric.Canvas | null>(null);
@@ -43,6 +45,7 @@ export default function FabricCanvas({
 
     // Cleanup on unmount
     return () => {
+      if (onCanvasUnmount) onCanvasUnmount();
       canvas.dispose();
       fabricCanvasRef.current = null;
     };

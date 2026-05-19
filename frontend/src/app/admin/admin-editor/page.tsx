@@ -83,6 +83,7 @@ export default function Page() {
         onExport={() => canvasRef.current?.handleExport()}
         onImport={() => canvasRef.current?.triggerImport()}
         onDownloadPDF={() => canvasRef.current?.handleDownloadPDF()}
+        onClear={() => canvasRef.current?.handleClear()}
         unit={unit}
         onUnitChange={setUnit}
       />

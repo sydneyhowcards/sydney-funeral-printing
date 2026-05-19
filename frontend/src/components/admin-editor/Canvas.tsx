@@ -132,6 +132,23 @@ export const Canvas = forwardRef<
     prevBleedRef.current = bleed;
   }, [bleed]);
 
+  // Load saved design from localStorage on mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = localStorage.getItem('admin_editor_design');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setPages(parsed);
+          setActivePageId(parsed[0].id);
+        }
+      } catch (e) {
+        console.error("Failed to load saved design from localStorage", e);
+      }
+    }
+  }, []);
+
   const undo = useCallback(() => {
     setHistoryState((prev) => {
       if (prev.index <= 0) return prev;
@@ -189,6 +206,10 @@ export const Canvas = forwardRef<
         };
     });
     saveToHistory(currentPages);
+    // Persist to localStorage
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('admin_editor_design', JSON.stringify(currentPages));
+    }
   }, [pages, saveToHistory]);
 
   const handleKeyDown = useCallback(
@@ -332,6 +353,24 @@ export const Canvas = forwardRef<
 
     if (activePageId === pageId && onCanvasActive) {
       onCanvasActive(canvas);
+    }
+
+    // Load saved design for this page if available
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem('admin_editor_design');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          const pageData = parsed.find((p: any) => p.id === pageId);
+          if (pageData && pageData.canvasData) {
+            canvas.loadFromJSON(pageData.canvasData).then(() => {
+              canvas.requestRenderAll();
+            });
+          }
+        } catch (e) {
+          console.error("Failed to load saved design for page", pageId, e);
+        }
+      }
     }
 
     const updateBleedSystem = (targetCanvas: fabric.Canvas, targetPageId: number) => {
@@ -650,6 +689,34 @@ export const Canvas = forwardRef<
     URL.revokeObjectURL(url);
   };
 
+  const handleClear = () => {
+    if (window.confirm("Are you sure you want to clear the full design? This cannot be undone.")) {
+      // Clear all canvases
+      canvasRefs.current.forEach(canvas => {
+        try {
+          canvas.clear();
+          canvas.backgroundColor = "#ffffff";
+          canvas.requestRenderAll();
+        } catch (e) {
+          console.warn("Failed to clear canvas", e);
+        }
+      });
+      
+      // Reset pages
+      setPages([]);
+      setActivePageId(null);
+      
+      // Clear localStorage
+      localStorage.removeItem('admin_editor_design');
+      
+      // Reset history
+      setHistoryState({
+        history: [[]],
+        index: 0,
+      });
+    }
+  };
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -730,6 +797,7 @@ export const Canvas = forwardRef<
     triggerImport: () => fileInputRef.current?.click(),
     handleDownloadPDF,
     getPagesData,
+    handleClear,
   }));
 
   const handleDownloadPDF = async () => {
@@ -1175,6 +1243,7 @@ export const Canvas = forwardRef<
                     height={totalH}
                     zoom={zoom}
                     onCanvasReady={(canvas) => handleCanvasReady(page.id, canvas)}
+                    onCanvasUnmount={() => canvasRefs.current.delete(page.id)}
                   />
 
 
