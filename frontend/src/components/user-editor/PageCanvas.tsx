@@ -3,6 +3,25 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import * as fabric from "fabric";
 
+const loadGoogleFont = async (family: string) => {
+  if (typeof window === "undefined") return;
+  const linkId = `google-font-${family.replace(/\s+/g, "-").toLowerCase()}`;
+  if (!document.getElementById(linkId)) {
+    const link = document.createElement("link");
+    link.id = linkId;
+    link.rel = "stylesheet";
+    link.href = `https://fonts.googleapis.com/css2?family=${family.replace(/\s+/g, "+")}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
+    document.head.appendChild(link);
+  }
+
+  try {
+    await (document as any).fonts.load(`1em "${family}"`);
+    await (document as any).fonts.ready;
+  } catch (e) {
+    console.error("Font failed to load", e);
+  }
+};
+
 interface PageCanvasProps {
   page: any;
   selectedElement: string | null;
@@ -155,10 +174,10 @@ export function PageCanvas({
           // Helper to recursively assign IDs and properties
           const processObjects = (fabObjs: any[], jsonObjs: any[], parentId?: string) => {
             fabObjs.forEach((obj: any, index: number) => {
-              const jsonObj = jsonObjs[index];
+              const jsonObj = jsonObjs[index] || {};
 
               // Sync ID from JSON if missing on Fabric object
-              if (!obj.id && jsonObj && jsonObj.id) {
+              if (!obj.id && jsonObj.id) {
                 obj.id = jsonObj.id;
               }
 
@@ -173,25 +192,43 @@ export function PageCanvas({
               }
 
               obj.set({
-                hasControls: true,
+                hasControls: jsonObj.selectable !== false,
                 lockScalingFlip: true,
                 editable: false,
-                // Make sure objects are not protected from deletion
-                selectable: true,
-                evented: true,
+                // Respect lock properties from JSON
+                selectable: jsonObj.selectable !== false,
+                evented: jsonObj.evented !== false,
               });
 
               styleControls(obj);
 
               const nestedFabObjects =
                 obj._objects || (obj.getObjects && obj.getObjects());
-              if (nestedFabObjects && jsonObj && jsonObj.objects) {
+              if (nestedFabObjects && jsonObj.objects) {
                 processObjects(nestedFabObjects, jsonObj.objects, obj.id);
               }
             });
           };
 
           processObjects(canvasObjects, jsonObjects);
+          
+          // Collect and load fonts
+          const fontsToLoad = new Set<string>();
+          const collectFonts = (objects: any[]) => {
+            objects.forEach((obj: any) => {
+              if (obj.fontFamily) fontsToLoad.add(obj.fontFamily);
+              const nested = obj._objects || (obj.getObjects && obj.getObjects());
+              if (nested) collectFonts(nested);
+            });
+          };
+          collectFonts(canvasObjects);
+
+          // Load fonts and re-render
+          Promise.all(Array.from(fontsToLoad).map(font => loadGoogleFont(font))).then(() => {
+            if (!disposed && fabricCanvasRef.current) {
+              fabricCanvasRef.current.requestRenderAll();
+            }
+          });
           
           // Ensure dimensions are correct after load
           canvas.setDimensions({

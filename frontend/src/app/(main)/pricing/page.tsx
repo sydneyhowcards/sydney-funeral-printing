@@ -3,11 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useEffect, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, Sparkles, HelpCircle, FileText, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { useEditor } from "@/context/EditorContext";
 
 interface CategoryInfo {
   title: string;
@@ -96,6 +97,8 @@ const categoriesInfo: Record<string, CategoryInfo> = {
 
 function PricingContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const { setQuote } = useEditor();
   const typeParam = (searchParams.get("type") || "booklets") as keyof typeof categoriesInfo;
   
   const info = categoriesInfo[typeParam] || categoriesInfo.booklets;
@@ -249,13 +252,24 @@ function PricingContent() {
             </div>
 
             <div className="space-y-6 pt-4">
-              <Link href="/select-design" className="block w-full">
-                <Button 
-                  className="w-full h-16 bg-gradient-to-r from-[#1C75BC] to-[#4A86E8] hover:from-[#155a8f] hover:to-[#3b6dc2] text-white rounded-2xl font-black text-xl uppercase tracking-[0.2em] shadow-xl shadow-blue-500/20 active:scale-95 transition-all"
-                >
-                  Start Formatting
-                </Button>
-              </Link>
+              <Button 
+                onClick={() => {
+                  if (price !== null) {
+                    setQuote({
+                      category: info.title,
+                      pages: selection.pages,
+                      qty: selection.qty,
+                      price: `$${price}`
+                    });
+                    router.push("/select-design");
+                  } else {
+                    alert("Please select all options to get a quote.");
+                  }
+                }}
+                className="w-full h-16 bg-gradient-to-r from-[#1C75BC] to-[#4A86E8] hover:from-[#155a8f] hover:to-[#3b6dc2] text-white rounded-2xl font-black text-xl uppercase tracking-[0.2em] shadow-xl shadow-blue-500/20 active:scale-95 transition-all"
+              >
+                Start Formatting
+              </Button>
               
               {price !== null && (
                 <div className="p-8 bg-gradient-to-br from-white to-blue-50/50 rounded-3xl border-2 border-blue-100 text-[#1C75BC] text-center shadow-2xl shadow-blue-900/10 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -271,12 +285,15 @@ function PricingContent() {
         </div>
       </div>
 
-      {/* Back Button Footer */}
-      <div className="fixed bottom-10 left-10">
-        <Button asChild variant="ghost" className="bg-white/50 backdrop-blur-md border border-white rounded-full px-8 h-12 text-[#1C75BC] hover:bg-white hover:shadow-xl hover:-translate-y-1 transition-all group">
-          <Link href="/" className="flex items-center gap-2 font-black uppercase tracking-widest text-xs">
-            <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> Back to Home
-          </Link>
+      {/* Back Button Header */}
+      <div className="fixed top-10 left-10">
+        <Button 
+          onClick={() => router.back()}
+          variant="ghost" 
+          className="bg-white/50 backdrop-blur-md border border-white rounded-full px-6 h-12 text-[#1C75BC] hover:bg-white hover:shadow-xl hover:-translate-y-1 transition-all group shadow-md"
+        >
+          <ArrowLeft className="w-4 h-4 mr-2 transition-transform group-hover:-translate-x-1" /> 
+          Back
         </Button>
       </div>
     </div>

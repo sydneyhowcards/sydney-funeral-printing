@@ -81,6 +81,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     markExternallyLoaded,
     unit,
     setUnit,
+    quote,
   } = useEditor();
 
   // Track whether we loaded from a template (so sync effect can behave differently)
@@ -1844,55 +1845,11 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     return "Purchase";
   };
 
-  const steps = [
-    { number: 1, label: "Choose your background" },
-    { number: 2, label: "Customize your design" },
-    { number: 3, label: "Checkout" },
-  ];
+
 
   return (
     <div className="min-h-screen flex flex-col bg-[#E8F1F8]">
-      {/* Stepper */}
-      <div className="w-full max-w-4xl mx-auto pt-4 pb-6 md:pb-12 px-4 md:px-6">
-        <div className="relative flex justify-between">
-          <div className="absolute top-5 left-0 w-full h-0.5 bg-gray-200 -z-0">
-            <div
-              className="h-full bg-[#1C75BC] transition-all duration-300"
-              style={{
-                width: `${((currentStep - 1) / (steps.length - 1)) * 100}%`,
-              }}
-            ></div>
-          </div>
 
-          {steps.map((step) => (
-            <div
-              key={step.number}
-              className="relative z-10 flex flex-col items-center cursor-pointer"
-              onClick={() => {
-                if (step.number === 1) router.push("/select-design");
-                if (step.number === 2) router.push("/editor");
-                if (step.number === 3) router.push("/checkout");
-                setCurrentStep(step.number);
-              }}
-            >
-              <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center border-2 transition-colors duration-300 ${
-                  currentStep >= step.number
-                    ? "bg-[#1C75BC] border-[#1C75BC] text-white"
-                    : "bg-white border-gray-300 text-gray-400"
-                }`}
-              >
-                {step.number}
-              </div>
-              <div
-                className={`mt-2 text-xs font-medium transition-colors hidden sm:block ${currentStep >= step.number ? "text-[#1C75BC]" : "text-gray-400"}`}
-              >
-                {step.label}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
 
       {currentStep === 1 && (
         <div className="flex-1 flex flex-col items-center p-4 md:p-8">
@@ -1953,37 +1910,13 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
               ))}
             </div>
           </div>
-          <div className="mt-12">
-            <Button
-              onClick={handleNext}
-              className="px-24 py-6 bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold text-xl rounded-md"
-            >
-              Next
-            </Button>
-          </div>
+
         </div>
       )}
 
       {currentStep === 2 && (
         <>
-          <div className="w-full max-w-6xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2 py-3 sm:py-4 px-4 sm:px-8 border-b border-gray-200 bg-white">
-            <Button
-              onClick={handleBack}
-              variant="outline"
-              className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold"
-            >
-              Back
-            </Button>
-            <span className="text-gray-500 font-bold text-xs sm:text-lg uppercase tracking-widest text-center">
-              Step 2 - Personalize Your Design
-            </span>
-            <Button
-              onClick={handleNext}
-              className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold"
-            >
-              Next
-            </Button>
-          </div>
+
           {/* Page Thumbnails */}
           <div className="flex justify-center items-center gap-4 py-6 px-4 overflow-x-auto custom-scrollbar">
             {pages.map((p, index) => {
@@ -2260,21 +2193,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
               </div>
             </div>
 
-            {/* Bottom Nav Column */}
-            <div className="mt-8 md:mt-12 flex items-center gap-4">
-              <button
-                onClick={handleBack}
-                className="px-8 md:px-12 py-2.5 bg-white text-gray-600 font-bold rounded shadow-sm border border-gray-200 hover:bg-gray-50"
-              >
-                Back
-              </button>
-              <button
-                onClick={handleNext}
-                className="px-8 md:px-12 py-2.5 bg-gradient-to-b from-blue-400 to-blue-600 text-white font-bold rounded shadow-md hover:from-blue-500 hover:to-blue-700 transition-all"
-              >
-                {getActionButton()}
-              </button>
-            </div>
+
 
             {/* Mobile Bottom Toolbar */}
             <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-xl z-[200] flex md:hidden items-center justify-around py-2 px-1 no-deselect">
@@ -2375,21 +2294,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
       {currentStep === 3 && (
         <div className="flex-1 flex flex-col items-center p-4 md:p-8 overflow-y-auto">
-          <div className="w-full max-w-6xl flex justify-between items-center mb-6 md:mb-8 px-2 md:px-4">
-            <Button
-              onClick={handleBack}
-              variant="outline"
-              className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold"
-            >
-              Back
-            </Button>
-            <Button
-              onClick={handleNext}
-              className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold"
-            >
-              Purchase
-            </Button>
-          </div>
+
           <div className="w-full max-w-6xl flex flex-col lg:flex-row gap-6 lg:gap-8">
             {/* Form Side */}
             <div className="flex-1 space-y-6">
@@ -2499,26 +2404,32 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                 <div className="space-y-4 text-sm font-medium">
                   <div className="bg-gray-50 p-4 space-y-3 rounded-md">
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Paper Size:</span>
-                      <span className="text-gray-900">A5</span>
+                      <span className="text-gray-500">Category:</span>
+                      <span className="text-gray-900">{quote?.category || "N/A"}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Print Type:</span>
-                      <span className="text-gray-900">Single Sided</span>
-                    </div>
+                    {quote?.pages && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">Pages:</span>
+                        <span className="text-gray-900">{quote.pages}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span className="text-gray-500">Units:</span>
-                      <span className="text-gray-900">5</span>
+                      <span className="text-gray-900">{quote?.qty || "0"}</span>
                     </div>
                   </div>
 
                   <div className="flex justify-between border-t border-gray-100 pt-4 px-1">
                     <span className="text-gray-500">Price per unit:</span>
-                    <span className="text-gray-900">$29.99</span>
+                    <span className="text-gray-900">
+                      {quote?.price && quote?.qty 
+                        ? `$${(parseFloat(quote.price.replace("$", "")) / parseInt(quote.qty)).toFixed(2)}`
+                        : "$0.00"}
+                    </span>
                   </div>
                   <div className="flex justify-between text-lg font-black text-[#1C75BC] px-1">
                     <span>Total:</span>
-                    <span>$149.95</span>
+                    <span>{quote?.price || "$0.00"}</span>
                   </div>
                 </div>
               </div>
@@ -2526,12 +2437,6 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
           </div>
 
           <div className="mt-8 md:mt-12 flex flex-col sm:flex-row items-center gap-4 w-full max-w-6xl">
-            <button
-              onClick={handleBack}
-              className="w-full sm:w-auto px-10 md:px-16 py-3 bg-white text-gray-800 font-bold rounded border border-gray-200 hover:bg-gray-50"
-            >
-              Back
-            </button>
             <div className="flex-1 hidden sm:block" />
             <button className="w-full sm:w-auto px-10 md:px-16 py-3 bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold rounded shadow-lg transition-all">
               Purchase

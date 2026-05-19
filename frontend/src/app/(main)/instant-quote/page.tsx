@@ -7,6 +7,8 @@ import { ArrowLeft, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { useEditor } from "@/context/EditorContext";
+import { useRouter } from "next/navigation";
 
 const pricingData = {
   booklets: {
@@ -30,12 +32,33 @@ type RowState = {
 };
 
 export default function InstantQuotePage() {
+  const { setQuote } = useEditor();
+  const router = useRouter();
+
   const [rows, setRows] = useState<{ [key: string]: RowState }>({
     booklets: { pages: "", qty: "" },
     flatCards: { qty: "" },
     foldedCards: { qty: "" },
     bookmarks: { qty: "" },
   });
+
+  const handleAdd = (id: string, label: string) => {
+    const row = rows[id];
+    const price = calculatePrice(id, row);
+    if (price === "Price") {
+      alert("Please select all options to get a quote.");
+      return;
+    }
+
+    setQuote({
+      category: label,
+      pages: row.pages,
+      qty: row.qty,
+      price: price,
+    });
+
+    router.push("/select-design");
+  };
 
   const calculatePrice = (id: string, row: RowState) => {
     if (!row.qty) return "Price";
@@ -66,7 +89,7 @@ export default function InstantQuotePage() {
 
   return (
     <main className="min-h-screen bg-[#E8F1F8] py-12 px-4 selection:bg-blue-200">
-      <div className="container mx-auto max-w-5xl">
+      <div className="container mx-auto">
         {/* Header Section */}
         <div className="flex flex-col items-center mb-16 space-y-6">
           <h1 className="text-[#1C75BC] text-5xl md:text-6xl font-black tracking-tight text-center drop-shadow-sm">
@@ -98,6 +121,7 @@ export default function InstantQuotePage() {
               }
             ]}
             price={calculatePrice("booklets", rows.booklets)}
+            onAdd={() => handleAdd("booklets", "Booklets & Orders of Service")}
           />
 
           {/* Folded A5 Cards */}
@@ -112,6 +136,7 @@ export default function InstantQuotePage() {
               }
             ]}
             price={calculatePrice("foldedCards", rows.foldedCards)}
+            onAdd={() => handleAdd("foldedCards", "Folded Memorial Cards")}
           />
 
           {/* Flat A5 Cards */}
@@ -126,6 +151,7 @@ export default function InstantQuotePage() {
               }
             ]}
             price={calculatePrice("flatCards", rows.flatCards)}
+            onAdd={() => handleAdd("flatCards", "Flat Memorial Cards")}
           />
 
           {/* Bookmarks */}
@@ -140,6 +166,7 @@ export default function InstantQuotePage() {
               }
             ]}
             price={calculatePrice("bookmarks", rows.bookmarks)}
+            onAdd={() => handleAdd("bookmarks", "Memorial Bookmarks")}
           />
         </div>
 
@@ -154,10 +181,11 @@ export default function InstantQuotePage() {
   );
 }
 
-function PricingRow({ label, inputs, price }: { 
+function PricingRow({ label, inputs, price, onAdd }: { 
   label: string; 
   inputs: { placeholder: string; value: string; onChange: (v: string) => void; options: string[] }[];
   price: string;
+  onAdd: () => void;
 }) {
   return (
     <div className="flex flex-col md:flex-row items-center justify-between p-6 md:p-8 bg-white/60 backdrop-blur-md rounded-3xl border border-white/60 shadow-xl shadow-blue-900/5 hover:shadow-blue-900/10 hover:bg-white/80 transition-all duration-500 gap-6 group">
@@ -196,8 +224,11 @@ function PricingRow({ label, inputs, price }: {
           <span className={`text-[#1C75BC] font-black leading-tight ${price.length > 5 ? 'text-xl' : 'text-2xl'} transition-all`}>{price}</span>
           {price !== "Price" && <span className="text-[#1C75BC]/60 text-[9px] font-black uppercase tracking-widest top-0">Inc GST</span>}
         </div>
-        <Button className="bg-gradient-to-r from-[#1C75BC] to-[#4A86E8] hover:from-[#155a8f] hover:to-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest h-14 px-8 rounded-2xl shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
-          Add
+        <Button 
+          onClick={onAdd}
+          className="bg-gradient-to-r from-[#1C75BC] to-[#4A86E8] hover:from-[#155a8f] hover:to-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest h-14 px-8 rounded-2xl shadow-lg shadow-blue-500/20 active:scale-95 transition-all"
+        >
+          Start Formatting
         </Button>
       </div>
     </div>

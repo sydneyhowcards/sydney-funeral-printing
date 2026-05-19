@@ -21,6 +21,8 @@ interface EditorContextType {
   markExternallyLoaded: () => void;
   unit: 'mm' | 'px' | 'pt';
   setUnit: React.Dispatch<React.SetStateAction<'mm' | 'px' | 'pt'>>;
+  quote: { category: string; pages?: string; qty: string; price: string } | null;
+  setQuote: React.Dispatch<React.SetStateAction<{ category: string; pages?: string; qty: string; price: string } | null>>;
 }
 
 const EditorContext = createContext<EditorContextType | undefined>(undefined);
@@ -36,6 +38,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
     index: -1,
   });
   const [unit, setUnit] = useState<'mm' | 'px' | 'pt'>('mm');
+  const [quote, setQuote] = useState<{ category: string; pages?: string; qty: string; price: string } | null>(null);
 
   // When an external source (template) has loaded pages, skip the async init
   const externallyLoadedRef = useRef(false);
@@ -63,6 +66,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
             setPages(saved.pages);
           }
           if (saved.currentPage) setCurrentPage(saved.currentPage);
+          if (saved.quote) setQuote(saved.quote);
           return;
         }
       } catch (e) {
@@ -103,7 +107,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
   // Save to storage on changes
   useEffect(() => {
     if (pages.length > 0) {
-      const state = { selectedBackground, pages, currentPage };
+      const state = { selectedBackground, pages, currentPage, quote };
       
       // Save to IndexedDB (no size limit issues)
       saveToDB("editor-state", state).catch(e => {
@@ -117,7 +121,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
         // Ignore quota errors in localStorage as we have IndexedDB as primary
       }
     }
-  }, [selectedBackground, pages, currentPage]);
+  }, [selectedBackground, pages, currentPage, quote]);
 
   return (
     <EditorContext.Provider
@@ -137,6 +141,8 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
         markExternallyLoaded,
         unit,
         setUnit,
+        quote,
+        setQuote,
       }}
     >
       {children}
