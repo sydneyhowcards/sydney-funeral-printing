@@ -24,23 +24,14 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { getCurrentAdmin } from "@/lib/admins-store";
 
 const data = {
-  user: {
-    name: "shadcn",
-    email: "m@example.com",
-    avatar: "/avatars/shadcn.jpg",
-  },
   navMain: [
     {
       title: "Dashboard",
       url: "/admin",
       icon: IconDashboard,
-    },
-    {
-      title: "Web Visitor",
-      url: "#",
-      icon: IconUsers,
     },
     {
       title: "Edit Category",
@@ -54,25 +45,59 @@ const data = {
     },
     {
       title: "My Orders",
-      url: "#",
+      url: "/admin/orders",
       icon: IconShoppingCart,
     },
     {
       title: "Add Admin",
-      url: "#",
+      url: "/admin/add-admin",
       icon: IconUserPlus,
     },
   ],
   navSecondary: [
     {
       title: "Settings",
-      url: "#",
+      url: "/admin/settings",
       icon: IconSettings,
     },
   ],
 };
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+  const [currentUser, setCurrentUser] = React.useState({
+    name: "Adnan Mahmud",
+    email: "adnan@sydneyfuneralprinting.com.au",
+    avatar: "/avatars/shadcn.jpg"
+  });
+
+  React.useEffect(() => {
+    const admin = getCurrentAdmin();
+    setCurrentUser({
+      name: admin.name,
+      email: admin.email,
+      avatar: "/avatars/shadcn.jpg"
+    });
+
+    // Support listening to settings changes dynamically
+    const handleStorageChange = () => {
+      const updatedAdmin = getCurrentAdmin();
+      setCurrentUser({
+        name: updatedAdmin.name,
+        email: updatedAdmin.email,
+        avatar: "/avatars/shadcn.jpg"
+      });
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+    // Custom event to update in the same tab immediately
+    window.addEventListener("sfp-admin-updated", handleStorageChange);
+
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener("sfp-admin-updated", handleStorageChange);
+    };
+  }, []);
+
   return (
     <Sidebar collapsible="offcanvas" {...props}>
       <SidebarHeader>
@@ -95,7 +120,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <NavSecondary items={data.navSecondary} className="mt-auto" />
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={data.user} />
+        <NavUser user={currentUser} />
       </SidebarFooter>
     </Sidebar>
   );

@@ -56,6 +56,7 @@ export function PageCanvas({
   // When objects are loaded from canvasData (via loadFromJSON), their positions
   // are already correct — the sync effect should NOT add bleedPt offset again.
   const loadedFromCanvasDataRef = useRef(false);
+  const [canvasLoading, setCanvasLoading] = useState(true);
   const [hoveredObject, setHoveredObject] = useState<{
     x: number;
     y: number;
@@ -135,6 +136,7 @@ export function PageCanvas({
   useEffect(() => {
     if (!canvasEl.current) return;
     isReadyRef.current = false;
+    setCanvasLoading(true);
     let disposed = false;
 
     // Initialize fabric canvas with bleed
@@ -158,10 +160,29 @@ export function PageCanvas({
     const canvasDataToLoad = page.canvasData;
     if (canvasDataToLoad) {
       loadedFromCanvasDataRef.current = true;
-      // Fabric 6+ loadFromJSON might not preserve custom properties like 'id'
-      // unless we explicitly handle them or they are in the JSON.
-      // Use a small delay to let React settle before loading JSON
-      const loadTimer = setTimeout(() => {
+
+      // --- PRE-LOAD FONTS before loadFromJSON ---
+      // Extract all fontFamily values from the raw JSON so we can load them
+      // BEFORE Fabric creates the text objects. This prevents the "fallback font
+      // first, then shift when real font arrives" problem.
+      const preloadFonts = new Set<string>();
+      const extractFontsFromJSON = (objects: any[]) => {
+        if (!objects) return;
+        objects.forEach((obj: any) => {
+          if (obj.fontFamily) preloadFonts.add(obj.fontFamily);
+          if (obj.objects) extractFontsFromJSON(obj.objects);
+        });
+      };
+      extractFontsFromJSON(canvasDataToLoad.objects || []);
+
+      // Use a small delay to let React settle, then load fonts, then loadFromJSON
+      const loadTimer = setTimeout(async () => {
+        if (disposed || !fabricCanvasRef.current) return;
+
+        // Load all fonts FIRST so Fabric has correct metrics during loadFromJSON
+        if (preloadFonts.size > 0) {
+          await Promise.all(Array.from(preloadFonts).map(font => loadGoogleFont(font)));
+        }
         if (disposed || !fabricCanvasRef.current) return;
         
         canvas.loadFromJSON(canvasDataToLoad).then(() => {
@@ -212,23 +233,41 @@ export function PageCanvas({
 
           processObjects(canvasObjects, jsonObjects);
           
-          // Collect and load fonts
-          const fontsToLoad = new Set<string>();
-          const collectFonts = (objects: any[]) => {
+          // Fonts are already loaded (pre-loaded above). Do a safety pass to
+          // force Fabric to recalculate text metrics with the now-loaded fonts,
+          // preserving all spatial properties.
+          const refreshTextMetrics = (objects: fabric.Object[]) => {
             objects.forEach((obj: any) => {
-              if (obj.fontFamily) fontsToLoad.add(obj.fontFamily);
+              if (obj.type === "text" || obj.type === "IText" || obj.type === "textbox" || obj.type === "iText") {
+                // Preserve ALL spatial properties before font refresh
+                const savedLeft = obj.left;
+                const savedTop = obj.top;
+                const savedWidth = obj.width;
+                const currentFont = (obj as any).fontFamily;
+                const currentAlign = (obj as any).textAlign;
+                const savedOriginX = obj.originX;
+                const savedOriginY = obj.originY;
+
+                // Force Fabric to clear its font cache and recalculate metrics
+                obj.set('fontFamily', 'Arial');
+                obj.set('fontFamily', currentFont);
+
+                // Restore preserved properties
+                obj.set({
+                  left: savedLeft,
+                  top: savedTop,
+                  width: savedWidth,
+                  textAlign: currentAlign,
+                  originX: savedOriginX,
+                  originY: savedOriginY,
+                });
+                obj.setCoords();
+              }
               const nested = obj._objects || (obj.getObjects && obj.getObjects());
-              if (nested) collectFonts(nested);
+              if (nested) refreshTextMetrics(nested);
             });
           };
-          collectFonts(canvasObjects);
-
-          // Load fonts and re-render
-          Promise.all(Array.from(fontsToLoad).map(font => loadGoogleFont(font))).then(() => {
-            if (!disposed && fabricCanvasRef.current) {
-              fabricCanvasRef.current.requestRenderAll();
-            }
-          });
+          refreshTextMetrics(canvasObjects);
           
           // Ensure dimensions are correct after load
           canvas.setDimensions({
@@ -265,6 +304,7 @@ export function PageCanvas({
           setTimeout(() => {
             if (!fabricCanvasRef.current || disposed) return;
             isReadyRef.current = true;
+            setCanvasLoading(false);
           }, 100);
         }).catch((err: any) => {
           if (!disposed) {
@@ -277,6 +317,7 @@ export function PageCanvas({
       (canvas as any).__loadTimer = loadTimer;
     } else {
       isReadyRef.current = true;
+      setCanvasLoading(false);
     }
 
     // Handle object selection
@@ -473,6 +514,20 @@ export function PageCanvas({
         page.elements.map((el: any) => el.id).filter(Boolean),
       );
 
+      // Pre-load fonts before applying properties
+      const fontsToLoad = new Set<string>();
+      page.elements.forEach((el: any) => {
+        if ((el.type === "text" || el.type === "IText" || el.type === "textbox" || el.type === "iText") && el.fontFamily) {
+          fontsToLoad.add(el.fontFamily);
+        }
+      });
+      if (fontsToLoad.size > 0) {
+        await Promise.all(Array.from(fontsToLoad).map(font => loadGoogleFont(font)));
+      }
+
+      // Check aborted again after await
+      if (aborted || !fabricCanvasRef.current) return;
+
       // Safety check: Don't remove if elementIds are not populated yet
       if (page.elements.length > 0 && elementIds.size === 0) {
         console.warn("Sync trace: elements exists but IDs are missing. Skipping sync to prevent data loss.");
@@ -585,8 +640,16 @@ export function PageCanvas({
           if (
             el.type === "text" ||
             el.type === "IText" ||
-            el.type === "textbox"
+            el.type === "textbox" ||
+            el.type === "iText"
           ) {
+            // Preserve spatial properties that initDimensions can corrupt
+            const savedLeft = obj.left;
+            const savedTop = obj.top;
+            const savedOriginX = (obj as any).originX;
+            const savedOriginY = (obj as any).originY;
+            const savedWidth = el.width || (obj as any).width;
+
             (obj as any).set({
               text: el.content,
               fill: el.color,
@@ -597,6 +660,19 @@ export function PageCanvas({
               underline: el.underline,
               textAlign: el.align,
               lineHeight: el.lineHeight || 1.2,
+              width: savedWidth,
+            });
+            if ((obj as any).initDimensions) {
+              (obj as any).initDimensions();
+            }
+            // Restore spatial properties after initDimensions
+            (obj as any).set({
+              left: savedLeft,
+              top: savedTop,
+              width: savedWidth,
+              textAlign: el.align,
+              originX: savedOriginX,
+              originY: savedOriginY,
             });
             obj.setCoords();
           } else if (el.type === "image" || el.type === "Image") {
@@ -737,9 +813,10 @@ export function PageCanvas({
           if (
             el.type === "text" ||
             el.type === "IText" ||
-            el.type === "textbox"
+            el.type === "textbox" ||
+            el.type === "iText"
           ) {
-            const textObj = new fabric.IText(el.content || "", {
+            const textObj = new fabric.Textbox(el.content || "", {
               id: el.id,
               left: (el.left ?? 0) + bleedPt,
               top: (el.top ?? 0) + bleedPt,
@@ -754,6 +831,7 @@ export function PageCanvas({
               scaleX: el.scaleX || 1,
               scaleY: el.scaleY || 1,
               angle: el.rotation || 0,
+              width: el.width || 200,
             });
             styleControls(textObj);
             canvas.add(textObj);
@@ -890,6 +968,15 @@ export function PageCanvas({
         transformOrigin: "top center"
       }}
     >
+      {/* Loading Overlay */}
+      {canvasLoading && (
+        <div className="absolute inset-0 z-[200] bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center rounded-sm">
+          <div className="relative">
+            <div className="w-10 h-10 border-[3px] border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+          </div>
+          <p className="mt-3 text-xs font-semibold text-blue-500 uppercase tracking-widest animate-pulse">Loading Design...</p>
+        </div>
+      )}
       <canvas ref={canvasEl} />
 
       {/* Bleed/Trim Guide Overlay */}

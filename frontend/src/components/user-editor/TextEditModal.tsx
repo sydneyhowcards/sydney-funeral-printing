@@ -137,6 +137,21 @@ export function TextEditModal({
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
+  useEffect(() => {
+    const loadAllFontsForPreview = () => {
+      const families = GOOGLE_FONTS_LIB.map(f => `${f.name.replace(/\s+/g, '+')}`).join('&family=');
+      const linkId = 'google-fonts-preview-all';
+      if (!document.getElementById(linkId)) {
+        const link = document.createElement('link');
+        link.id = linkId;
+        link.rel = 'stylesheet';
+        link.href = `https://fonts.googleapis.com/css2?family=${families}&display=swap`;
+        document.head.appendChild(link);
+      }
+    };
+    loadAllFontsForPreview();
+  }, []);
+
   const loadGoogleFont = useCallback(async (family: string) => {
     setIsLoadingFont(true);
     const linkId = `google-font-${family.replace(/\s+/g, "-").toLowerCase()}`;
@@ -164,8 +179,8 @@ export function TextEditModal({
   }, []); // Only on mount for initial font
 
   const handleFontChange = async (font: string) => {
-    await loadGoogleFont(font);
     setFontFamily(font);
+    await loadGoogleFont(font);
   };
 
   const triggerUpdate = useCallback(() => {
@@ -316,9 +331,10 @@ export function TextEditModal({
             onChange={(e) => handleFontChange(e.target.value)}
             className="h-9 px-2 border border-slate-300 rounded bg-white text-sm outline-none focus:border-sky-500 min-w-47.5"
             title="Font family"
+            style={{ fontFamily: fontFamily }}
           >
             {filteredFonts.map((font) => (
-              <option key={font.name} value={font.name}>
+              <option key={font.name} value={font.name} style={{ fontFamily: font.name }}>
                 {font.name}
               </option>
             ))}

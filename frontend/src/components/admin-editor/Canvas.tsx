@@ -18,6 +18,83 @@ import dynamic from "next/dynamic";
 import * as fabric from "fabric";
 import { jsPDF } from "jspdf";
 
+const JSON_KEYS = [
+  'id', 'data', 'patternZoom', 'patternOffsetX', 'patternOffsetY',
+  'lockMovementX', 'lockMovementY', 'lockRotation', 'lockScalingX', 'lockScalingY',
+  'selectable', 'evented'
+];
+
+const preloadFonts = async (canvasData: any) => {
+  if (!canvasData || !canvasData.objects) return;
+  const fontsToLoad = new Set<string>();
+  const collectFonts = (objects: any[]) => {
+    if (!objects) return;
+    objects.forEach((obj: any) => {
+      if (obj.fontFamily) fontsToLoad.add(obj.fontFamily);
+      if (obj.objects) collectFonts(obj.objects);
+    });
+  };
+  collectFonts(canvasData.objects);
+  
+  for (const font of fontsToLoad) {
+    const linkId = `google-font-${font.replace(/\s+/g, '-').toLowerCase()}`;
+    if (!document.getElementById(linkId)) {
+      const link = document.createElement('link');
+      link.id = linkId;
+      link.rel = 'stylesheet';
+      link.href = `https://fonts.googleapis.com/css2?family=${font.replace(/\s+/g, '+')}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
+      document.head.appendChild(link);
+    }
+    try {
+      await (document as any).fonts.load(`1em "${font}"`);
+    } catch (e) {
+      console.warn(`Failed to preload font ${font}`, e);
+    }
+  }
+  // Wait until all fonts are fully ready
+  try {
+    await (document as any).fonts.ready;
+  } catch {}
+};
+
+// Preserve spatial properties on text objects after loadFromJSON
+// Fabric's initDimensions can corrupt width/position when fonts change
+const refreshTextAfterLoad = (canvas: fabric.Canvas) => {
+  const process = (objects: any[]) => {
+    objects.forEach((obj: any) => {
+      const t = obj.type?.toLowerCase();
+      if (t === 'text' || t === 'itext' || t === 'textbox' || t === 'i-text') {
+        const savedLeft = obj.left;
+        const savedTop = obj.top;
+        const savedWidth = obj.width;
+        const savedOriginX = obj.originX;
+        const savedOriginY = obj.originY;
+        const savedAlign = obj.textAlign;
+        const font = obj.fontFamily;
+
+        // Force Fabric to recalculate metrics with loaded font
+        obj.set('fontFamily', 'Arial');
+        obj.set('fontFamily', font);
+
+        // Restore spatial properties
+        obj.set({
+          left: savedLeft,
+          top: savedTop,
+          width: savedWidth,
+          originX: savedOriginX,
+          originY: savedOriginY,
+          textAlign: savedAlign,
+        });
+        obj.setCoords();
+      }
+      const nested = obj._objects || (obj.getObjects && obj.getObjects());
+      if (nested) process(nested);
+    });
+  };
+  process(canvas.getObjects());
+  canvas.requestRenderAll();
+};
+
 const FabricCanvas = dynamic(() => import("./FabricCanvas"), {
   ssr: false,
   loading: () => <div className="w-full h-full bg-white" />,
@@ -27,6 +104,7 @@ export interface CanvasHandle {
   handleExport: () => void;
   triggerImport: () => void;
   handleDownloadPDF: () => void;
+  handleClear: () => void;
   /** Get all pages with their serialized canvas JSON data. */
   getPagesData: () => any[];
   /** Get project metadata (title, category). */
@@ -52,12 +130,44 @@ export const Canvas = forwardRef<
     hasContent: boolean;
   }
 
-  const [pages, setPages] = useState<Page[]>([]);
-  const [activePageId, setActivePageId] = useState<number | null>(null);
+  const [pages, setPages] = useState<Page[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem('admin_editor_design');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+          }
+        } catch (e) {
+          console.error("Failed to load saved design from localStorage on init", e);
+        }
+      }
+    }
+    return [];
+  });
+  const [activePageId, setActivePageId] = useState<number | null>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem('admin_editor_design');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed[0].id;
+          }
+        } catch (e) {
+          console.error("Failed to load active page from localStorage on init", e);
+        }
+      }
+    }
+    return null;
+  });
   const [showCustomSizeModal, setShowCustomSizeModal] = useState(false);
   const [customWidth, setCustomWidth] = useState("210");
   const [customHeight, setCustomHeight] = useState("297");
   const canvasRefs = useRef<Map<number, fabric.Canvas>>(new Map());
+  // Track which pages are still loading (fonts + JSON)
+  const [loadingPages, setLoadingPages] = useState<Set<number>>(new Set());
 
   const getUnitFactors = (u: 'mm' | 'px' | 'pt') => {
     switch (u) {
@@ -132,23 +242,6 @@ export const Canvas = forwardRef<
     prevBleedRef.current = bleed;
   }, [bleed]);
 
-  // Load saved design from localStorage on mount
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const saved = localStorage.getItem('admin_editor_design');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setPages(parsed);
-          setActivePageId(parsed[0].id);
-        }
-      } catch (e) {
-        console.error("Failed to load saved design from localStorage", e);
-      }
-    }
-  }, []);
-
   const undo = useCallback(() => {
     setHistoryState((prev) => {
       if (prev.index <= 0) return prev;
@@ -162,7 +255,9 @@ export const Canvas = forwardRef<
         previousPages.forEach(async (pageData: any) => {
           const canvas = canvasRefs.current.get(pageData.id);
           if (canvas && pageData.canvasData) {
+            await preloadFonts(pageData.canvasData);
             await canvas.loadFromJSON(pageData.canvasData);
+            refreshTextAfterLoad(canvas);
             canvas.requestRenderAll();
           }
         });
@@ -185,7 +280,9 @@ export const Canvas = forwardRef<
         nextPages.forEach(async (pageData: any) => {
           const canvas = canvasRefs.current.get(pageData.id);
           if (canvas && pageData.canvasData) {
+            await preloadFonts(pageData.canvasData);
             await canvas.loadFromJSON(pageData.canvasData);
+            refreshTextAfterLoad(canvas);
             canvas.requestRenderAll();
           }
         });
@@ -202,7 +299,7 @@ export const Canvas = forwardRef<
         const c = canvasRefs.current.get(page.id);
         return {
           ...page,
-          canvasData: c ? (c as any).toJSON(['id', 'data', 'patternZoom', 'patternOffsetX', 'patternOffsetY']) : null,
+          canvasData: c ? (c as any).toJSON(JSON_KEYS) : null,
         };
     });
     saveToHistory(currentPages);
@@ -363,8 +460,33 @@ export const Canvas = forwardRef<
           const parsed = JSON.parse(saved);
           const pageData = parsed.find((p: any) => p.id === pageId);
           if (pageData && pageData.canvasData) {
-            canvas.loadFromJSON(pageData.canvasData).then(() => {
-              canvas.requestRenderAll();
+            // Mark page as loading
+            setLoadingPages(prev => {
+              const next = new Set(prev);
+              next.add(pageId);
+              return next;
+            });
+
+            preloadFonts(pageData.canvasData).then(() => {
+              canvas.loadFromJSON(pageData.canvasData).then(() => {
+                if (!(canvas as any)._isDisposed) {
+                  refreshTextAfterLoad(canvas);
+                  canvas.requestRenderAll();
+                }
+                // Mark page as loaded
+                setLoadingPages(prev => {
+                  const next = new Set(prev);
+                  next.delete(pageId);
+                  return next;
+                });
+              }).catch(e => {
+                console.warn("Failed to load JSON", e);
+                setLoadingPages(prev => {
+                  const next = new Set(prev);
+                  next.delete(pageId);
+                  return next;
+                });
+              });
             });
           }
         } catch (e) {
@@ -665,7 +787,7 @@ export const Canvas = forwardRef<
         const canvas = canvasRefs.current.get(page.id);
         return {
           ...page,
-          canvasData: canvas ? (canvas as any).toJSON(['id', 'data', 'patternZoom', 'patternOffsetX', 'patternOffsetY']) : null,
+          canvasData: canvas ? (canvas as any).toJSON(JSON_KEYS) : null,
         };
       }),
       bleed,
@@ -759,17 +881,30 @@ export const Canvas = forwardRef<
 
         // 2. We need to wait for React to render the new canvases (via updated pages state)
         // This is tricky because we need the refs to be populated.
-        // A simple timeout might work, or we can use a "pendingImport" state.
-        // For simplicity, let's use a small timeout to allow effects to run.
-        setTimeout(async () => {
-          for (const pageData of projectData.pages) {
-            const canvas = canvasRefs.current.get(pageData.id);
-            if (canvas && pageData.canvasData) {
-              await canvas.loadFromJSON(pageData.canvasData);
-              canvas.requestRenderAll();
-            }
+        // We use a retry mechanism to wait until all newly created pages have their canvasRefs available.
+        const attemptLoad = (retries = 20) => {
+          const allCanvasesReady = projectData.pages.every((p: any) => canvasRefs.current.has(p.id));
+          if (allCanvasesReady) {
+            projectData.pages.forEach(async (pageData: any) => {
+              const canvas = canvasRefs.current.get(pageData.id);
+              if (canvas && pageData.canvasData) {
+                try {
+                  await preloadFonts(pageData.canvasData);
+                  await canvas.loadFromJSON(pageData.canvasData);
+                  refreshTextAfterLoad(canvas);
+                  canvas.requestRenderAll();
+                } catch (err) {
+                  console.error("Failed to load canvas JSON", err);
+                }
+              }
+            });
+          } else if (retries > 0) {
+            setTimeout(() => attemptLoad(retries - 1), 50);
+          } else {
+            console.error("Failed to import: Canvases did not initialize in time.");
           }
-        }, 100);
+        };
+        attemptLoad();
       } catch (error) {
         console.error("Error importing project:", error);
         alert("Failed to import project");
@@ -786,7 +921,7 @@ export const Canvas = forwardRef<
       return {
         ...page,
         canvasData: canvas
-          ? (canvas as any).toJSON(['id', 'data', 'patternZoom', 'patternOffsetX', 'patternOffsetY'])
+          ? (canvas as any).toJSON(JSON_KEYS)
           : null,
       };
     });
@@ -1246,7 +1381,13 @@ export const Canvas = forwardRef<
                     onCanvasUnmount={() => canvasRefs.current.delete(page.id)}
                   />
 
-
+                  {/* Loading Overlay */}
+                  {loadingPages.has(page.id) && (
+                    <div className="absolute inset-0 z-[100] bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center">
+                      <div className="w-10 h-10 border-[3px] border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+                      <p className="mt-3 text-xs font-semibold text-blue-500 uppercase tracking-widest animate-pulse">Loading Design...</p>
+                    </div>
+                  )}
                 {/* User Editor Style CSS Bleed/Trim Guide Overlay */}
                 {showBleedGuides && bleed > 0 && (
                   <div 

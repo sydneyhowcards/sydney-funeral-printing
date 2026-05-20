@@ -5,7 +5,7 @@ import { LayersPanel } from "@/components/admin-editor/LayersPanel";
 import { PropertiesPanel } from "@/components/admin-editor/PropertiesPanel";
 import { ToolPalette } from "@/components/admin-editor/ToolPalette";
 import { TopMenuBar } from "@/components/admin-editor/TopMenuBar";
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   Dialog,
@@ -23,16 +23,43 @@ import {
   saveTemplate,
   type TemplatePage,
 } from "@/lib/template-storage";
+import { getOrders, saveOrders } from "@/lib/orders-store";
 
 export default function Page() {
   const router = useRouter();
   const [activeCanvas, setActiveCanvas] = useState<fabric.Canvas | null>(null);
   const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);
   const [savedDesignId, setSavedDesignId] = useState<string | null>(null);
-  const [bleed, setBleed] = useState(0);
-  const [showBleedGuides, setShowBleedGuides] = useState(true);
-  const [unit, setUnit] = useState<'mm' | 'px' | 'pt'>('mm');
+  const [bleed, setBleed] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("admin_editor_bleed");
+      return saved ? Number(saved) : 0;
+    }
+    return 0;
+  });
+  const [showBleedGuides, setShowBleedGuides] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("admin_editor_show_bleed_guides");
+      return saved ? saved === "true" : true;
+    }
+    return true;
+  });
+  const [unit, setUnit] = useState<'mm' | 'px' | 'pt'>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("admin_editor_unit");
+      if (saved === 'mm' || saved === 'px' || saved === 'pt') return saved;
+    }
+    return 'mm';
+  });
   const canvasRef = useRef<CanvasHandle>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("admin_editor_bleed", bleed.toString());
+      localStorage.setItem("admin_editor_unit", unit);
+      localStorage.setItem("admin_editor_show_bleed_guides", showBleedGuides.toString());
+    }
+  }, [bleed, unit, showBleedGuides]);
 
   const handleSave = useCallback(async () => {
     if (!canvasRef.current) return;
@@ -54,6 +81,35 @@ export default function Page() {
       canvasData: p.canvasData,
     }));
 
+    // Check if we are editing an order design
+    const editingOrderId = typeof window !== "undefined" ? localStorage.getItem("admin_editing_order_id") : null;
+    if (editingOrderId) {
+      try {
+        const orders = getOrders();
+        const updatedOrders = orders.map((o) => {
+          if (o.id === editingOrderId) {
+            return {
+              ...o,
+              designData: pages,
+              bleed,
+              unit,
+            };
+          }
+          return o;
+        });
+        saveOrders(updatedOrders);
+        alert("Order design saved successfully!");
+        localStorage.removeItem("admin_editing_order_id");
+        localStorage.removeItem("admin_editor_design");
+        router.push("/admin/orders");
+        return;
+      } catch (err) {
+        console.error("Failed to save order design:", err);
+        alert("Failed to save order design. Please try again.");
+        return;
+      }
+    }
+
     const template = buildTemplateDesign({
       title: projectMeta.title,
       category: projectMeta.category,
@@ -70,7 +126,7 @@ export default function Page() {
       console.error("Failed to save template:", err);
       alert("Failed to save template. Please try again.");
     }
-  }, [bleed]);
+  }, [bleed, router]);
 
   const handleConfirmSave = () => {
     setIsSaveDialogOpen(false);

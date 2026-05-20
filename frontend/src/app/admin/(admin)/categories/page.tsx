@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState } from "react";
-import { categoriesData } from "../../../../../public/categoriesData";
+import { useState, useEffect } from "react";
+import { loadCategories, saveCategories, Category } from "@/lib/categories-store";
 import {
   Table,
   TableBody,
@@ -35,42 +35,31 @@ interface CategoryField {
   required: boolean;
 }
 
-interface Category {
-  id: string;
-  name: string;
-  description: string;
-  longDescription: string;
-  features: string[];
-  specifications: {
-    title: string;
-    details: string;
-  };
-  image: string;
-  imageAlt: string;
-  url: string;
-  fields: CategoryField[];
-  pricing: {
-    type: string;
-    prices: any;
-  };
-}
-
 // Helper to generate Cartesian product of arrays
-const cartesian = (...a: any[][]): any[][] =>
-  a.reduce((a, b) => a.flatMap((d) => b.map((e) => [d, e].flat())));
+const cartesian = (...a: any[][]): any[][] => {
+  if (a.length === 0) return [];
+  if (a.length === 1) return a[0].map((item) => [item]);
+  return a.reduce((acc, curr) =>
+    acc.flatMap((d) => curr.map((e) => [d, e].flat()))
+  );
+};
 
 export default function CategoriesPage() {
-  // Cast the imported data to the mutable Category type
-  const [categories, setCategories] = useState<Category[]>(
-    categoriesData as unknown as Category[],
-  );
+  const [categories, setCategories] = useState<Category[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [currentCategory, setCurrentCategory] = useState<Partial<Category>>({});
   const [isEditing, setIsEditing] = useState(false);
+  const [viewMode, setViewMode] = useState<"visual" | "table">("visual");
+
+  useEffect(() => {
+    setCategories(loadCategories());
+  }, []);
 
   const handleDelete = (id: string) => {
     if (confirm("Are you sure you want to delete this category?")) {
-      setCategories(categories.filter((cat) => cat.id !== id));
+      const updated = categories.filter((cat) => cat.id !== id);
+      setCategories(updated);
+      saveCategories(updated);
     }
   };
 
@@ -83,10 +72,23 @@ export default function CategoriesPage() {
   const handleAdd = () => {
     setCurrentCategory({
       id: `cat-${Math.floor(Math.random() * 1000)}`,
-      features: [],
+      name: "",
+      description: "",
+      longDescription: "",
+      features: [""],
       specifications: { title: "", details: "" },
-      fields: [],
+      fields: [
+        {
+          id: `f-${Math.floor(Math.random() * 1000)}`,
+          name: "Quantity",
+          key: "quantity",
+          type: "select",
+          values: ["50", "100", "200", "500", "1000"],
+          required: true,
+        }
+      ],
       pricing: { type: "table", prices: {} },
+      slug: "",
     });
     setIsEditing(false);
     setIsDialogOpen(true);
@@ -94,19 +96,31 @@ export default function CategoriesPage() {
 
   const handleSave = () => {
     try {
+      if (!currentCategory.name) {
+        alert("Please enter a category name");
+        return;
+      }
+      
+      const slug = currentCategory.slug || currentCategory.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      
       const categoryToSave = {
         ...currentCategory,
+        slug,
       } as Category;
 
+      let updated: Category[];
       if (isEditing) {
-        setCategories(
-          categories.map((cat) =>
-            cat.id === categoryToSave.id ? categoryToSave : cat,
-          ),
+        updated = categories.map((cat) =>
+          cat.id === categoryToSave.id ? categoryToSave : cat
         );
       } else {
-        setCategories([...categories, categoryToSave]);
+        updated = [...categories, categoryToSave];
       }
+      setCategories(updated);
+      saveCategories(updated);
       setIsDialogOpen(false);
     } catch {
       alert("Error saving category");
@@ -173,431 +187,685 @@ export default function CategoriesPage() {
   };
 
   const generatePricingTemplate = () => {
-    // Initialize nested prices structure if needed, or just reset to empty
-    // For N-dimensions, we just need to ensure the object structure exists
-    // But since we are building it dynamically in the UI, we might not need to pre-populate everything
-    // However, it's good to reset it.
     const newPricing = {
       type: "table",
       prices: {},
     };
-
     setCurrentCategory({ ...currentCategory, pricing: newPricing });
   };
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold tracking-tight">Edit Category</h1>
+    <div className="p-6 space-y-6 w-full max-w-7xl mx-auto">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-5 gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#1C75BC]">Category Manager</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Edit visual categories, descriptions, specifications, custom options, and pricing layouts.
+          </p>
+        </div>
+        <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-start">
+          <div className="flex bg-[#E8F1F8] p-1 rounded-xl border border-blue-200">
+            <button
+              onClick={() => setViewMode("visual")}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                viewMode === "visual"
+                  ? "bg-white text-[#1C75BC] shadow-sm"
+                  : "text-gray-500 hover:text-[#1C75BC]"
+              }`}
+            >
+              Visual Preview
+            </button>
+            <button
+              onClick={() => setViewMode("table")}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                viewMode === "table"
+                  ? "bg-white text-[#1C75BC] shadow-sm"
+                  : "text-gray-500 hover:text-[#1C75BC]"
+              }`}
+            >
+              Data Table
+            </button>
+          </div>
+          <Button
+            onClick={handleAdd}
+            className="bg-gradient-to-r from-[#4A86E8] to-[#1C75BC] hover:from-[#3b6dc2] hover:to-[#155a8f] text-white font-bold rounded-xl shadow-md flex items-center gap-1.5"
+          >
+            <IconPlus className="h-4 w-4" /> Add Category
+          </Button>
+        </div>
       </div>
 
-      <div className="border rounded-md">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Image</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Description</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {categories.map((category) => (
-              <TableRow key={category.id}>
-                <TableCell>
-                  <div className="relative w-12 h-12 rounded-md overflow-hidden border">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={category.image}
-                      alt={category.name}
-                      className="w-full h-full object-cover"
-                    />
+      {viewMode === "visual" ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+          {categories.map((category) => (
+            <div key={category.id} className="flex flex-col items-center group relative bg-white/60 p-4 rounded-2xl border border-white/80 shadow-lg hover:shadow-xl transition-all duration-300">
+              <div className="relative aspect-[4/3] w-full rounded-xl overflow-hidden border border-[#1C75BC]/20 shadow-md group-hover:shadow-blue-500/20 group-hover:border-[#1C75BC]/40 transition-all duration-500 bg-white">
+                {category.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={category.image}
+                    alt={category.name}
+                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-blue-50 flex items-center justify-center text-blue-300 font-medium text-xs">
+                    No Image Set
                   </div>
-                </TableCell>
-                <TableCell>{category.name}</TableCell>
-                <TableCell className="max-w-md truncate">
-                  {category.description}
-                </TableCell>
-                <TableCell className="text-right">
+                )}
+                <div className="absolute bottom-0 left-0 right-0 bg-[#0070c0]/95 backdrop-blur-sm text-white py-3 shadow-inner text-center text-xs font-bold tracking-wide">
+                  {category.name}
+                </div>
+                
+                {/* Overlay actions on hover */}
+                <div className="absolute inset-0 bg-blue-950/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-2 backdrop-blur-[2px]">
                   <Button
-                    variant="ghost"
-                    size="icon"
+                    size="sm"
+                    className="bg-[#1C75BC] hover:bg-[#155a8f] text-white font-bold rounded-lg shadow-lg flex items-center gap-1.5"
                     onClick={() => handleEdit(category)}
                   >
-                    <IconEdit className="h-4 w-4" />
+                    <IconEdit className="h-3.5 w-3.5" /> Edit
                   </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-7xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              Edit Category
-            </DialogTitle>
-            <DialogDescription>
-              Make changes to the category details here. Click save when you&apos;re
-              done.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-6 py-4">
-            {/* Basic Info */}
-            <div className="space-y-4">
-              <h3 className="text-lg font-medium">Basic Information</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2 col-span-2">
-                  <Label htmlFor="name">Name</Label>
-                  <Input
-                    id="name"
-                    value={currentCategory.name || ""}
-                    onChange={(e) =>
-                      setCurrentCategory({
-                        ...currentCategory,
-                        name: e.target.value,
-                      })
-                    }
-                  />
-                </div>
-                <div className="space-y-2 col-span-2">
-                  <Label htmlFor="description">Short Description</Label>
-                  <Textarea
-                    id="description"
-                    value={currentCategory.description || ""}
-                    onChange={(e) =>
-                      setCurrentCategory({
-                        ...currentCategory,
-                        description: e.target.value,
-                      })
-                    }
-                  />
-                </div>
-                <div className="space-y-2 col-span-2">
-                  <Label htmlFor="longDescription">Long Description</Label>
-                  <Textarea
-                    id="longDescription"
-                    className="h-24"
-                    value={currentCategory.longDescription || ""}
-                    onChange={(e) =>
-                      setCurrentCategory({
-                        ...currentCategory,
-                        longDescription: e.target.value,
-                      })
-                    }
-                  />
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="font-bold rounded-lg shadow-lg flex items-center gap-1.5"
+                    onClick={() => handleDelete(category.id)}
+                  >
+                    <IconTrash className="h-3.5 w-3.5" /> Delete
+                  </Button>
                 </div>
               </div>
+              <div className="mt-4 text-center w-full">
+                <p className="text-xs font-bold text-[#1C75BC] truncate px-2 mb-1">
+                  {category.specifications?.title || "No specs title"}
+                </p>
+                <p className="text-[11px] text-gray-500 line-clamp-2 px-2 h-8 leading-tight">
+                  {category.description || "No description provided."}
+                </p>
+              </div>
             </div>
-
-            {/* Media & URL */}
-            <div className="space-y-4">
-              <h3 className="text-lg font-medium">Media & URL</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="image">Image</Label>
-                  <div className="flex flex-col gap-3">
-                    {currentCategory.image && (
-                      <div className="relative w-24 h-24 rounded-md overflow-hidden border">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
+          ))}
+          
+          {/* Add Category placeholder card */}
+          <div 
+            onClick={handleAdd}
+            className="flex flex-col items-center justify-center aspect-[4/3] w-full rounded-xl border-2 border-dashed border-blue-200 hover:border-[#1C75BC] bg-white/20 hover:bg-white/40 cursor-pointer transition-all duration-300 shadow-sm group p-4"
+          >
+            <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+              <IconPlus className="h-5 w-5 text-[#1C75BC]" />
+            </div>
+            <span className="text-xs font-bold text-[#1C75BC]">Add Category</span>
+            <span className="text-[10px] text-gray-400 mt-1">Setup card layout & price table</span>
+          </div>
+        </div>
+      ) : (
+        <div className="border rounded-2xl overflow-hidden bg-white shadow-md">
+          <Table>
+            <TableHeader className="bg-blue-50/50">
+              <TableRow>
+                <TableHead className="w-20 font-bold text-[#1C75BC]">Image</TableHead>
+                <TableHead className="font-bold text-[#1C75BC]">Name</TableHead>
+                <TableHead className="font-bold text-[#1C75BC]">Slug / Route</TableHead>
+                <TableHead className="font-bold text-[#1C75BC]">Description</TableHead>
+                <TableHead className="text-right font-bold text-[#1C75BC]">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {categories.map((category) => (
+                <TableRow key={category.id} className="hover:bg-slate-50/50">
+                  <TableCell>
+                    <div className="relative w-12 h-12 rounded-md overflow-hidden border bg-white">
+                      {category.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
                         <img
-                          src={currentCategory.image}
-                          alt="Preview"
+                          src={category.image}
+                          alt={category.name}
                           className="w-full h-full object-cover"
                         />
-                      </div>
-                    )}
-                    <Input
-                      id="image"
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageUpload}
-                      className="cursor-pointer"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Upload an image file.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Specifications */}
-            <div className="space-y-4">
-              <h3 className="text-lg font-medium">Specifications</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="specTitle">Title</Label>
-                  <Input
-                    id="specTitle"
-                    value={currentCategory.specifications?.title || ""}
-                    onChange={(e) =>
-                      setCurrentCategory({
-                        ...currentCategory,
-                        specifications: {
-                          title: e.target.value,
-                          details:
-                            currentCategory.specifications?.details || "",
-                        },
-                      })
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="specDetails">Details</Label>
-                  <Input
-                    id="specDetails"
-                    value={currentCategory.specifications?.details || ""}
-                    onChange={(e) =>
-                      setCurrentCategory({
-                        ...currentCategory,
-                        specifications: {
-                          title: currentCategory.specifications?.title || "",
-                          details: e.target.value,
-                        },
-                      })
-                    }
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Features */}
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <h3 className="text-lg font-medium">Features</h3>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={addFeature}
-                >
-                  <IconPlus className="h-4 w-4 mr-1" /> Add Feature
-                </Button>
-              </div>
-              <div className="space-y-2">
-                {currentCategory.features?.map((feature, index) => (
-                  <div key={index} className="flex gap-2">
-                    <Input
-                      value={feature}
-                      onChange={(e) => updateFeature(index, e.target.value)}
-                      placeholder="Feature description"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeFeature(index)}
-                    >
-                      <IconX className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Custom Fields */}
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <h3 className="text-lg font-medium">Input Fields</h3>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={addField}
-                >
-                  <IconPlus className="h-4 w-4 mr-1" /> Add Field
-                </Button>
-              </div>
-              <div className="space-y-4">
-                {currentCategory.fields?.map((field, index) => (
-                  <div
-                    key={index}
-                    className="border p-4 rounded-md space-y-4 relative"
-                  >
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="absolute top-2 right-2"
-                      onClick={() => removeField(index)}
-                    >
-                      <IconX className="h-4 w-4" />
-                    </Button>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label>Name</Label>
-                        <Input
-                          value={field.name}
-                          onChange={(e) => {
-                            const name = e.target.value;
-                            const key = name
-                              .toLowerCase()
-                              .replace(/[^a-z0-9]+/g, "-")
-                              .replace(/^-|-$/g, "");
-                            updateField(index, {
-                              ...field,
-                              name,
-                              key,
-                            });
-                          }}
-                          placeholder="e.g. Quantity"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label>Required</Label>
-                        <div className="flex items-center space-x-2 h-10">
-                          <Checkbox
-                            id={`required-${index}`}
-                            checked={field.required}
-                            onCheckedChange={(checked) =>
-                              updateField(index, {
-                                ...field,
-                                required: checked as boolean,
-                              })
-                            }
-                          />
-                          <label htmlFor={`required-${index}`}>
-                            Is Required
-                          </label>
+                      ) : (
+                        <div className="w-full h-full bg-blue-50 flex items-center justify-center text-blue-300 text-[10px]">
+                          Empty
                         </div>
-                      </div>
-                      <div className="space-y-2 col-span-2">
-                        <Label>Values (comma separated)</Label>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell className="font-semibold text-gray-800">{category.name}</TableCell>
+                  <TableCell className="text-xs text-gray-500 font-mono">{category.slug || "n/a"}</TableCell>
+                  <TableCell className="max-w-md truncate text-gray-500 text-xs">
+                    {category.description}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-1.5">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-gray-500 hover:text-[#1C75BC]"
+                        onClick={() => handleEdit(category)}
+                      >
+                        <IconEdit className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-gray-500 hover:text-red-600"
+                        onClick={() => handleDelete(category.id)}
+                      >
+                        <IconTrash className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="max-w-[95vw] lg:max-w-6xl max-h-[92vh] overflow-hidden flex flex-col p-6 rounded-2xl">
+          <DialogHeader className="pb-4 border-b">
+            <DialogTitle className="text-2xl font-bold text-[#1C75BC]">
+              {isEditing ? `Edit Category: ${currentCategory.name || "Untitled"}` : "Create New Category"}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Customize how this category renders visual previews, description details, specifications, card layouts, options, and prices.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 py-4 overflow-y-auto flex-1 pr-2">
+            {/* Form Fields Section */}
+            <div className="lg:col-span-7 space-y-6">
+              {/* Basic Details */}
+              <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+                <h3 className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider border-b pb-1.5 flex items-center gap-1.5">
+                  <span className="w-1.5 h-3.5 bg-[#1C75BC] rounded-full inline-block"></span>
+                  Basic Details
+                </h3>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2 col-span-2">
+                    <Label htmlFor="edit-name" className="text-xs font-bold text-gray-700">Category Name</Label>
+                    <Input
+                      id="edit-name"
+                      placeholder="e.g. A5 Booklets"
+                      value={currentCategory.name || ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          name: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-slug" className="text-xs font-bold text-gray-700">Routing Key / Slug</Label>
+                    <Input
+                      id="edit-slug"
+                      placeholder="e.g. booklets"
+                      value={currentCategory.slug || ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          slug: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-id" className="text-xs font-bold text-gray-700">Category ID</Label>
+                    <Input
+                      id="edit-id"
+                      disabled
+                      value={currentCategory.id || ""}
+                    />
+                  </div>
+                  <div className="space-y-2 col-span-2">
+                    <Label htmlFor="edit-description" className="text-xs font-bold text-gray-700">Short Description</Label>
+                    <Textarea
+                      id="edit-description"
+                      rows={2}
+                      placeholder="Simple teaser displayed below the category title"
+                      value={currentCategory.description || ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          description: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2 col-span-2">
+                    <Label htmlFor="edit-long" className="text-xs font-bold text-gray-700">Detailed Long Description</Label>
+                    <Textarea
+                      id="edit-long"
+                      rows={3}
+                      placeholder="Comprehensive overview displayed on the details pricing page"
+                      value={currentCategory.longDescription || ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          longDescription: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Layout Visualizer Settings */}
+              <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+                <h3 className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider border-b pb-1.5 flex items-center gap-1.5">
+                  <span className="w-1.5 h-3.5 bg-[#1C75BC] rounded-full inline-block"></span>
+                  Visual & Cover Settings
+                </h3>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2 col-span-2">
+                    <Label htmlFor="edit-image" className="text-xs font-bold text-gray-700">Cover Image</Label>
+                    <div className="flex flex-col sm:flex-row items-center gap-4">
+                      {currentCategory.image ? (
+                        <div className="relative w-24 h-16 rounded-lg overflow-hidden border bg-white flex-shrink-0">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={currentCategory.image}
+                            alt="cover"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-24 h-16 rounded-lg border bg-gray-100 text-gray-400 text-[10px] flex items-center justify-center flex-shrink-0 font-medium">
+                          No Cover Image
+                        </div>
+                      )}
+                      <div className="flex-1 w-full space-y-1">
                         <Input
-                          value={field.values.join(", ")}
-                          onChange={(e) =>
-                            updateField(index, {
-                              ...field,
-                              values: e.target.value
-                                .split(",")
-                                .map((v) => v.trim()),
-                            })
-                          }
-                          placeholder="e.g. 50, 100, 200"
+                          id="edit-image"
+                          type="file"
+                          accept="image/*"
+                          onChange={handleImageUpload}
+                          className="cursor-pointer text-xs"
                         />
+                        <p className="text-[10px] text-muted-foreground">
+                          Upload high-resolution landscape images (4:3 ratio matches best)
+                        </p>
                       </div>
                     </div>
                   </div>
-                ))}
+                </div>
+              </div>
+
+              {/* Specifications */}
+              <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+                <h3 className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider border-b pb-1.5 flex items-center gap-1.5">
+                  <span className="w-1.5 h-3.5 bg-[#1C75BC] rounded-full inline-block"></span>
+                  Specifications
+                </h3>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-spec-title" className="text-xs font-bold text-gray-700">Dimensions Title</Label>
+                    <Input
+                      id="edit-spec-title"
+                      placeholder="e.g. A5 Finished Size"
+                      value={currentCategory.specifications?.title || ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          specifications: {
+                            title: e.target.value,
+                            details: currentCategory.specifications?.details || "",
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-spec-details" className="text-xs font-bold text-gray-700">Dimensions Detail</Label>
+                    <Input
+                      id="edit-spec-details"
+                      placeholder="e.g. 148mm wide x 210mm high"
+                      value={currentCategory.specifications?.details || ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          specifications: {
+                            title: currentCategory.specifications?.title || "",
+                            details: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Features List */}
+              <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+                <div className="flex justify-between items-center border-b pb-1.5">
+                  <h3 className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-1.5 h-3.5 bg-[#1C75BC] rounded-full inline-block"></span>
+                    Highlights / Highlights List
+                  </h3>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs border-[#1C75BC]/30 text-[#1C75BC] hover:bg-blue-50"
+                    onClick={addFeature}
+                  >
+                    <IconPlus className="h-3 w-3 mr-1" /> Add Feature
+                  </Button>
+                </div>
+                <div className="space-y-2">
+                  {(currentCategory.features || []).map((feature, index) => (
+                    <div key={index} className="flex gap-2 items-center">
+                      <Input
+                        value={feature}
+                        onChange={(e) => updateFeature(index, e.target.value)}
+                        placeholder="Feature details"
+                        className="text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-gray-400 hover:text-red-600"
+                        onClick={() => removeFeature(index)}
+                      >
+                        <IconX className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ))}
+                  {(currentCategory.features || []).length === 0 && (
+                    <p className="text-[10px] text-gray-400 text-center py-2">No highlight features added.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Input Fields Selection */}
+              <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+                <div className="flex justify-between items-center border-b pb-1.5">
+                  <h3 className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-1.5 h-3.5 bg-[#1C75BC] rounded-full inline-block"></span>
+                    Customer Input Fields
+                  </h3>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs border-[#1C75BC]/30 text-[#1C75BC] hover:bg-blue-50"
+                    onClick={addField}
+                  >
+                    <IconPlus className="h-3 w-3 mr-1" /> Add Field
+                  </Button>
+                </div>
+                <div className="space-y-3">
+                  {(currentCategory.fields || []).map((field, index) => (
+                    <div
+                      key={index}
+                      className="border bg-white p-3 rounded-lg space-y-3 relative shadow-sm border-blue-100"
+                    >
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="absolute top-2 right-2 h-7 w-7 text-gray-400 hover:text-red-500"
+                        onClick={() => removeField(index)}
+                      >
+                        <IconX className="h-4 w-4" />
+                      </Button>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <Label className="text-[10px] font-bold text-gray-500">Field Label</Label>
+                          <Input
+                            className="h-8 text-xs"
+                            value={field.name}
+                            onChange={(e) => {
+                              const name = e.target.value;
+                              const key = name
+                                .toLowerCase()
+                                .replace(/[^a-z0-9]+/g, "-")
+                                .replace(/^-|-$/g, "");
+                              updateField(index, {
+                                ...field,
+                                name,
+                                key,
+                              });
+                            }}
+                            placeholder="e.g. Quantity"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[10px] font-bold text-gray-500">Validation</Label>
+                          <div className="flex items-center space-x-2 h-8">
+                            <Checkbox
+                              id={`req-${index}`}
+                              checked={field.required}
+                              onCheckedChange={(checked) =>
+                                updateField(index, {
+                                  ...field,
+                                  required: checked as boolean,
+                                })
+                              }
+                            />
+                            <label htmlFor={`req-${index}`} className="text-xs text-gray-600 font-medium">
+                              Is Required
+                            </label>
+                          </div>
+                        </div>
+                        <div className="space-y-1 col-span-2">
+                          <Label className="text-[10px] font-bold text-gray-500">Selectable Option Values (comma separated)</Label>
+                          <Input
+                            className="h-8 text-xs"
+                            value={field.values.join(", ")}
+                            onChange={(e) =>
+                              updateField(index, {
+                                ...field,
+                                values: e.target.value
+                                  .split(",")
+                                  .map((v) => v.trim()),
+                              })
+                            }
+                            placeholder="e.g. 50, 100, 200, 500"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {(currentCategory.fields || []).length === 0 && (
+                    <p className="text-[10px] text-gray-400 text-center py-2">No input fields added.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Pricing Matrix */}
+              <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+                <div className="flex justify-between items-center border-b pb-1.5">
+                  <h3 className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider flex items-center gap-1.5">
+                    <span className="w-1.5 h-3.5 bg-[#1C75BC] rounded-full inline-block"></span>
+                    Pricing Values Matrix
+                  </h3>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs border-[#1C75BC]/30 text-[#1C75BC] hover:bg-blue-50"
+                    onClick={generatePricingTemplate}
+                  >
+                    Reset Grid Values
+                  </Button>
+                </div>
+
+                {(() => {
+                  const selectFields = (currentCategory.fields || []).filter(
+                    (f) => f.type === "select"
+                  );
+                  const prices = currentCategory.pricing?.prices || {};
+
+                  if (selectFields.length === 0) {
+                    return (
+                      <p className="text-xs text-muted-foreground border p-3 rounded-lg text-center bg-white">
+                        Add Customer Input Fields above to display the pricing table values.
+                      </p>
+                    );
+                  }
+
+                  const fieldValues = selectFields.map((f) => f.values);
+                  let combinations: any[][] = [];
+                  try {
+                    combinations = cartesian(...fieldValues);
+                  } catch {
+                    combinations = [];
+                  }
+
+                  const getDeepValue = (obj: any, path: string[]) => {
+                    let current = obj;
+                    for (let i = 0; i < path.length; i++) {
+                      if (current === undefined || current === null)
+                        return undefined;
+                      current = current[path[i]];
+                    }
+                    return current;
+                  };
+
+                  const setDeepValue = (
+                    obj: any,
+                    path: string[],
+                    value: number
+                  ) => {
+                    const newObj = JSON.parse(JSON.stringify(obj));
+                    let current = newObj;
+                    for (let i = 0; i < path.length - 1; i++) {
+                      const key = path[i];
+                      if (!current[key]) current[key] = {};
+                      current = current[key];
+                    }
+                    current[path[path.length - 1]] = value;
+                    return newObj;
+                  };
+
+                  return (
+                    <div className="border bg-white rounded-lg overflow-x-auto shadow-inner">
+                      <Table>
+                        <TableHeader className="bg-slate-50">
+                          <TableRow>
+                            {selectFields.map((field) => (
+                              <TableHead key={field.id} className="text-xs font-semibold text-gray-700 py-2">
+                                {field.name}
+                              </TableHead>
+                            ))}
+                            <TableHead className="w-[120px] text-xs font-semibold text-gray-700 py-2">
+                              Price ($ AUD)
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {combinations.map((combo, idx) => (
+                            <TableRow key={idx} className="hover:bg-slate-50/50">
+                              {combo.map((val: string, valIdx: number) => (
+                                <TableCell key={valIdx} className="text-xs text-gray-800 py-2">
+                                  {val}
+                                </TableCell>
+                              ))}
+                              <TableCell className="py-2">
+                                <Input
+                                  type="number"
+                                  className="h-8 text-xs max-w-[100px]"
+                                  value={getDeepValue(prices, combo) || 0}
+                                  onChange={(e) => {
+                                    const newVal = parseFloat(e.target.value) || 0;
+                                    const newPrices = setDeepValue(
+                                      prices,
+                                      combo,
+                                      newVal
+                                    );
+                                    setCurrentCategory({
+                                      ...currentCategory,
+                                      pricing: {
+                                        ...currentCategory.pricing!,
+                                        prices: newPrices,
+                                        type: "table",
+                                      },
+                                    });
+                                  }}
+                                />
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                          {combinations.length === 0 && (
+                            <TableRow>
+                              <TableCell colSpan={selectFields.length + 1} className="text-center text-xs py-4 text-gray-400">
+                                Enter valid selectable options to build combinations.
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
-            {/* Pricing Configuration */}
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <h3 className="text-lg font-medium">Pricing Configuration</h3>
-                <Button
+            {/* Visualizer Preview Column */}
+            <div className="lg:col-span-5 flex flex-col justify-start items-center p-6 bg-[#E8F1F8]/30 rounded-2xl border border-blue-100/50 h-fit lg:sticky lg:top-0">
+              <h3 className="text-xs font-extrabold text-[#1C75BC] mb-6 flex items-center gap-2 tracking-widest uppercase">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </span>
+                Live Homepage Card Visualizer
+              </h3>
+              
+              {/* Card display mockup matching homepage */}
+              <div className="flex flex-col items-center w-full max-w-[320px] group select-none">
+                <div className="relative aspect-[4/3] w-full rounded-xl overflow-hidden border-2 border-[#1C75BC]/20 shadow-2xl shadow-blue-900/10 transition-all duration-500 bg-white transform hover:-translate-y-2">
+                  {currentCategory.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={currentCategory.image}
+                      alt={currentCategory.name || "Preview"}
+                      className="w-full h-full object-cover transition-transform duration-75"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-gradient-to-br from-blue-50 to-blue-100 flex items-center justify-center text-blue-300 flex-col gap-1">
+                      <IconPlus className="w-8 h-8 opacity-40 animate-pulse" />
+                      <span className="text-[10px] font-semibold tracking-wider">NO IMAGE</span>
+                    </div>
+                  )}
+                  <div className="absolute bottom-0 left-0 right-0 bg-[#0070c0]/95 backdrop-blur-sm text-white py-3 shadow-inner text-center text-xs font-bold tracking-wide">
+                    {currentCategory.name || "Untitled Category"}
+                  </div>
+                </div>
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={generatePricingTemplate}
+                  disabled
+                  className="mt-6 bg-gradient-to-r from-[#4A86E8] to-[#1C75BC] text-white rounded-full px-10 py-3.5 flex items-center gap-2 font-bold shadow-lg shadow-blue-500/20 opacity-80 text-xs tracking-wider"
                 >
-                  <IconPlus className="h-4 w-4 mr-1" /> Reset Pricing Table
-                </Button>
+                  Explore
+                </button>
               </div>
 
-              {(() => {
-                const selectFields = (currentCategory.fields || []).filter(
-                  (f) => f.type === "select",
-                );
-                const prices = currentCategory.pricing?.prices || {};
-
-                if (selectFields.length === 0) {
-                  return (
-                    <p className="text-sm text-muted-foreground border p-4 rounded-md">
-                      Add &quot;select&quot; fields in the Input Fields section to
-                      configure pricing tables.
-                    </p>
-                  );
-                }
-
-                // Generate Cartesian product of all field values
-                const fieldValues = selectFields.map((f) => f.values);
-                const combinations = cartesian(...fieldValues);
-
-                // Helper to get/set deep value
-                const getDeepValue = (obj: any, path: string[]) => {
-                  let current = obj;
-                  for (let i = 0; i < path.length; i++) {
-                    if (current === undefined || current === null)
-                      return undefined;
-                    current = current[path[i]];
-                  }
-                  return current;
-                };
-
-                const setDeepValue = (
-                  obj: any,
-                  path: string[],
-                  value: number,
-                ) => {
-                  const newObj = JSON.parse(JSON.stringify(obj));
-                  let current = newObj;
-                  for (let i = 0; i < path.length - 1; i++) {
-                    const key = path[i];
-                    if (!current[key]) current[key] = {};
-                    current = current[key];
-                  }
-                  current[path[path.length - 1]] = value;
-                  return newObj;
-                };
-
-                return (
-                  <div className="border rounded-md overflow-x-auto">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          {selectFields.map((field) => (
-                            <TableHead key={field.id}>{field.name}</TableHead>
-                          ))}
-                          <TableHead className="w-[150px]">Price</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {combinations.map((combo, idx) => (
-                          <TableRow key={idx}>
-                            {combo.map((val: string, valIdx: number) => (
-                              <TableCell key={valIdx}>{val}</TableCell>
-                            ))}
-                            <TableCell>
-                              <Input
-                                type="number"
-                                value={getDeepValue(prices, combo) || 0}
-                                onChange={(e) => {
-                                  const newVal = parseFloat(e.target.value);
-                                  const newPrices = setDeepValue(
-                                    prices,
-                                    combo,
-                                    newVal,
-                                  );
-                                  setCurrentCategory({
-                                    ...currentCategory,
-                                    pricing: {
-                                      ...currentCategory.pricing!,
-                                      prices: newPrices,
-                                      type: "table",
-                                    },
-                                  });
-                                }}
-                              />
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                );
-              })()}
+              <div className="mt-8 border-t border-blue-200/50 pt-6 w-full space-y-4">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-extrabold text-[#1C75BC] tracking-wider block uppercase">Specs Preview</span>
+                  <p className="text-xs font-bold text-gray-800">{currentCategory.specifications?.title || "No specs set"}</p>
+                  <p className="text-[11px] text-gray-500">{currentCategory.specifications?.details || "No specification details set."}</p>
+                </div>
+                <div className="space-y-1 border-t border-blue-200/30 pt-3">
+                  <span className="text-[10px] font-extrabold text-[#1C75BC] tracking-wider block uppercase">Description Preview</span>
+                  <p className="text-[11px] text-gray-500 italic line-clamp-3 leading-relaxed">
+                    &ldquo;{currentCategory.description || "Enter a category description to preview here."}&rdquo;
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
+          
+          <DialogFooter className="pt-4 border-t gap-2 sm:gap-0">
+            <Button variant="outline" className="rounded-xl font-bold" onClick={() => setIsDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleSave}>Save changes</Button>
+            <Button className="bg-[#1C75BC] hover:bg-[#155a8f] text-white font-bold rounded-xl" onClick={handleSave}>
+              Save Category changes
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

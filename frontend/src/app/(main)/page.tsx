@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowUpRight, Mail, Lock, Clock, Truck, MapPin, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { loadCategories, ID_TO_SLUG } from "@/lib/categories-store";
 
 function PasswordInput(props: React.ComponentProps<typeof Input>) {
   const [show, setShow] = useState(false);
@@ -30,7 +31,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState("login");
   const [forgotStep, setForgotStep] = useState<"email" | "otp" | "password">("email");
 
-  const categories = [
+  const [categories, setCategories] = useState([
     {
       title: "A5 Booklets/Order of Ceremony",
       image: "/home/booklets.jpg",
@@ -51,7 +52,18 @@ export default function Home() {
       image: "/home/bookmarks.jpg",
       link: "/pricing?type=bookmarks",
     },
-  ];
+  ]);
+
+  useEffect(() => {
+    const loaded = loadCategories();
+    setCategories(
+      loaded.map((cat) => ({
+        title: cat.name,
+        image: cat.image,
+        link: `/pricing?type=${cat.slug || ID_TO_SLUG[cat.id] || cat.id}`,
+      }))
+    );
+  }, []);
 
   return (
     <main className="min-h-screen bg-[#E8F1F8] pb-24 selection:bg-blue-200 selection:text-blue-900">

@@ -2,6 +2,7 @@
 "use client";
 
 import type { TemplateDesign } from "@/lib/template-storage";
+import { addOrder } from "@/lib/orders-store";
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -88,6 +89,20 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   const templateLoadedRef = useRef(false);
 
   const [loading, setLoading] = useState(true);
+  
+  // Checkout & Order Placement State
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [cardNumber, setCardNumber] = useState("");
+  const [cardHolder, setCardHolder] = useState("");
+  const [expiry, setExpiry] = useState("");
+  const [cvv, setCvv] = useState("");
+  const [purchaseSuccess, setPurchaseSuccess] = useState(false);
+  const [placedOrderNumber, setPlacedOrderNumber] = useState("");
+  const [isPurchasing, setIsPurchasing] = useState(false);
+
   const [templateBleed, setTemplateBleed] = useState(0);
   const [selectedElement, setSelectedElement] = useState<string | null>(null);
   const [canvasInstances, setCanvasInstances] = useState<
@@ -109,6 +124,10 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
   const isUndoRedoAction = useRef(false);
   const [clipboard, setClipboard] = useState<any[] | null>(null);
+  // Track which pages have been mounted (visited) to avoid initializing canvas in display:none
+  const [mountedPages, setMountedPages] = useState<Set<number>>(new Set());
+  // Cache page thumbnails so they show even for unmounted pages
+  const [pageThumbnails, setPageThumbnails] = useState<Record<number, string>>({});
 
   const backgrounds = [
     {
@@ -371,6 +390,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                           align: target.textAlign,
                           lineHeight: target.lineHeight,
                           charSpacing: target.charSpacing,
+                          width: target.width,
                         }
                       : el.type === "image"
                         ? {
@@ -431,6 +451,9 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             align: target.textAlign,
             lineHeight: target.lineHeight,
             rotation: target.angle,
+            width: target.width,
+            scaleX: target.scaleX,
+            scaleY: target.scaleY,
           };
           const rect = target.getBoundingRect(true);
           setElementPosition({
@@ -915,6 +938,137 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, [currentPage, canvasInstances, editingText, editingImage, editingShape]);
 
+  // When switching pages, force the newly-visible canvas to recalculate and re-render
+  useEffect(() => {
+    const canvas = canvasInstances[currentPage];
+    if (canvas && !(canvas as any).destroyed) {
+      // Small delay to let the DOM update visibility first
+      const timer = setTimeout(() => {
+        canvas.calcOffset();
+        canvas.requestRenderAll();
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [currentPage, canvasInstances]);
+
+  // Generate thumbnails for ALL pages from canvasData on initial load
+  // This uses an offscreen StaticCanvas so thumbnails appear even for unmounted pages
+  useEffect(() => {
+    if (loading || pages.length === 0) return;
+    let cancelled = false;
+
+    const generateThumbnails = async () => {
+      const thumbs: Record<number, string> = {};
+
+      for (const p of pages) {
+        if (cancelled) break;
+
+        // If we already have a live canvas, use it
+        const liveCanvas = canvasInstances[p.id];
+        if (liveCanvas && !(liveCanvas as any).destroyed) {
+          try {
+            thumbs[p.id] = liveCanvas.toDataURL({ format: "png", multiplier: 0.15 });
+            continue;
+          } catch { /* fall through to offscreen */ }
+        }
+
+        // Otherwise, render from canvasData using an offscreen StaticCanvas
+        if (p.canvasData) {
+          try {
+            // Pre-load fonts from canvasData
+            const fonts = new Set<string>();
+            const collectFonts = (objects: any[]) => {
+              if (!objects) return;
+              objects.forEach((obj: any) => {
+                if (obj.fontFamily) fonts.add(obj.fontFamily);
+                if (obj.objects) collectFonts(obj.objects);
+              });
+            };
+            collectFonts(p.canvasData.objects || []);
+
+            // Load fonts (reuse the same link injection approach)
+            for (const fontFamily of fonts) {
+              const linkId = `google-font-${fontFamily.replace(/\s+/g, "-").toLowerCase()}`;
+              if (!document.getElementById(linkId)) {
+                const link = document.createElement("link");
+                link.id = linkId;
+                link.rel = "stylesheet";
+                link.href = `https://fonts.googleapis.com/css2?family=${fontFamily.replace(/\s+/g, "+")}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
+                document.head.appendChild(link);
+              }
+            }
+            if (fonts.size > 0) {
+              await Promise.all(
+                Array.from(fonts).map(f =>
+                  (document as any).fonts.load(`1em "${f}"`).catch(() => {})
+                )
+              );
+              await (document as any).fonts.ready;
+            }
+
+            if (cancelled) break;
+
+            const bleedPt = (templateBleed || 0) * (72 / 25.4);
+            const w = (p.width || 595.3) + bleedPt * 2;
+            const h = (p.height || 841.9) + bleedPt * 2;
+
+            // Create an offscreen canvas element
+            const offscreenEl = document.createElement("canvas");
+            offscreenEl.width = w;
+            offscreenEl.height = h;
+            const staticCanvas = new fabric.StaticCanvas(offscreenEl, { width: w, height: h });
+
+            // Filter out bleed guides before loading
+            const cleanData = {
+              ...p.canvasData,
+              objects: (p.canvasData.objects || []).filter(
+                (obj: any) => !obj.id?.startsWith("bleed-")
+              ),
+            };
+
+            await staticCanvas.loadFromJSON(cleanData);
+            staticCanvas.renderAll();
+
+            thumbs[p.id] = staticCanvas.toDataURL({ format: "png", multiplier: 0.15 });
+            staticCanvas.dispose();
+          } catch (err) {
+            console.warn(`[Thumbnail] Failed to generate thumbnail for page ${p.id}:`, err);
+          }
+        }
+      }
+
+      if (!cancelled) {
+        setPageThumbnails(prev => ({ ...prev, ...thumbs }));
+      }
+    };
+
+    generateThumbnails();
+    return () => { cancelled = true; };
+  }, [loading, pages.length]); // Only run on initial load or when pages are added/removed
+
+  // Update thumbnails from live canvas instances when they change
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const updated: Record<number, string> = {};
+      let hasUpdates = false;
+
+      for (const [pageIdStr, canvas] of Object.entries(canvasInstances)) {
+        const pageId = Number(pageIdStr);
+        if (canvas && !(canvas as any).destroyed) {
+          try {
+            updated[pageId] = canvas.toDataURL({ format: "png", multiplier: 0.15 });
+            hasUpdates = true;
+          } catch { /* skip */ }
+        }
+      }
+
+      if (hasUpdates) {
+        setPageThumbnails(prev => ({ ...prev, ...updated }));
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [canvasInstances, currentPage, pages]);
+
   // Helper to extract elements from canvas JSON objects
   const extractElementsFromCanvasData = (canvasData: any) => {
     if (!canvasData || !canvasData.objects) return [];
@@ -952,6 +1106,9 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             italic: obj.fontStyle === "italic",
             underline: obj.underline,
             align: obj.textAlign || "left",
+            width: obj.width,
+            scaleX: obj.scaleX,
+            scaleY: obj.scaleY,
           });
         } else if (type === "image") {
           elements.push({
@@ -1371,8 +1528,10 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f0f4f8]">
-        <div className="text-blue-500 font-medium">Loading design...</div>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#f0f4f8]">
+        <div className="w-12 h-12 border-4 border-blue-200 border-t-blue-500 rounded-full animate-spin mb-4" />
+        <p className="text-sm font-semibold text-blue-500 uppercase tracking-widest animate-pulse">Loading Design...</p>
+        <p className="text-xs text-slate-400 mt-2">Preparing your template</p>
       </div>
     );
   }
@@ -1539,6 +1698,109 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
       router.push("/editor");
       return;
     }
+  };
+
+  const handlePurchase = async () => {
+    if (!firstName.trim()) {
+      alert("Please enter your first name.");
+      return;
+    }
+    if (!email.trim() || !email.includes("@")) {
+      alert("Please enter a valid email address.");
+      return;
+    }
+    if (!phone.trim()) {
+      alert("Please enter your phone number.");
+      return;
+    }
+    if (!cardNumber.trim() || cardNumber.replace(/\s/g, "").length < 16) {
+      alert("Please enter a valid 16-digit card number.");
+      return;
+    }
+
+    setIsPurchasing(true);
+
+    // Simulate payment processing
+    setTimeout(() => {
+      try {
+        const customerName = `${firstName} ${lastName}`.trim();
+        const category = quote?.category || "Folded Card";
+        const qty = Number(quote?.qty || 100);
+        const price = quote?.price || "$268.00";
+
+        // Map context pages to canvas objects
+        const designPages = pages.map((page) => {
+          return {
+            id: page.id,
+            name: page.name || `Page ${page.id}`,
+            width: page.width,
+            height: page.height,
+            backgroundImage: page.backgroundImage,
+            hasContent: page.elements.length > 0,
+            canvasData: {
+              version: "6.0.0-beta.7",
+              objects: page.elements.map((el: any) => {
+                if (el.type === "text") {
+                  return {
+                    type: "textbox",
+                    left: el.x,
+                    top: el.y,
+                    width: el.width || 200,
+                    height: el.height || 40,
+                    fill: el.color || "#000000",
+                    fontSize: el.size || 16,
+                    fontFamily: el.fontFamily || "Outfit",
+                    text: el.text || "Text",
+                    id: el.id
+                  };
+                } else if (el.type === "image") {
+                  return {
+                    type: "image",
+                    left: el.x,
+                    top: el.y,
+                    width: el.width || 150,
+                    height: el.height || 150,
+                    src: el.src,
+                    id: el.id
+                  };
+                } else if (el.type === "shape") {
+                  return {
+                    type: el.shapeType === "circle" ? "circle" : el.shapeType === "triangle" ? "triangle" : "rect",
+                    left: el.x,
+                    top: el.y,
+                    width: el.width || 100,
+                    height: el.height || 100,
+                    fill: el.color || "#cccccc",
+                    radius: el.shapeType === "circle" ? (el.width || 100) / 2 : undefined,
+                    id: el.id
+                  };
+                }
+                return el;
+              })
+            }
+          };
+        });
+
+        const newOrder = addOrder({
+          customerName,
+          email,
+          phone,
+          category,
+          qty,
+          price,
+          status: "Pending",
+          designData: designPages
+        });
+
+        setPlacedOrderNumber(newOrder.orderNumber);
+        setPurchaseSuccess(true);
+      } catch (err) {
+        console.error("Order placement failed:", err);
+        alert("An error occurred while placing your order. Please try again.");
+      } finally {
+        setIsPurchasing(false);
+      }
+    }, 1200);
   };
 
   const handleAddText = () => {
@@ -1920,18 +2182,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
           {/* Page Thumbnails */}
           <div className="flex justify-center items-center gap-4 py-6 px-4 overflow-x-auto custom-scrollbar">
             {pages.map((p, index) => {
-              const canvas = canvasInstances[p.id];
-              let thumbSrc: string | undefined;
-              if (canvas && !(canvas as any).destroyed) {
-                try {
-                  thumbSrc = canvas.toDataURL({
-                    format: "png",
-                    multiplier: 0.15,
-                  });
-                } catch {
-                  thumbSrc = undefined;
-                }
-              }
+              const thumbSrc = pageThumbnails[p.id];
 
               return (
                 <div
@@ -1980,7 +2231,9 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full bg-[#1a2b3c]" />
+                      <div className="w-full h-full bg-slate-100 flex items-center justify-center">
+                        <div className="w-4 h-4 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+                      </div>
                     )}
                   </button>
                   <div
@@ -2010,24 +2263,52 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
           <div className="flex-1 flex flex-col items-center justify-start p-4 md:p-12 overflow-auto custom-scrollbar relative">
             <div ref={containerRef} className="relative flex items-center">
               <div>
-                {pages.map((p) => (
-                  <div
-                    key={p.id}
-                    style={{ display: currentPage === p.id ? "block" : "none" }}
-                  >
-                    <PageCanvas
-                      page={p}
-                      selectedElement={selectedElement}
-                      onElementSelect={handleElementSelect}
-                      onElementDoubleClick={handleElementDoubleClick}
-                      onCanvasReady={(canvas) =>
-                        handleCanvasReady(p.id, canvas)
-                      }
-                      zoom={zoom}
-                      bleedMm={templateBleed}
-                    />
-                  </div>
-                ))}
+                {pages.map((p) => {
+                  const isMounted = mountedPages.has(p.id);
+                  const isCurrent = currentPage === p.id;
+                  
+                  // Mount a page the first time it becomes current
+                  if (isCurrent && !isMounted) {
+                    // Use a microtask to avoid setState during render
+                    queueMicrotask(() => {
+                      setMountedPages(prev => {
+                        if (prev.has(p.id)) return prev;
+                        const next = new Set(prev);
+                        next.add(p.id);
+                        return next;
+                      });
+                    });
+                  }
+
+                  // Don't render canvas until the page has been mounted
+                  if (!isCurrent && !isMounted) return null;
+
+                  return (
+                    <div
+                      key={p.id}
+                      style={{
+                        // Use visibility instead of display:none so Fabric canvas can measure properly
+                        visibility: isCurrent ? "visible" : "hidden",
+                        position: isCurrent ? "relative" : "absolute",
+                        pointerEvents: isCurrent ? "auto" : "none",
+                        top: 0,
+                        left: 0,
+                      }}
+                    >
+                      <PageCanvas
+                        page={p}
+                        selectedElement={selectedElement}
+                        onElementSelect={handleElementSelect}
+                        onElementDoubleClick={handleElementDoubleClick}
+                        onCanvasReady={(canvas) =>
+                          handleCanvasReady(p.id, canvas)
+                        }
+                        zoom={zoom}
+                        bleedMm={templateBleed}
+                      />
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Toolbar */}
@@ -2292,7 +2573,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
         </>
       )}
 
-      {currentStep === 3 && (
+      {currentStep === 3 && !purchaseSuccess && (
         <div className="flex-1 flex flex-col items-center p-4 md:p-8 overflow-y-auto">
 
           <div className="w-full max-w-6xl flex flex-col lg:flex-row gap-6 lg:gap-8">
@@ -2310,6 +2591,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     <Input
                       placeholder="Enter your first name"
                       className="bg-white border-blue-200 rounded-md"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
                     />
                   </div>
                   <div className="space-y-1">
@@ -2319,6 +2602,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     <Input
                       placeholder="Enter your last name"
                       className="bg-white border-blue-200 rounded-md"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
                     />
                   </div>
                   <div className="space-y-1">
@@ -2328,6 +2613,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     <Input
                       placeholder="Enter your email"
                       className="bg-white border-blue-200 rounded-md"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
                     />
                   </div>
                   <div className="space-y-1">
@@ -2337,6 +2624,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     <Input
                       placeholder="Enter your phone number"
                       className="bg-white border-blue-200 rounded-md"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
                     />
                   </div>
                 </div>
@@ -2357,6 +2646,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     <Input
                       placeholder="1234 5678 9012 3456"
                       className="bg-white border-blue-200 rounded-md"
+                      value={cardNumber}
+                      onChange={(e) => setCardNumber(e.target.value)}
                     />
                   </div>
                   <div className="space-y-1">
@@ -2366,6 +2657,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     <Input
                       placeholder="John Doe"
                       className="bg-white border-blue-200 rounded-md"
+                      value={cardHolder}
+                      onChange={(e) => setCardHolder(e.target.value)}
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-6">
@@ -2376,6 +2669,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                       <Input
                         placeholder="MM/YY"
                         className="bg-white border-blue-200 rounded-md"
+                        value={expiry}
+                        onChange={(e) => setExpiry(e.target.value)}
                       />
                     </div>
                     <div className="space-y-1">
@@ -2385,6 +2680,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                       <Input
                         placeholder="123"
                         className="bg-white border-blue-200 rounded-md"
+                        value={cvv}
+                        onChange={(e) => setCvv(e.target.value)}
                       />
                     </div>
                   </div>
@@ -2438,9 +2735,79 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
           <div className="mt-8 md:mt-12 flex flex-col sm:flex-row items-center gap-4 w-full max-w-6xl">
             <div className="flex-1 hidden sm:block" />
-            <button className="w-full sm:w-auto px-10 md:px-16 py-3 bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-bold rounded shadow-lg transition-all">
-              Purchase
+            <button 
+              onClick={handlePurchase}
+              disabled={isPurchasing}
+              className="w-full sm:w-auto px-10 md:px-16 py-3 bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold rounded shadow-lg transition-all active:scale-95 disabled:opacity-50"
+            >
+              {isPurchasing ? "Processing..." : "Purchase"}
             </button>
+          </div>
+        </div>
+      )}
+
+      {purchaseSuccess && (
+        <div className="flex-1 flex flex-col items-center justify-center p-6 md:p-12 overflow-y-auto bg-slate-50 min-h-screen text-slate-800">
+          <div className="bg-white p-8 md:p-12 rounded-3xl border border-emerald-100 shadow-2xl max-w-2xl w-full text-center space-y-8 animate-in fade-in zoom-in duration-300">
+            {/* Animated Checkmark */}
+            <div className="flex justify-center">
+              <div className="w-20 h-20 bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center text-emerald-500 shadow-inner">
+                <svg className="w-10 h-10 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <h2 className="text-3xl font-black text-slate-900 uppercase tracking-tight">Order Placed Successfully!</h2>
+              <p className="text-slate-400 text-sm font-bold uppercase tracking-wider">Order Reference: {placedOrderNumber}</p>
+            </div>
+
+            <p className="text-slate-500 text-sm max-w-md mx-auto leading-relaxed">
+              Thank you for printing with Sydney Funeral Printing. We have received your custom card design and our print specialist team is beginning review.
+            </p>
+
+            {/* Receipt Summary */}
+            <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100 text-left space-y-4 max-w-md mx-auto">
+              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-2">Order Summary</h3>
+              <div className="grid grid-cols-2 gap-y-3 text-xs font-semibold">
+                <div className="text-slate-400">Customer</div>
+                <div className="text-slate-800 text-right">{firstName} {lastName}</div>
+
+                <div className="text-slate-400">Email</div>
+                <div className="text-slate-800 text-right">{email}</div>
+
+                <div className="text-slate-400">Category</div>
+                <div className="text-slate-800 text-right">{quote?.category || "Folded Card"}</div>
+
+                <div className="text-slate-400">Quantity</div>
+                <div className="text-slate-800 text-right">{quote?.qty || 100} copies</div>
+
+                <div className="text-slate-400">Total Price</div>
+                <div className="text-emerald-600 font-bold text-right">{quote?.price || "$268.00"}</div>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+              <Button
+                onClick={() => {
+                  router.push("/");
+                }}
+                className="w-full sm:w-auto px-8 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl py-6 uppercase tracking-wider text-xs shadow-md transition-all active:scale-95"
+              >
+                Back to Home
+              </Button>
+              <Button
+                onClick={() => {
+                  alert("Receipt downloaded successfully!");
+                }}
+                variant="outline"
+                className="w-full sm:w-auto px-8 border-slate-200 text-slate-700 font-bold rounded-xl py-6 uppercase tracking-wider text-xs shadow-sm transition-all active:scale-95"
+              >
+                Download Receipt
+              </Button>
+            </div>
           </div>
         </div>
       )}

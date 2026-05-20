@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
 import { Download, FileUp, FileText, Settings2, Trash2 } from "lucide-react";
@@ -16,12 +17,44 @@ interface TopMenuBarProps {
 
 export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF, onClear, unit, onUnitChange }: TopMenuBarProps) {
   const router = useRouter();
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const orderId = localStorage.getItem("admin_editing_order_id");
+      if (orderId) {
+        try {
+          const stored = localStorage.getItem("sfp_orders");
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            const order = parsed.find((o: any) => o.id === orderId);
+            if (order) {
+              setEditingOrderId(order.orderNumber);
+              return;
+            }
+          }
+        } catch (e) {
+          console.error(e);
+        }
+        setEditingOrderId(orderId);
+      }
+    }
+  }, []);
+
   return (
     <div className="h-12 bg-white border-b border-[#D1E1EF] flex items-center px-4 justify-between shadow-sm z-50">
       {/* Logo Area */}
       <div className="flex items-center gap-3">
         <button 
-          onClick={() => router.back()}
+          onClick={() => {
+            if (editingOrderId && window.confirm("Are you sure you want to exit? Any unsaved changes to this order will be lost.")) {
+              localStorage.removeItem("admin_editing_order_id");
+              localStorage.removeItem("admin_editor_design");
+              router.push("/admin/orders");
+            } else {
+              router.back();
+            }
+          }}
           className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors text-slate-500 hover:text-slate-800 flex items-center gap-1 group mr-2"
         >
           <IconArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
@@ -32,15 +65,19 @@ export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF, onClear,
         </div>
         <div className="flex flex-col">
           <span className="text-sm font-bold text-slate-800 tracking-tight leading-none uppercase">Admin Designer</span>
-          <span className="text-[10px] text-slate-400 font-medium tracking-wide">TEMPLATE V1.2.0</span>
+          <span className="text-[10px] text-slate-400 font-medium tracking-wide">
+            {editingOrderId ? `ORDER EDIT: ${editingOrderId}` : "TEMPLATE V1.2.0"}
+          </span>
         </div>
       </div>
 
       {/* Project Status */}
       <div className="flex items-center gap-4">
         <div className="flex items-center gap-2 px-3 py-1 bg-slate-50 border border-[#D1E1EF] rounded-full">
-          <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
-          <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Design Active</span>
+          <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${editingOrderId ? "bg-amber-500" : "bg-green-500"}`} />
+          <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+            {editingOrderId ? "Editing Order" : "Design Active"}
+          </span>
         </div>
 
         <div className="flex items-center gap-1 border-r border-[#D1E1EF] pr-4 mr-2">

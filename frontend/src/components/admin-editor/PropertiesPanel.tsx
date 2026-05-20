@@ -158,6 +158,21 @@ export function PropertiesPanel({
 
   const [activeTab, setActiveTab] = useState<"design" | "layers" | "tools">("design");
 
+  useEffect(() => {
+    const loadAllFontsForPreview = () => {
+      const families = GOOGLE_FONTS_LIB.map(f => `${f.name.replace(/\s+/g, '+')}`).join('&family=');
+      const linkId = 'google-fonts-preview-all';
+      if (!document.getElementById(linkId)) {
+        const link = document.createElement('link');
+        link.id = linkId;
+        link.rel = 'stylesheet';
+        link.href = `https://fonts.googleapis.com/css2?family=${families}&display=swap`;
+        document.head.appendChild(link);
+      }
+    };
+    loadAllFontsForPreview();
+  }, []);
+
   const getUnitFactors = (u: 'mm' | 'px' | 'pt') => {
     switch (u) {
       case 'mm': return { label: 'mm', factor: 25.4 / 72 };
@@ -446,8 +461,8 @@ export function PropertiesPanel({
   };
 
   const handleFontChange = async (font: string) => {
-    await loadGoogleFont(font);
     updateProperty("fontFamily", font);
+    await loadGoogleFont(font);
   };
 
   return (

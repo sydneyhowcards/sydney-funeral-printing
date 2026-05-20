@@ -46,6 +46,7 @@ export default function FabricCanvas({
     // Cleanup on unmount
     return () => {
       if (onCanvasUnmount) onCanvasUnmount();
+      (canvas as any)._isDisposed = true;
       canvas.dispose();
       fabricCanvasRef.current = null;
     };
@@ -54,7 +55,7 @@ export default function FabricCanvas({
 
   // Handle resizing and zooming
   useEffect(() => {
-    if (fabricCanvasRef.current) {
+    if (fabricCanvasRef.current && !(fabricCanvasRef.current as any)._isDisposed) {
       fabricCanvasRef.current.setDimensions({ 
         width: width * zoom, 
         height: height * zoom 

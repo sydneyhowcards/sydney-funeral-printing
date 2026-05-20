@@ -20,6 +20,9 @@ export interface TextElement extends BaseElement {
   align: 'left' | 'center' | 'right' | 'justify';
   lineHeight?: number;
   charSpacing?: number;
+  width?: number;
+  scaleX?: number;
+  scaleY?: number;
 }
 
 export interface ImageElement extends BaseElement {

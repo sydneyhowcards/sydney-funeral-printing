@@ -95,41 +95,86 @@ const categoriesInfo: Record<string, CategoryInfo> = {
   }
 };
 
+import { loadCategories, Category } from "@/lib/categories-store";
+
 function PricingContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { setQuote } = useEditor();
-  const typeParam = (searchParams.get("type") || "booklets") as keyof typeof categoriesInfo;
+  const typeParam = (searchParams.get("type") || "booklets");
   
-  const info = categoriesInfo[typeParam] || categoriesInfo.booklets;
-  
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [info, setInfo] = useState<CategoryInfo | null>(null);
   const [selection, setSelection] = useState({
     pages: "",
     qty: ""
   });
   const [price, setPrice] = useState<number | null>(null);
-  const [displayImage, setDisplayImage] = useState(info.image);
+  const [displayImage, setDisplayImage] = useState("");
 
   useEffect(() => {
-    setDisplayImage(info.image);
-    setSelection({ pages: "", qty: "" });
-    setPrice(null);
-  }, [typeParam, info.image]);
+    setCategories(loadCategories());
+  }, []);
 
   useEffect(() => {
+    if (categories.length === 0) return;
+
+    const cat = categories.find(c => c.slug === typeParam || c.id === typeParam) || 
+                categories.find(c => c.slug === "booklets" || c.id === "cat-001");
+
+    if (cat) {
+      const pageField = cat.fields.find(f => f.key === "pages" || f.key === "page");
+      const qtyField = cat.fields.find(f => f.key === "quantity" || f.key === "qty");
+
+      const categoryInfo: CategoryInfo = {
+        title: cat.name,
+        subTitle: cat.specifications?.title || "Product Size",
+        dimensions: cat.specifications?.details || "",
+        paper: cat.name.toLowerCase().includes("booklet") ? "Printed on 150gsm paper" : 
+               cat.name.toLowerCase().includes("folded") ? "Printed on premium 300gsm cardstock" :
+               cat.name.toLowerCase().includes("flat") ? "Printed on high-quality 300gsm silk card" : 
+               "Printed on 350gsm card and laminated",
+        requirements: cat.features?.[0] || "Select options to preview price.",
+        sideText: cat.longDescription || cat.description,
+        image: cat.image,
+        subImages: [cat.image, "/home/floral-booklet.png", "/home/folded-memorial.png"],
+        options: {
+          pages: pageField ? pageField.values : undefined,
+          quantities: qtyField ? qtyField.values : ["50", "100", "200", "500", "1000"]
+        },
+        pricing: cat.pricing?.prices || {}
+      };
+
+      setInfo(categoryInfo);
+      setDisplayImage(cat.image);
+      setSelection({ pages: "", qty: "" });
+      setPrice(null);
+    }
+  }, [categories, typeParam]);
+
+  useEffect(() => {
+    if (!info) return;
     if (selection.qty && (typeParam !== "booklets" || selection.pages)) {
       let calculatedPrice = 0;
       if (typeParam === "booklets") {
-        const data = info.pricing[selection.pages as keyof typeof info.pricing];
-        calculatedPrice = (data as any)[parseInt(selection.qty)] || 0;
+        const data = info.pricing[selection.pages];
+        calculatedPrice = data ? data[selection.qty] || 0 : 0;
       } else {
-        calculatedPrice = (info.pricing as any)[parseInt(selection.qty)] || 0;
+        calculatedPrice = info.pricing[selection.qty] || 0;
       }
       setPrice(calculatedPrice);
     } else {
       setPrice(null);
     }
-  }, [selection, typeParam, info.pricing]);
+  }, [selection, typeParam, info]);
+
+  if (!info) {
+    return (
+      <div className="flex items-center justify-center p-40">
+        <div className="w-12 h-12 border-4 border-[#1C75BC]/20 border-t-[#1C75BC] rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="container mx-auto max-w-7xl px-4 py-12 selection:bg-blue-200">
