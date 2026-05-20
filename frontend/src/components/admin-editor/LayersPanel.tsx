@@ -207,9 +207,13 @@ export function LayersPanel({ canvas }: LayersPanelProps) {
       lockRotation: !isLocked,
       lockScalingX: !isLocked,
       lockScalingY: !isLocked,
+      selectable: isLocked,   // inverse: unlock → selectable, lock → not selectable
+      evented: isLocked,
     });
     canvas?.requestRenderAll();
     setObjects([...(canvas?.getObjects() || [])].reverse());
+    // Fire object:modified so syncState persists the lock change to localStorage
+    canvas?.fire("object:modified", { target: obj } as any);
   };
 
   const getObjectName = (obj: fabric.Object, index: number) => {

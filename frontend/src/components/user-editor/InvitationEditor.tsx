@@ -104,6 +104,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   const [isPurchasing, setIsPurchasing] = useState(false);
 
   const [templateBleed, setTemplateBleed] = useState(0);
+  const [showBleedGuides, setShowBleedGuides] = useState(true);
   const [selectedElement, setSelectedElement] = useState<string | null>(null);
   const [canvasInstances, setCanvasInstances] = useState<
     Record<number, fabric.Canvas>
@@ -1109,6 +1110,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             width: obj.width,
             scaleX: obj.scaleX,
             scaleY: obj.scaleY,
+            locked: !!obj.lockMovementX,
           });
         } else if (type === "image") {
           elements.push({
@@ -1123,6 +1125,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             brightness: 100,
             contrast: 100,
             saturation: 100,
+            locked: !!obj.lockMovementX,
           });
         } else if (type === "group") {
           elements.push({
@@ -1132,6 +1135,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             top: obj.top,
             width: obj.width * (obj.scaleX || 1),
             height: obj.height * (obj.scaleY || 1),
+            locked: !!obj.lockMovementX,
           });
         } else {
           elements.push({
@@ -1139,6 +1143,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             type: type,
             left: obj.left,
             top: obj.top,
+            locked: !!obj.lockMovementX,
           });
         }
 
@@ -1207,12 +1212,34 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
         const response = await fetch("/project/project.json");
         const data = await response.json();
         if (data.pages) {
+          const bleedMm = data.bleed || 0;
+          setTemplateBleed(bleedMm);
+          if (data.unit) {
+            setUnit(data.unit.toLowerCase() as any);
+          }
+
           const initializedPages = data.pages.map((p: any) => {
-            if (!p.elements && p.canvasData && p.canvasData.objects) {
-              const elements = extractElementsFromCanvasData(p.canvasData);
-              return { ...p, elements };
+            const elements = p.elements || extractElementsFromCanvasData(p.canvasData);
+
+            // Filter out bleed guide objects from canvasData
+            let cleanedCanvasData = p.canvasData;
+            if (cleanedCanvasData && cleanedCanvasData.objects) {
+              cleanedCanvasData = {
+                ...cleanedCanvasData,
+                objects: cleanedCanvasData.objects.filter(
+                  (obj: any) => !obj.id?.startsWith('bleed-')
+                ),
+              };
             }
-            return p;
+
+            return {
+              ...p,
+              elements,
+              canvasData: cleanedCanvasData,
+              width: p.width,
+              height: p.height,
+              backgroundColor: p.canvasData?.background || "#ffffff",
+            };
           });
 
           if (initializedPages.length > 0) {
@@ -2305,6 +2332,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                         }
                         zoom={zoom}
                         bleedMm={templateBleed}
+                        showBleedGuides={showBleedGuides}
                       />
                     </div>
                   );
@@ -2451,6 +2479,19 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                       <ZoomIn className="w-4 h-4 text-gray-600" />
                     </button>
                   </div>
+                  {templateBleed > 0 && (
+                    <div className="h-10 px-3 rounded-md border border-gray-200 bg-white flex items-center justify-between text-sm text-gray-700 mt-1 select-none">
+                      <label className="flex items-center gap-2 cursor-pointer w-full">
+                        <input
+                          type="checkbox"
+                          checked={showBleedGuides}
+                          onChange={(e) => setShowBleedGuides(e.target.checked)}
+                          className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                        />
+                        <span className="text-xs font-semibold text-gray-700">Show Bleed Guides ({templateBleed}mm)</span>
+                      </label>
+                    </div>
+                  )}
                 </div>
 
                 <div className="px-3 py-2 text-[11px] font-semibold text-gray-500 border-y border-gray-100 uppercase tracking-wide bg-gray-50/50">

@@ -38,6 +38,7 @@ interface PageCanvasProps {
   zoom?: number;
   /** Bleed value in mm. 0 = no bleed. Defaults to 0. */
   bleedMm?: number;
+  showBleedGuides?: boolean;
 }
 
 export function PageCanvas({
@@ -48,6 +49,7 @@ export function PageCanvas({
   onCanvasReady,
   zoom = 1,
   bleedMm = 0,
+  showBleedGuides = true,
 }: PageCanvasProps) {
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const fabricCanvasRef = useRef<fabric.Canvas | null>(null);
@@ -212,13 +214,22 @@ export function PageCanvas({
                 obj.set("id", obj.id);
               }
 
+              // Check lock from raw JSON AND from the live Fabric object
+              // (Fabric's loadFromJSON restores lockMovementX on the instance)
+              const isJsonLocked = !!jsonObj.lockMovementX || !!obj.lockMovementX;
               obj.set({
-                hasControls: jsonObj.selectable !== false,
+                hasControls: !isJsonLocked && jsonObj.selectable !== false,
                 lockScalingFlip: true,
                 editable: false,
                 // Respect lock properties from JSON
-                selectable: jsonObj.selectable !== false,
-                evented: jsonObj.evented !== false,
+                selectable: !isJsonLocked && jsonObj.selectable !== false,
+                evented: !isJsonLocked && jsonObj.evented !== false,
+                // Preserve lock state set in the admin editor
+                lockMovementX: isJsonLocked,
+                lockMovementY: isJsonLocked,
+                lockRotation: isJsonLocked,
+                lockScalingX: isJsonLocked,
+                lockScalingY: isJsonLocked,
               });
 
               styleControls(obj);
@@ -637,6 +648,19 @@ export function PageCanvas({
             }
           }
 
+          // Sync lock state from element
+          const isLocked = !!el.locked;
+          obj.set({
+            lockMovementX: isLocked,
+            lockMovementY: isLocked,
+            lockRotation: isLocked,
+            lockScalingX: isLocked,
+            lockScalingY: isLocked,
+            selectable: !isLocked,
+            evented: !isLocked,
+          });
+          needsRender = true;
+
           if (
             el.type === "text" ||
             el.type === "IText" ||
@@ -832,7 +856,14 @@ export function PageCanvas({
               scaleY: el.scaleY || 1,
               angle: el.rotation || 0,
               width: el.width || 200,
-            });
+              lockMovementX: !!el.locked,
+              lockMovementY: !!el.locked,
+              lockRotation: !!el.locked,
+              lockScalingX: !!el.locked,
+              lockScalingY: !!el.locked,
+              selectable: !el.locked,
+              evented: !el.locked,
+            } as any);
             styleControls(textObj);
             canvas.add(textObj);
             needsRender = true;
@@ -852,7 +883,14 @@ export function PageCanvas({
                   angle: el.rotation || 0,
                   scaleX: el.scaleX || el.width / imgElement.width || 1,
                   scaleY: el.scaleY || el.height / imgElement.height || 1,
-                });
+                  lockMovementX: !!el.locked,
+                  lockMovementY: !!el.locked,
+                  lockRotation: !!el.locked,
+                  lockScalingX: !!el.locked,
+                  lockScalingY: !!el.locked,
+                  selectable: !el.locked,
+                  evented: !el.locked,
+                } as any);
 
                 styleControls(imageObj);
                 canvas.add(imageObj);
@@ -871,6 +909,13 @@ export function PageCanvas({
               angle: el.rotation || 0,
               scaleX: el.scaleX || 1,
               scaleY: el.scaleY || 1,
+              lockMovementX: !!el.locked,
+              lockMovementY: !!el.locked,
+              lockRotation: !!el.locked,
+              lockScalingX: !!el.locked,
+              lockScalingY: !!el.locked,
+              selectable: !el.locked,
+              evented: !el.locked,
             };
 
             if (el.shapeType === "rect") {
@@ -980,9 +1025,9 @@ export function PageCanvas({
       <canvas ref={canvasEl} />
 
       {/* Bleed/Trim Guide Overlay */}
-      {showBleedGuide && (
+      {showBleedGuides && bleedMm > 0 && (
         <div 
-          className="absolute pointer-events-none border-2 border-dashed border-red-500/60 z-50 animate-pulse"
+          className={`absolute pointer-events-none border-2 border-dashed border-red-500/60 z-50 ${showBleedGuide ? 'animate-pulse' : ''}`}
           style={{
             left: bleedPt,
             top: bleedPt,

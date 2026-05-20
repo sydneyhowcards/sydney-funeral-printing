@@ -3,6 +3,8 @@ export interface BaseElement {
   visible?: boolean;
   opacity?: number;
   rotation?: number;
+  /** When true the element cannot be moved, scaled or rotated in the user editor */
+  locked?: boolean;
 }
 
 
