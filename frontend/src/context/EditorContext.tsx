@@ -23,6 +23,7 @@ interface EditorContextType {
   setUnit: React.Dispatch<React.SetStateAction<'mm' | 'px' | 'pt'>>;
   quote: { category: string; pages?: string; qty: string; price: string } | null;
   setQuote: React.Dispatch<React.SetStateAction<{ category: string; pages?: string; qty: string; price: string } | null>>;
+  isInitialized: boolean;
 }
 
 const EditorContext = createContext<EditorContextType | undefined>(undefined);
@@ -39,6 +40,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
   });
   const [unit, setUnit] = useState<'mm' | 'px' | 'pt'>('mm');
   const [quote, setQuote] = useState<{ category: string; pages?: string; qty: string; price: string } | null>(null);
+  const [isInitialized, setIsInitialized] = useState(false);
 
   // When an external source (template) has loaded pages, skip the async init
   const externallyLoadedRef = useRef(false);
@@ -51,14 +53,20 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
     const initialize = async () => {
       // If pages were already loaded externally (e.g. from an admin template),
       // don't overwrite them with old saved state.
-      if (externallyLoadedRef.current) return;
+      if (externallyLoadedRef.current) {
+        setIsInitialized(true);
+        return;
+      }
 
       // Try IndexedDB first
       try {
         const saved = await getFromDB("editor-state");
 
         // Re-check after await — template loading may have happened while we waited
-        if (externallyLoadedRef.current) return;
+        if (externallyLoadedRef.current) {
+          setIsInitialized(true);
+          return;
+        }
 
         if (saved) {
           if (saved.selectedBackground) setSelectedBackground(saved.selectedBackground);
@@ -67,6 +75,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
           }
           if (saved.currentPage) setCurrentPage(saved.currentPage);
           if (saved.quote) setQuote(saved.quote);
+          setIsInitialized(true);
           return;
         }
       } catch (e) {
@@ -74,7 +83,10 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
       }
 
       // Re-check after catch
-      if (externallyLoadedRef.current) return;
+      if (externallyLoadedRef.current) {
+        setIsInitialized(true);
+        return;
+      }
 
       // Fallback to localStorage
       const legacySaved = localStorage.getItem("editor-state");
@@ -86,6 +98,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
             setPages(state.pages);
           }
           if (state.currentPage) setCurrentPage(state.currentPage);
+          if (state.quote) setQuote(state.quote);
         } catch (e) {
           console.error("Failed to load editor state from localStorage", e);
         }
@@ -99,6 +112,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
           height: 841.9, // A4 at 72 DPI
         }]);
       }
+      setIsInitialized(true);
     };
 
     initialize();
@@ -143,6 +157,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
         setUnit,
         quote,
         setQuote,
+        isInitialized,
       }}
     >
       {children}

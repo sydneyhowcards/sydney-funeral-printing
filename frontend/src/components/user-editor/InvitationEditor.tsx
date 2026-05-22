@@ -45,6 +45,7 @@ import {
   Sun,
   Minus,
   Settings2,
+  Sparkles,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,24 @@ import { PageCanvas } from "./PageCanvas";
 import { TextEditModal } from "./TextEditModal";
 import { CloudUploadModal } from "./CloudUploadModal";
 import { ShapeEditModal } from "./ShapeEditModal";
+
+const backgrounds = [
+  {
+    id: "upload",
+    name: "Upload your own",
+    color: "bg-white",
+    isUpload: true,
+  },
+  { id: "plane", name: "Plane/Blank", color: "bg-[#76b86e]" },
+  { id: "floral1", name: "Floral/Blossom 1", color: "bg-[#413f4d]" },
+  { id: "floral2", name: "Floral/Blossom 2", color: "bg-[#f2eee5]" },
+  { id: "classic", name: "Classic", color: "bg-white" },
+  { id: "ornate", name: "Ornate", color: "bg-[#fcf8f3]" },
+  { id: "clouds", name: "Clouds", color: "bg-[#e6f3f7]" },
+  { id: "mountains", name: "Mountains", color: "bg-[#8fa0ab]" },
+  { id: "garden", name: "Garden", color: "bg-[#d4e8d2]" },
+  { id: "rainbow", name: "Rainbow", color: "bg-[#fde2e4]" },
+];
 
 interface InvitationEditorProps {
   /** Admin-saved template design to initialize from */
@@ -83,12 +102,36 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     unit,
     setUnit,
     quote,
+    isInitialized,
   } = useEditor();
 
   // Track whether we loaded from a template (so sync effect can behave differently)
   const templateLoadedRef = useRef(false);
 
   const [loading, setLoading] = useState(true);
+  const [isReviewMode, setIsReviewMode] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<"Saved" | "Saving...">("Saved");
+
+  useEffect(() => {
+    if (loading) return;
+    setSaveStatus("Saving...");
+    const timer = setTimeout(() => {
+      setSaveStatus("Saved");
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [pages, selectedBackground, currentPage, loading]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (saveStatus === "Saving...") {
+        e.preventDefault();
+        e.returnValue = "You have unsaved changes. Are you sure you want to leave?";
+        return e.returnValue;
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [saveStatus]);
   
   // Checkout & Order Placement State
   const [firstName, setFirstName] = useState("");
@@ -129,24 +172,6 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   const [mountedPages, setMountedPages] = useState<Set<number>>(new Set());
   // Cache page thumbnails so they show even for unmounted pages
   const [pageThumbnails, setPageThumbnails] = useState<Record<number, string>>({});
-
-  const backgrounds = [
-    {
-      id: "upload",
-      name: "Upload your own",
-      color: "bg-white",
-      isUpload: true,
-    },
-    { id: "plane", name: "Plane/Blank", color: "bg-[#76b86e]" },
-    { id: "floral1", name: "Floral/Blossom 1", color: "bg-[#413f4d]" },
-    { id: "floral2", name: "Floral/Blossom 2", color: "bg-[#f2eee5]" },
-    { id: "classic", name: "Classic", color: "bg-white" },
-    { id: "ornate", name: "Ornate", color: "bg-[#fcf8f3]" },
-    { id: "clouds", name: "Clouds", color: "bg-[#e6f3f7]" },
-    { id: "mountains", name: "Mountains", color: "bg-[#8fa0ab]" },
-    { id: "garden", name: "Garden", color: "bg-[#d4e8d2]" },
-    { id: "rainbow", name: "Rainbow", color: "bg-[#fde2e4]" },
-  ];
 
   const handleZoomIn = useCallback(() => {
     setZoom((prev) => Math.min(prev + 0.1, 5));
@@ -1158,6 +1183,9 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   };
 
   useEffect(() => {
+    // If context isn't initialized yet, and we don't have a template, wait!
+    if (!template && !isInitialized) return;
+
     // If a template is provided, initialize from it
     if (template) {
       const bleedMm = template.bleed || 0;
@@ -1206,6 +1234,20 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
       return;
     }
 
+    // Check if we already have a loaded/saved project in the context
+    // This avoids fetching project.json and overwriting our saved edits on refresh!
+    const isNewProject = pages.length === 0 || (pages.length === 1 && (pages[0].elements?.length || 0) === 0 && !pages[0].canvasData);
+    if (!isNewProject) {
+      if (historyState.history.length === 0) {
+        setHistoryState({
+          history: [JSON.stringify(pages)],
+          index: 0,
+        });
+      }
+      setLoading(false);
+      return;
+    }
+
     // Fallback: load from static project.json
     const loadProject = async () => {
       try {
@@ -1232,13 +1274,28 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
               };
             }
 
+            let pageBg = p.canvasData?.background || "#ffffff";
+            if (selectedBackground) {
+              const matchedBg = backgrounds.find(b => b.id === selectedBackground);
+              if (matchedBg && !matchedBg.isUpload) {
+                pageBg = matchedBg.color?.match(/#\w+/)?.[0] || pageBg;
+              }
+            }
+
+            if (cleanedCanvasData) {
+              cleanedCanvasData = {
+                ...cleanedCanvasData,
+                background: pageBg,
+              };
+            }
+
             return {
               ...p,
               elements,
               canvasData: cleanedCanvasData,
               width: p.width,
               height: p.height,
-              backgroundColor: p.canvasData?.background || "#ffffff",
+              backgroundColor: pageBg,
             };
           });
 
@@ -1264,7 +1321,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     };
 
     loadProject();
-  }, [template]);
+  }, [template, isInitialized]);
 
   const handleElementSelect = useCallback(
     (
@@ -2136,9 +2193,118 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
 
 
+  const activeStep = currentStep === 3 ? 5 : isReviewMode ? 4 : 3;
+
+  const steps = [
+    { id: 1, label: "Requirements" },
+    { id: 2, label: "Design" },
+    { id: 3, label: "Edit Pages" },
+    { id: 4, label: "Review" },
+    { id: 5, label: "Checkout" },
+  ];
+
+  const handleStepClick = (stepId: number) => {
+    if (stepId === 1) {
+      const categorySlug = quote?.category
+        ? (quote.category.toLowerCase().includes("booklet") ? "booklets"
+           : quote.category.toLowerCase().includes("folded") ? "foldedCards"
+           : quote.category.toLowerCase().includes("flat") ? "flatCards"
+           : "bookmarks")
+        : "booklets";
+      router.push(`/pricing?type=${categorySlug}`);
+    } else if (stepId === 2) {
+      router.push("/select-design");
+    } else if (stepId === 3) {
+      setIsReviewMode(false);
+      setCurrentStep(2);
+      router.push("/editor");
+    } else if (stepId === 4) {
+      setIsReviewMode(true);
+      setCurrentStep(2);
+      router.push("/editor");
+    } else if (stepId === 5) {
+      router.push("/checkout");
+    }
+  };
+
+  const currentPageIndex = Math.max(0, pages.findIndex((p) => p.id === currentPage));
+
   return (
     <div className="min-h-screen flex flex-col bg-[#E8F1F8]">
+      {/* Stepper Header */}
+      <div className="w-full bg-white border-b border-blue-100 py-4 px-6 shadow-sm z-50">
+        <div className="max-w-6xl mx-auto flex items-center justify-between">
+          <div className="flex-1 max-w-4xl flex items-center justify-between">
+            {steps.map((step, idx) => {
+              const isCompleted = step.id < activeStep;
+              const isActive = step.id === activeStep;
 
+              return (
+                <div key={step.id} className="flex items-center flex-1 last:flex-initial">
+                  <button
+                    onClick={() => handleStepClick(step.id)}
+                    disabled={!isCompleted && !isActive}
+                    className={`flex items-center gap-2 text-left focus:outline-none transition-all group ${
+                      isCompleted || isActive ? "cursor-pointer" : "cursor-not-allowed opacity-50"
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
+                        isActive
+                          ? "bg-[#1C75BC] text-white ring-4 ring-blue-100"
+                          : isCompleted
+                          ? "bg-emerald-500 text-white"
+                          : "bg-slate-100 text-slate-400"
+                      }`}
+                    >
+                      {isCompleted ? (
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                        </svg>
+                      ) : (
+                        step.id
+                      )}
+                    </div>
+                    <div className="hidden md:block">
+                      <span
+                        className={`block text-xs font-bold uppercase tracking-wider ${
+                          isActive
+                            ? "text-[#1C75BC]"
+                            : isCompleted
+                            ? "text-emerald-600 group-hover:text-emerald-700"
+                            : "text-slate-400"
+                        }`}
+                      >
+                        {step.label}
+                      </span>
+                    </div>
+                  </button>
+
+                  {idx < steps.length - 1 && (
+                    <div
+                      className={`flex-1 h-0.5 mx-4 rounded-full transition-all ${
+                        step.id < activeStep ? "bg-emerald-500" : "bg-slate-200"
+                      }`}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Save Status Indicator */}
+          <div className="hidden sm:flex items-center gap-2 ml-6 pl-6 border-l border-slate-200">
+            <div
+              className={`w-2 h-2 rounded-full ${
+                saveStatus === "Saving..." ? "bg-amber-500 animate-pulse" : "bg-emerald-500"
+              }`}
+            />
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+              {saveStatus}
+            </span>
+          </div>
+        </div>
+      </div>
 
       {currentStep === 1 && (
         <div className="flex-1 flex flex-col items-center p-4 md:p-8">
@@ -2203,13 +2369,14 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
         </div>
       )}
 
-      {currentStep === 2 && (
+      {currentStep === 2 && !isReviewMode && (
         <>
 
           {/* Page Thumbnails */}
           <div className="flex justify-center items-center gap-4 py-6 px-4 overflow-x-auto custom-scrollbar">
             {pages.map((p, index) => {
               const thumbSrc = pageThumbnails[p.id];
+              const isPageCompleted = (p.elements?.length || 0) > 0;
 
               return (
                 <div
@@ -2245,7 +2412,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
                   <button
                     onClick={() => setCurrentPage(p.id)}
-                    className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all ${
+                    className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${
                       currentPage === p.id
                         ? "border-blue-500 ring-2 ring-blue-500/20"
                         : "border-gray-200 hover:border-blue-300"
@@ -2260,6 +2427,13 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     ) : (
                       <div className="w-full h-full bg-slate-100 flex items-center justify-center">
                         <div className="w-4 h-4 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+                      </div>
+                    )}
+                    {isPageCompleted && (
+                      <div className="absolute bottom-1 right-1 bg-emerald-500 text-white rounded-full p-0.5 shadow-sm z-20">
+                        <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                        </svg>
                       </div>
                     )}
                   </button>
@@ -2288,6 +2462,77 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
           {/* Main Editor Area */}
           <div className="flex-1 flex flex-col items-center justify-start p-4 md:p-12 overflow-auto custom-scrollbar relative">
+            {/* Page Navigation Bar */}
+            <div className="flex flex-col sm:flex-row items-center justify-between w-full max-w-4xl bg-white border border-slate-200 rounded-2xl px-6 py-4 mb-6 gap-3 shadow-sm select-none">
+              <div className="flex justify-between items-center w-full sm:w-auto gap-4">
+                <Button
+                  disabled={currentPageIndex <= 0}
+                  onClick={() => setCurrentPage(pages[currentPageIndex - 1].id)}
+                  variant="outline"
+                  className="border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider"
+                >
+                  <ChevronLeft className="w-4 h-4" /> Previous
+                </Button>
+              </div>
+
+              <div className="flex flex-col items-center text-center">
+                <span className="text-sm font-black text-slate-800 uppercase tracking-wide">
+                  Page {currentPageIndex + 1} of {pages.length}
+                </span>
+                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">
+                  {pages.filter((p) => (p.elements?.length || 0) > 0).length} of {pages.length} completed
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center w-full sm:w-auto gap-4">
+                {currentPageIndex < pages.length - 1 ? (
+                  <Button
+                    onClick={() => setCurrentPage(pages[currentPageIndex + 1].id)}
+                    className="bg-[#1C75BC] hover:bg-[#15609c] text-white flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider"
+                  >
+                    Next <ChevronRight className="w-4 h-4" />
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={() => setIsReviewMode(true)}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider"
+                  >
+                    Review Design <Sparkles className="w-4 h-4" />
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {/* All Pages Completed Banner */}
+            {currentPageIndex === pages.length - 1 && (
+              <div className="w-full max-w-4xl bg-emerald-50 border border-emerald-200 rounded-2xl p-6 mb-6 flex flex-col sm:flex-row items-center justify-between gap-4 animate-in fade-in slide-in-from-top-4 duration-300">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-emerald-500 rounded-full flex items-center justify-center text-white font-bold text-lg shadow-sm">
+                    ✓
+                  </div>
+                  <div className="text-left">
+                    <h4 className="text-sm font-black text-emerald-800 uppercase tracking-wider">All pages completed</h4>
+                    <p className="text-xs text-emerald-600 font-semibold mt-1">You have navigated through all pages. Please review and proceed to checkout.</p>
+                  </div>
+                </div>
+                <div className="flex gap-3 w-full sm:w-auto shrink-0">
+                  <Button
+                    onClick={() => setIsReviewMode(true)}
+                    variant="outline"
+                    className="flex-1 sm:flex-none border-emerald-500 text-emerald-700 hover:bg-emerald-100/50 font-bold px-6 py-2 text-xs uppercase tracking-wider"
+                  >
+                    Review
+                  </Button>
+                  <Button
+                    onClick={() => router.push("/checkout")}
+                    className="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2 text-xs uppercase tracking-wider"
+                  >
+                    Order Now
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <div ref={containerRef} className="relative flex items-center">
               <div>
                 {pages.map((p) => {
@@ -2612,6 +2857,98 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             </div>
           </div>
         </>
+      )}
+
+      {currentStep === 2 && isReviewMode && (
+        <div className="flex-1 flex flex-col items-center p-4 md:p-8 max-w-6xl mx-auto w-full">
+          <div className="w-full bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-sm mb-6">
+            <h3 className="text-2xl font-black text-slate-800 uppercase tracking-tight mb-2">Review Your Design</h3>
+            <p className="text-sm text-slate-500 mb-6 font-semibold">Please look over your pages carefully before proceeding to checkout.</p>
+
+            {/* Grid of Pages */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 mb-8">
+              {pages.map((p, idx) => {
+                const thumbSrc = pageThumbnails[p.id];
+                return (
+                  <div key={p.id} className="flex flex-col items-center">
+                    <div className="aspect-[3/4.2] w-full bg-slate-50 border-2 border-slate-200 rounded-xl overflow-hidden shadow-sm relative group hover:border-[#1C75BC] transition-all">
+                      {thumbSrc ? (
+                        <img src={thumbSrc} alt={`Page ${idx + 1}`} className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <div className="w-8 h-8 border-3 border-blue-200 border-t-[#1C75BC] rounded-full animate-spin" />
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <Button
+                          onClick={() => {
+                            setCurrentPage(p.id);
+                            setIsReviewMode(false);
+                          }}
+                          size="sm"
+                          className="bg-white hover:bg-slate-50 text-[#1C75BC] font-bold"
+                        >
+                          Edit Page
+                        </Button>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-slate-500 mt-2">Page {idx + 1}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Selected Design & Requirements Summary */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-slate-100 pt-6">
+              <div>
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Project Details</h4>
+                <div className="bg-slate-50 p-4 rounded-xl space-y-2.5 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Selected Design:</span>
+                    <span className="font-bold text-slate-800 capitalize">
+                      {selectedBackground || "Blank Design"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Category:</span>
+                    <span className="font-bold text-slate-800">{quote?.category || "Folded Card"}</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div>
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Requirements Summary</h4>
+                <div className="bg-slate-50 p-4 rounded-xl space-y-2.5 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Quantity:</span>
+                    <span className="font-bold text-slate-800">{quote?.qty || "100"} copies</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Total Price:</span>
+                    <span className="font-bold text-emerald-600">{quote?.price || "$268.00"}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Buttons */}
+          <div className="flex items-center justify-between w-full">
+            <Button
+              onClick={() => setIsReviewMode(false)}
+              variant="outline"
+              className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-8 py-3 rounded-xl"
+            >
+              Back to Edit
+            </Button>
+            <Button
+              onClick={() => router.push("/checkout")}
+              className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+            >
+              Continue to Checkout
+            </Button>
+          </div>
+        </div>
       )}
 
       {currentStep === 3 && !purchaseSuccess && (
