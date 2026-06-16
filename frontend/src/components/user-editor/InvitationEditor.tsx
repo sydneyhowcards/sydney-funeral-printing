@@ -1995,20 +1995,31 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
           const imgObj = targetObj as fabric.FabricImage;
           
           imgObj.setSrc(data, { crossOrigin: "anonymous" }).then(() => {
+            const scale = Math.min(200 / imgObj.width!, 200 / imgObj.height!);
+            imgObj.set({
+              scaleX: scale,
+              scaleY: scale,
+            });
+            imgObj.setCoords();
             canvas.renderAll();
+
+            const updated = pages.map((p) => {
+              if (p.id === currentPage) {
+                return {
+                  ...p,
+                  elements: p.elements?.map((e: any) => e.id === replaceImageId ? { 
+                    ...e, 
+                    url: data,
+                    width: imgObj.width! * scale,
+                    height: imgObj.height! * scale 
+                  } : e) || []
+                };
+              }
+              return p;
+            });
+            setPages(updated);
+            saveToHistory(updated);
           });
-          
-          const updated = pages.map((p) => {
-            if (p.id === currentPage) {
-              return {
-                ...p,
-                elements: p.elements?.map((e: any) => e.id === replaceImageId ? { ...e, url: data } : e) || []
-              };
-            }
-            return p;
-          });
-          setPages(updated);
-          saveToHistory(updated);
         }
         setReplaceImageId(null);
       });
