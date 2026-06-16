@@ -28,6 +28,7 @@ interface PageCanvasProps {
   onElementSelect: (
     id: string,
     position: { x: number; y: number; width: number; height: number },
+    isFinal?: boolean,
   ) => void;
   onElementDoubleClick: (
     id: string,
@@ -437,7 +438,7 @@ export function PageCanvas({
       const obj = e.target;
       if (obj) {
         checkBleedCollision(obj);
-        handleObjectSelection(obj);
+        handleObjectSelection(obj, false);
       }
     });
 
@@ -445,7 +446,7 @@ export function PageCanvas({
       const obj = e.target;
       if (obj) {
         checkBleedCollision(obj);
-        handleObjectSelection(obj);
+        handleObjectSelection(obj, false);
       }
     });
 
@@ -453,7 +454,7 @@ export function PageCanvas({
       const obj = e.target;
       if (obj) {
         checkBleedCollision(obj);
-        handleObjectSelection(obj);
+        handleObjectSelection(obj, true);
       }
     });
 
@@ -478,7 +479,7 @@ export function PageCanvas({
       setShowBleedGuide(isColliding);
     };
 
-    const handleObjectSelection = (obj: fabric.Object) => {
+    const handleObjectSelection = (obj: fabric.Object, isFinal: boolean = false) => {
       const bound = obj.getBoundingRect();
       // Ensure we get the ID from the object, checking custom properties if needed
       const id = (obj as any).id || (obj.get && (obj.get as any)("id"));
@@ -489,7 +490,7 @@ export function PageCanvas({
         y: bound.top - bleedPt,
         width: bound.width,
         height: bound.height,
-      });
+      }, isFinal);
     };
 
     return () => {

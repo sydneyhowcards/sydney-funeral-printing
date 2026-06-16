@@ -438,8 +438,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                 }),
               };
             });
-            // Note: we'll call saveToHistory in an effect or another pattern if needed,
-            // but for direct canvas interactions, let's keep it here for now.
+            setTimeout(() => saveToHistory(updated), 0);
             return updated;
           });
         }
@@ -2233,8 +2232,24 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     <div className="min-h-screen flex flex-col bg-[#E8F1F8]">
       {/* Stepper Header */}
       <div className="w-full bg-white border-b border-blue-100 py-4 px-6 shadow-sm z-50">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
-          <div className="flex-1 max-w-4xl flex items-center justify-between">
+        <div className="max-w-[1400px] mx-auto flex items-center justify-between">
+          
+          {/* LEFT AREA: Previous button for Editor */}
+          <div className="w-[120px] sm:w-[150px] flex-shrink-0 flex items-center">
+            {currentStep === 2 && !isReviewMode && (
+              <Button
+                disabled={currentPageIndex <= 0}
+                onClick={() => setCurrentPage(pages[currentPageIndex - 1].id)}
+                variant="outline"
+                className="border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
+              >
+                <ChevronLeft className="w-4 h-4" /> <span className="hidden sm:inline">Previous</span>
+              </Button>
+            )}
+          </div>
+
+          {/* Stepper */}
+          <div className="flex-1 max-w-4xl flex items-center justify-between mx-4 overflow-x-auto no-scrollbar">
             {steps.map((step, idx) => {
               const isCompleted = step.id < activeStep;
               const isActive = step.id === activeStep;
@@ -2292,16 +2307,37 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             })}
           </div>
 
-          {/* Save Status Indicator */}
-          <div className="hidden sm:flex items-center gap-2 ml-6 pl-6 border-l border-slate-200">
-            <div
-              className={`w-2 h-2 rounded-full ${
-                saveStatus === "Saving..." ? "bg-amber-500 animate-pulse" : "bg-emerald-500"
-              }`}
-            />
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              {saveStatus}
-            </span>
+          {/* RIGHT AREA: Next / Review button for Editor + Save Status */}
+          <div className="w-[120px] sm:w-[250px] flex-shrink-0 flex items-center justify-end gap-2 sm:gap-4">
+            {currentStep === 2 && !isReviewMode && (
+              currentPageIndex < pages.length - 1 ? (
+                <Button
+                  onClick={() => setCurrentPage(pages[currentPageIndex + 1].id)}
+                  className="bg-[#1C75BC] hover:bg-[#15609c] text-white flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
+                >
+                  <span className="hidden sm:inline">Next</span> <ChevronRight className="w-4 h-4" />
+                </Button>
+              ) : (
+                <Button
+                  onClick={() => setIsReviewMode(true)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
+                >
+                  <span className="hidden sm:inline">Review Design</span> <Sparkles className="w-4 h-4 hidden sm:inline" />
+                </Button>
+              )
+            )}
+            
+            {/* Save Status Indicator */}
+            <div className="hidden sm:flex items-center gap-2 pl-2 sm:pl-4 border-l border-slate-200">
+              <div
+                className={`w-2 h-2 rounded-full ${
+                  saveStatus === "Saving..." ? "bg-amber-500 animate-pulse" : "bg-emerald-500"
+                }`}
+              />
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                {saveStatus}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -2462,76 +2498,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
           {/* Main Editor Area */}
           <div className="flex-1 flex flex-col items-center justify-start p-4 md:p-12 overflow-auto custom-scrollbar relative">
-            {/* Page Navigation Bar */}
-            <div className="flex flex-col sm:flex-row items-center justify-between w-full max-w-4xl bg-white border border-slate-200 rounded-2xl px-6 py-4 mb-6 gap-3 shadow-sm select-none">
-              <div className="flex justify-between items-center w-full sm:w-auto gap-4">
-                <Button
-                  disabled={currentPageIndex <= 0}
-                  onClick={() => setCurrentPage(pages[currentPageIndex - 1].id)}
-                  variant="outline"
-                  className="border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider"
-                >
-                  <ChevronLeft className="w-4 h-4" /> Previous
-                </Button>
-              </div>
 
-              <div className="flex flex-col items-center text-center">
-                <span className="text-sm font-black text-slate-800 uppercase tracking-wide">
-                  Page {currentPageIndex + 1} of {pages.length}
-                </span>
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">
-                  {pages.filter((p) => (p.elements?.length || 0) > 0).length} of {pages.length} completed
-                </span>
-              </div>
-
-              <div className="flex justify-between items-center w-full sm:w-auto gap-4">
-                {currentPageIndex < pages.length - 1 ? (
-                  <Button
-                    onClick={() => setCurrentPage(pages[currentPageIndex + 1].id)}
-                    className="bg-[#1C75BC] hover:bg-[#15609c] text-white flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider"
-                  >
-                    Next <ChevronRight className="w-4 h-4" />
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={() => setIsReviewMode(true)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-wider"
-                  >
-                    Review Design <Sparkles className="w-4 h-4" />
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {/* All Pages Completed Banner */}
-            {currentPageIndex === pages.length - 1 && (
-              <div className="w-full max-w-4xl bg-emerald-50 border border-emerald-200 rounded-2xl p-6 mb-6 flex flex-col sm:flex-row items-center justify-between gap-4 animate-in fade-in slide-in-from-top-4 duration-300">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-emerald-500 rounded-full flex items-center justify-center text-white font-bold text-lg shadow-sm">
-                    ✓
-                  </div>
-                  <div className="text-left">
-                    <h4 className="text-sm font-black text-emerald-800 uppercase tracking-wider">All pages completed</h4>
-                    <p className="text-xs text-emerald-600 font-semibold mt-1">You have navigated through all pages. Please review and proceed to checkout.</p>
-                  </div>
-                </div>
-                <div className="flex gap-3 w-full sm:w-auto shrink-0">
-                  <Button
-                    onClick={() => setIsReviewMode(true)}
-                    variant="outline"
-                    className="flex-1 sm:flex-none border-emerald-500 text-emerald-700 hover:bg-emerald-100/50 font-bold px-6 py-2 text-xs uppercase tracking-wider"
-                  >
-                    Review
-                  </Button>
-                  <Button
-                    onClick={() => router.push("/checkout")}
-                    className="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2 text-xs uppercase tracking-wider"
-                  >
-                    Order Now
-                  </Button>
-                </div>
-              </div>
-            )}
 
             <div ref={containerRef} className="relative flex items-center">
               <div>
