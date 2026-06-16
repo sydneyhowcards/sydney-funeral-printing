@@ -789,7 +789,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     if (!activeObjects.length) return;
 
     activeObjects.forEach((obj) => {
-      canvas.centerObjectV(obj);
+      canvas.centerObjectH(obj);
       obj.setCoords();
     });
 
@@ -2636,7 +2636,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     disabled={!selectedElement}
                     className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
                   >
-                    <AlignMiddle className="w-4 h-4 text-gray-500" />
+                    <CenterHorizontal className="w-4 h-4 text-gray-500 rotate-90" />
                     Align center
                   </button>
 
@@ -2763,7 +2763,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                 disabled={!selectedElement} 
                 className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30"
               >
-                <AlignMiddle className="w-5 h-5" />
+                <CenterHorizontal className="w-5 h-5 rotate-90" />
                 <span className="text-[9px] font-semibold">Center</span>
               </button>
               <button 
