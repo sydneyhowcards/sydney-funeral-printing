@@ -156,6 +156,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   const [editingImage, setEditingImage] = useState<ImageElement | null>(null);
   const [editingShape, setEditingShape] = useState<ShapeElement | null>(null);
   const [isImagePickerOpen, setIsImagePickerOpen] = useState(false);
+  const [replaceImageId, setReplaceImageId] = useState<string | null>(null);
   const [showShapePicker, setShowShapePicker] = useState(false);
   const [elementPosition, setElementPosition] = useState<{
     x: number;
@@ -1650,6 +1651,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
   const handleImagePickerClose = useCallback(() => {
     setIsImagePickerOpen(false);
+    setReplaceImageId(null);
   }, []);
 
   if (loading) {
@@ -1983,6 +1985,35 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   const handleImageUpload = (data: string) => {
     const canvas = canvasInstances[currentPage];
     if (!canvas) return;
+
+    if (replaceImageId) {
+      fabric.FabricImage.fromURL(data, {
+        crossOrigin: "anonymous",
+      }).then((newImg) => {
+        const targetObj = canvas.getObjects().find((obj) => (obj as any).id === replaceImageId);
+        if (targetObj && targetObj.type === "image") {
+          const imgObj = targetObj as fabric.FabricImage;
+          
+          imgObj.setSrc(data, { crossOrigin: "anonymous" }).then(() => {
+            canvas.renderAll();
+          });
+          
+          const updated = pages.map((p) => {
+            if (p.id === currentPage) {
+              return {
+                ...p,
+                elements: p.elements?.map((e: any) => e.id === replaceImageId ? { ...e, url: data } : e) || []
+              };
+            }
+            return p;
+          });
+          setPages(updated);
+          saveToHistory(updated);
+        }
+        setReplaceImageId(null);
+      });
+      return;
+    }
 
     fabric.FabricImage.fromURL(data, {
       crossOrigin: "anonymous",
@@ -3134,6 +3165,11 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
           onUpdate={handleImageUpdate}
           onDelete={handleImageDelete}
           onClose={handleModalClose}
+          onRequestReplace={() => {
+            setReplaceImageId(editingImage.id);
+            setEditingImage(null);
+            setIsImagePickerOpen(true);
+          }}
         />
       )}
 

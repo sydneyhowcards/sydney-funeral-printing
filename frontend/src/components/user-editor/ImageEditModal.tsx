@@ -22,6 +22,7 @@ interface ImageEditModalProps {
   onUpdate: (image: ImageElement) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
+  onRequestReplace?: () => void;
 }
 
 export function ImageEditModal({
@@ -30,6 +31,7 @@ export function ImageEditModal({
   onUpdate,
   onDelete,
   onClose,
+  onRequestReplace,
 }: ImageEditModalProps) {
   const [brightness, setBrightness] = useState(image.brightness || 100);
   const [contrast, setContrast] = useState(image.contrast || 100);
@@ -95,18 +97,6 @@ export function ImageEditModal({
     });
   };
 
-  const handleImageUpdate = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const url = event.target?.result as string;
-        onUpdate({ ...image, url });
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
   const updateFilter = (
     type: "brightness" | "contrast" | "saturation",
     val: number,
@@ -149,16 +139,13 @@ export function ImageEditModal({
 
       <div className="p-4 border-b border-slate-200 bg-slate-50">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <label className="h-10 px-3 border border-slate-300 rounded bg-white hover:bg-slate-100 flex items-center justify-center gap-2 text-sm text-slate-700 cursor-pointer">
+          <button 
+            onClick={onRequestReplace}
+            className="h-10 px-3 border border-slate-300 rounded bg-white hover:bg-slate-100 flex items-center justify-center gap-2 text-sm text-slate-700 cursor-pointer"
+          >
             <Upload className="w-4 h-4" />
             Replace
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleImageUpdate}
-            />
-          </label>
+          </button>
 
           <button
             onClick={handleRotate}
