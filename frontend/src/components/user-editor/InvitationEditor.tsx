@@ -2608,40 +2608,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     Add Photo
                   </button>
 
-                  <div>
-                    <button
-                      onClick={() => setShowShapePicker(!showShapePicker)}
-                      className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-between text-sm text-gray-700"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Square className="w-4 h-4 text-gray-500" />
-                        Add Shape
-                      </span>
-                      <span className="text-gray-400 text-xs">{showShapePicker ? '▼' : '▶'}</span>
-                    </button>
-                    {showShapePicker && (
-                      <div className="mt-1 p-1.5 bg-slate-50 border border-slate-200 rounded-md flex flex-col gap-1">
-                        <button
-                          onClick={() => { handleAddShape('rect'); setShowShapePicker(false); }}
-                          className="flex items-center gap-2 p-2 rounded hover:bg-slate-100 text-xs text-slate-700"
-                        >
-                          <Square className="w-4 h-4" /> Rectangle
-                        </button>
-                        <button
-                          onClick={() => { handleAddShape('circle'); setShowShapePicker(false); }}
-                          className="flex items-center gap-2 p-2 rounded hover:bg-slate-100 text-xs text-slate-700"
-                        >
-                          <Circle className="w-4 h-4" /> Circle
-                        </button>
-                        <button
-                          onClick={() => { handleAddShape('triangle'); setShowShapePicker(false); }}
-                          className="flex items-center gap-2 p-2 rounded hover:bg-slate-100 text-xs text-slate-700"
-                        >
-                          <TriangleIcon className="w-4 h-4" /> Triangle
-                        </button>
-                      </div>
-                    )}
-                  </div>
+
 
                   <button
                     onClick={handleToggleVisibility}
@@ -2731,59 +2698,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
             {/* Mobile Bottom Toolbar */}
             <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-xl z-[200] flex md:hidden items-center justify-around py-2 px-1 no-deselect">
-              {/* Mobile Shape Picker Overlay */}
-              {showShapePicker && (
-                <div className="absolute bottom-full left-0 right-0 p-4 bg-white border-t border-gray-200 shadow-2xl animate-in slide-in-from-bottom-2 duration-200 flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Select Shape</span>
-                    <button onClick={() => setShowShapePicker(false)} className="p-1 hover:bg-gray-100 rounded">
-                      <X className="w-4 h-4 text-gray-400" />
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-4 gap-2">
-                    <button
-                      onClick={() => {
-                        handleAddShape("rect");
-                        setShowShapePicker(false);
-                      }}
-                      className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-100 hover:bg-slate-50"
-                    >
-                      <Square className="w-6 h-6 text-slate-600" />
-                      <span className="text-[10px] font-semibold text-slate-500">Square</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleAddShape("circle");
-                        setShowShapePicker(false);
-                      }}
-                      className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-100 hover:bg-slate-50"
-                    >
-                      <Circle className="w-6 h-6 text-slate-600" />
-                      <span className="text-[10px] font-semibold text-slate-500">Circle</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleAddShape("triangle");
-                        setShowShapePicker(false);
-                      }}
-                      className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-100 hover:bg-slate-50"
-                    >
-                      <TriangleIcon className="w-6 h-6 text-slate-600" />
-                      <span className="text-[10px] font-semibold text-slate-500">Triangle</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleAddShape("pentagon");
-                        setShowShapePicker(false);
-                      }}
-                      className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-100 hover:bg-slate-50"
-                    >
-                      <div className="w-6 h-6 border-2 border-slate-600" style={{ clipPath: 'polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%)' }} />
-                      <span className="text-[10px] font-semibold text-slate-500">Pentagon</span>
-                    </button>
-                  </div>
-                </div>
-              )}
+
 
               <button onClick={undo} disabled={historyState.index <= 0} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30">
                 <Undo2 className="w-5 h-5" />
@@ -2801,10 +2716,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                 <LucideImage className="w-5 h-5" />
                 <span className="text-[9px] font-semibold">Photo</span>
               </button>
-              <button onClick={() => setShowShapePicker(!showShapePicker)} className={`flex flex-col items-center gap-0.5 p-1.5 rounded-lg transition-colors ${showShapePicker ? 'text-blue-600 bg-blue-50' : 'text-gray-600'}`}>
-                <Square className="w-5 h-5" />
-                <span className="text-[9px] font-semibold">Shape</span>
-              </button>
+
               <button 
                 onClick={handleOpenEditModal} 
                 disabled={!selectedElement} 
