@@ -2614,7 +2614,41 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                   Quick Tools
                 </div>
 
-                <div className="p-2 space-y-1">
+                <div className="p-2 space-y-1 bg-[#1C75BC]">
+                  <button
+                    onClick={handleAddText}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <Type className="w-4 h-4 text-gray-500" />
+                    Add Text
+                  </button>
+
+                  <button
+                    onClick={() => setIsImagePickerOpen(true)}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <LucideImage className="w-4 h-4 text-gray-500" />
+                    Add Photo
+                  </button>
+
+                  <button
+                    onClick={handleAlignCenter}
+                    disabled={!selectedElement}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <CenterHorizontal className="w-4 h-4 text-gray-500" />
+                    Align center
+                  </button>
+
+                  <button
+                    onClick={handleToggleVisibility}
+                    disabled={!selectedElement}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <Trash2 className="w-4 h-4 text-gray-500" />
+                    Delete Selected
+                  </button>
+
                   <button
                     onClick={undo}
                     disabled={historyState.index <= 0}
@@ -2634,49 +2668,14 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                     <Redo2 className="w-4 h-4 text-gray-500" />
                     Redo
                   </button>
-
-                  <button
-                    onClick={handleAddText}
-                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center gap-2 text-sm text-gray-700"
-                  >
-                    <Type className="w-4 h-4 text-gray-500" />
-                    Add Text
-                  </button>
-
-                  <button
-                    onClick={() => setIsImagePickerOpen(true)}
-                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center gap-2 text-sm text-gray-700"
-                  >
-                    <LucideImage className="w-4 h-4 text-gray-500" />
-                    Add Photo
-                  </button>
-
-
-
-                  <button
-                    onClick={handleAlignCenter}
-                    disabled={!selectedElement}
-                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
-                  >
-                    <CenterIcon className="w-4 h-4 text-gray-500" />
-                    Align Center
-                  </button>
-
-                  <button
-                    onClick={handleToggleVisibility}
-                    disabled={!selectedElement}
-                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
-                  >
-                    <Trash2 className="w-4 h-4 text-gray-500" />
-                    Delete Selected
-                  </button>
                 </div>
+
 
                 <div className="px-3 py-2 text-[11px] font-semibold text-gray-500 border-y border-gray-100 uppercase tracking-wide bg-gray-50/50">
                   View
                 </div>
 
-                <div className="p-2 space-y-1">
+                <div className="p-2 space-y-1 bg-[#1C75BC]">
                   <div className="h-10 px-3 rounded-md border border-gray-200 bg-white flex items-center justify-between text-sm text-gray-700">
                     <span className="flex items-center gap-2">
                       <Maximize2 className="w-4 h-4 text-gray-500" />
@@ -2764,7 +2763,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                 disabled={!selectedElement} 
                 className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30"
               >
-                <CenterIcon className="w-5 h-5" />
+                <CenterHorizontal className="w-5 h-5" />
                 <span className="text-[9px] font-semibold">Center</span>
               </button>
               <button 
