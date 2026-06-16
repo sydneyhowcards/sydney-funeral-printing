@@ -1438,9 +1438,9 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             width: fabricObj.width * (fabricObj.scaleX || 1),
             height: fabricObj.height * (fabricObj.scaleY || 1),
             rotation: fabricObj.angle,
-            brightness: 100, // Filters (if implemented)
-            contrast: 100,
-            saturation: 100,
+            brightness: (element as any)?.brightness ?? 100,
+            contrast: (element as any)?.contrast ?? 100,
+            saturation: (element as any)?.saturation ?? 100,
           };
         } else if (
           type === "rect" ||
