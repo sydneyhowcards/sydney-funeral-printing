@@ -1230,7 +1230,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
     // If a template is provided, initialize from it
     if (template) {
-      const bleedMm = template.bleed || 0;
+      const bleedMm = template.bleed !== undefined ? template.bleed : 5;
       setTemplateBleed(bleedMm);
 
       const initializedPages = template.pages.map((p: any) => {
@@ -1296,7 +1296,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
         const response = await fetch("/project/project.json");
         const data = await response.json();
         if (data.pages) {
-          const bleedMm = data.bleed || 0;
+          const bleedMm = data.bleed !== undefined ? data.bleed : 5;
           setTemplateBleed(bleedMm);
           if (data.unit) {
             setUnit(data.unit.toLowerCase() as any);

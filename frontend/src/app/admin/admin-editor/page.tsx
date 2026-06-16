@@ -33,9 +33,9 @@ export default function Page() {
   const [bleed, setBleed] = useState<number>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("admin_editor_bleed");
-      return saved ? Number(saved) : 0;
+      return saved !== null ? Number(saved) : 5;
     }
-    return 0;
+    return 5;
   });
   const [showBleedGuides, setShowBleedGuides] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
