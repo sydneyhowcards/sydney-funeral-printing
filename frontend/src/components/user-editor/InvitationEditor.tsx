@@ -2673,24 +2673,6 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                   )}
                 </div>
 
-                <div className="px-3 py-2 text-[11px] font-semibold text-gray-500 border-y border-gray-100 uppercase tracking-wide bg-gray-50/50">
-                  Unit System
-                </div>
-
-                <div className="p-2">
-                  <div className="flex items-center gap-2 px-3 h-10 rounded-md border border-gray-200 bg-white">
-                    <Settings2 className="w-4 h-4 text-gray-400" />
-                    <select 
-                      value={unit}
-                      onChange={(e) => setUnit(e.target.value as any)}
-                      className="flex-1 bg-transparent border-none text-xs font-bold text-gray-600 outline-none uppercase cursor-pointer"
-                    >
-                      <option value="mm">Millimeters (mm)</option>
-                      <option value="px">Pixels (px)</option>
-                      <option value="pt">Points (pt)</option>
-                    </select>
-                  </div>
-                </div>
               </div>
             </div>
 
