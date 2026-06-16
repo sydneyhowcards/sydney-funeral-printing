@@ -781,6 +781,49 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     }
   };
 
+  const handleAlignCenter = () => {
+    const canvas = canvasInstances[currentPage];
+    if (!canvas) return;
+
+    const activeObjects = canvas.getActiveObjects();
+    if (!activeObjects.length) return;
+
+    activeObjects.forEach((obj) => {
+      canvas.centerObject(obj);
+      obj.setCoords();
+    });
+
+    canvas.renderAll();
+
+    // Capture the new canvas state as JSON
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const newCanvasJson = (canvas as any).toJSON(["id"]);
+
+    setPages((prevPages) => {
+      const updated = prevPages.map((p) => {
+        if (p.id !== currentPage) return p;
+
+        const updatedElements = (p.elements || []).map((el: any) => {
+          const fabObj = canvas.getObjects().find(
+            (o) => (o as any).id === el.id || (o.get && o.get("id") === el.id)
+          );
+          if (fabObj) {
+            return {
+              ...el,
+              left: fabObj.left,
+              top: fabObj.top,
+            };
+          }
+          return el;
+        });
+
+        return { ...p, elements: updatedElements, canvasData: newCanvasJson };
+      });
+      saveToHistory(updated);
+      return updated;
+    });
+  };
+
   const handleToggleVisibility = () => {
     const canvas = canvasInstances[currentPage];
     if (!canvas) return;
@@ -2611,6 +2654,15 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
 
                   <button
+                    onClick={handleAlignCenter}
+                    disabled={!selectedElement}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <CenterIcon className="w-4 h-4 text-gray-500" />
+                    Align Center
+                  </button>
+
+                  <button
                     onClick={handleToggleVisibility}
                     disabled={!selectedElement}
                     className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
@@ -2706,6 +2758,14 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
               >
                 <Settings2 className="w-5 h-5" />
                 <span className="text-[9px] font-semibold">Edit</span>
+              </button>
+              <button 
+                onClick={handleAlignCenter} 
+                disabled={!selectedElement} 
+                className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30"
+              >
+                <CenterIcon className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Center</span>
               </button>
               <button 
                 onClick={handleDelete} 
