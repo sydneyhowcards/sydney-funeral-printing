@@ -789,7 +789,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     if (!activeObjects.length) return;
 
     activeObjects.forEach((obj) => {
-      canvas.centerObject(obj);
+      canvas.centerObjectH(obj);
       obj.setCoords();
     });
 
