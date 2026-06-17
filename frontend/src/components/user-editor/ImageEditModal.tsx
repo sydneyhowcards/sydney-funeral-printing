@@ -11,10 +11,12 @@ import {
   Droplets,
   RotateCcw,
   Camera,
+  Crop,
 } from "lucide-react";
 import type { ImageElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
 import { useEditor } from "@/context/EditorContext";
+import { ImageCropModal } from "./ImageCropModal";
 
 interface ImageEditModalProps {
   image: ImageElement;
@@ -36,6 +38,7 @@ export function ImageEditModal({
   const [brightness, setBrightness] = useState(image.brightness || 100);
   const [contrast, setContrast] = useState(image.contrast || 100);
   const [saturation, setSaturation] = useState(image.saturation || 100);
+  const [isCropping, setIsCropping] = useState(false);
 
   const { unit } = useEditor();
 
@@ -138,7 +141,7 @@ export function ImageEditModal({
       </div>
 
       <div className="p-4 border-b border-slate-200 bg-slate-50">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
           <button 
             onClick={onRequestReplace}
             className="h-10 px-3 border border-slate-300 rounded bg-white hover:bg-slate-100 flex items-center justify-center gap-2 text-sm text-slate-700 cursor-pointer"
@@ -153,6 +156,14 @@ export function ImageEditModal({
           >
             <RotateCw className="w-4 h-4" />
             Rotate 90°
+          </button>
+
+          <button
+            onClick={() => setIsCropping(true)}
+            className="h-10 px-3 border border-slate-300 rounded bg-white hover:bg-slate-100 flex items-center justify-center gap-2 text-sm text-slate-700"
+          >
+            <Crop className="w-4 h-4" />
+            Crop
           </button>
 
           <button
@@ -305,6 +316,27 @@ export function ImageEditModal({
           OK
         </button>
       </div>
+
+      {isCropping && (
+        <ImageCropModal
+          imageSrc={image.url}
+          onCropComplete={(newSrc) => {
+            const img = new Image();
+            img.onload = () => {
+              const scale = Math.min(200 / img.width, 200 / img.height);
+              onUpdate({ 
+                ...image, 
+                url: newSrc,
+                width: img.width * scale,
+                height: img.height * scale
+              });
+              setIsCropping(false);
+            };
+            img.src = newSrc;
+          }}
+          onCancel={() => setIsCropping(false)}
+        />
+      )}
     </div>
   );
 }
