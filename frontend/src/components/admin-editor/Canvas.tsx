@@ -38,13 +38,25 @@ const preloadFonts = async (canvasData: any) => {
   
   for (const font of fontsToLoad) {
     const linkId = `google-font-${font.replace(/\s+/g, '-').toLowerCase()}`;
-    if (!document.getElementById(linkId)) {
-      const link = document.createElement('link');
+    let link = document.getElementById(linkId) as HTMLLinkElement;
+    let isNew = false;
+    
+    if (!link) {
+      link = document.createElement('link');
       link.id = linkId;
       link.rel = 'stylesheet';
       link.href = `https://fonts.googleapis.com/css2?family=${font.replace(/\s+/g, '+')}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
+      isNew = true;
       document.head.appendChild(link);
     }
+    
+    if (isNew) {
+      await new Promise((resolve) => {
+        link.onload = resolve;
+        link.onerror = resolve;
+      });
+    }
+
     try {
       await (document as any).fonts.load(`1em "${font}"`);
     } catch (e) {

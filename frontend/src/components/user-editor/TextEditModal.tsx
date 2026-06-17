@@ -151,14 +151,27 @@ export function TextEditModal({
   }, []);
 
   const loadGoogleFont = useCallback(async (family: string) => {
+    if (typeof window === "undefined") return;
     setIsLoadingFont(true);
     const linkId = `google-font-${family.replace(/\s+/g, "-").toLowerCase()}`;
-    if (!document.getElementById(linkId)) {
-      const link = document.createElement("link");
+    
+    let link = document.getElementById(linkId) as HTMLLinkElement;
+    let isNew = false;
+    
+    if (!link) {
+      link = document.createElement("link");
       link.id = linkId;
       link.rel = "stylesheet";
       link.href = `https://fonts.googleapis.com/css2?family=${family.replace(/\s+/g, "+")}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
+      isNew = true;
       document.head.appendChild(link);
+    }
+
+    if (isNew) {
+      await new Promise((resolve) => {
+        link.onload = resolve;
+        link.onerror = resolve;
+      });
     }
 
     try {
