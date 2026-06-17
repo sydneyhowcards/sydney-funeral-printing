@@ -782,6 +782,57 @@ export function PageCanvas({
             // Only update filters if they changed (simple check)
             imageObj.filters = filters;
             imageObj.applyFilters();
+
+            // Apply oval shape (clipPath)
+            if (el.isOval) {
+              const rx = imageObj.width! / 2;
+              const ry = imageObj.height! / 2;
+              imageObj.clipPath = new fabric.Ellipse({
+                rx,
+                ry,
+                originX: 'center',
+                originY: 'center',
+              });
+            } else {
+              imageObj.clipPath = undefined;
+            }
+
+            // Apply custom render for border
+            if (!(imageObj as any)._originalRender) {
+              (imageObj as any)._originalRender = imageObj._render;
+              imageObj._render = function(ctx: CanvasRenderingContext2D) {
+                (this as any)._originalRender(ctx);
+                const customBorderWidth = (this as any).customBorderWidth;
+                if (customBorderWidth && customBorderWidth > 0) {
+                  ctx.save();
+                  ctx.beginPath();
+                  
+                  // Inverse scale the line width so it remains consistent regardless of object scale
+                  const scaleX = Math.abs(this.scaleX || 1);
+                  const scaleY = Math.abs(this.scaleY || 1);
+                  const maxScale = Math.max(scaleX, scaleY);
+                  ctx.lineWidth = customBorderWidth / maxScale;
+                  ctx.strokeStyle = (this as any).customBorderColor || '#000000';
+                  
+                  const w = this.width || 0;
+                  const h = this.height || 0;
+                  
+                  if ((this as any).isOval) {
+                    ctx.ellipse(0, 0, w/2, h/2, 0, 0, 2 * Math.PI);
+                  } else {
+                    ctx.rect(-w/2, -h/2, w, h);
+                  }
+                  
+                  ctx.stroke();
+                  ctx.restore();
+                }
+              };
+            }
+            
+            (imageObj as any).isOval = el.isOval;
+            (imageObj as any).customBorderWidth = el.borderWidth;
+            (imageObj as any).customBorderColor = el.borderColor;
+
             imageObj.setCoords();
             needsRender = true;
           } else if (el.type === "shape") {

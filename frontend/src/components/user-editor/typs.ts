@@ -40,6 +40,9 @@ export interface ImageElement extends BaseElement {
   brightness: number;
   contrast: number;
   saturation: number;
+  isOval?: boolean;
+  borderWidth?: number;
+  borderColor?: string;
 }
 export interface ShapeElement extends BaseElement {
   type: 'shape';

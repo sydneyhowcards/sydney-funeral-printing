@@ -193,6 +193,9 @@ export function ImageEditModal({
             style={{
               transform: `rotate(${image.rotation || 0}deg)`,
               filter: `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`,
+              borderRadius: image.isOval ? '50%' : '0',
+              border: image.borderWidth ? `${image.borderWidth}px solid ${image.borderColor || '#000000'}` : 'none',
+              boxSizing: 'border-box'
             }}
           />
         </div>
@@ -253,48 +256,64 @@ export function ImageEditModal({
             />
           </div>
 
-          {/* Dimensions */}
-          <div className="pt-4 border-t border-slate-200 space-y-3">
-            <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Dimensions ({unitLabel})</h4>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase">X Position</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  className="w-full bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 outline-none focus:border-sky-500"
-                  value={parseFloat(toUser(image.left).toFixed(2))}
-                  onChange={(e) => onUpdate({ ...image, left: fromUser(parseFloat(e.target.value) || 0) })}
+          {/* Shape & Border */}
+          <div className="pt-4 border-t border-slate-200 space-y-4">
+            <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Shape & Border</h4>
+            
+            <div className="flex items-center justify-between">
+              <label className="text-sm text-slate-700 font-medium">Oval Shape</label>
+              <button
+                type="button"
+                onClick={() => onUpdate({ ...image, isOval: !image.isOval })}
+                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                  image.isOval ? "bg-sky-500" : "bg-slate-300"
+                }`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                    image.isOval ? "translate-x-5" : "translate-x-1"
+                  }`}
                 />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-sm text-slate-700">
+                <span className="font-medium">Border Thickness</span>
+                <span className="font-medium">{image.borderWidth || 0}px</span>
               </div>
-              <div>
-                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase">Y Position</label>
+              <input
+                type="range"
+                min="0"
+                max="20"
+                value={image.borderWidth || 0}
+                onChange={(e) =>
+                  onUpdate({ ...image, borderWidth: Number(e.target.value) })
+                }
+                className="w-full accent-sky-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-sm text-slate-700">
+                <span className="font-medium">Border Color</span>
+              </div>
+              <div className="flex items-center gap-2">
                 <input
-                  type="number"
-                  step="0.1"
-                  className="w-full bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 outline-none focus:border-sky-500"
-                  value={parseFloat(toUser(image.top).toFixed(2))}
-                  onChange={(e) => onUpdate({ ...image, top: fromUser(parseFloat(e.target.value) || 0) })}
+                  type="color"
+                  value={image.borderColor || "#000000"}
+                  onChange={(e) =>
+                    onUpdate({ ...image, borderColor: e.target.value })
+                  }
+                  className="w-8 h-8 rounded cursor-pointer border-0 p-0"
                 />
-              </div>
-              <div>
-                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase">Width</label>
                 <input
-                  type="number"
-                  step="0.1"
-                  className="w-full bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 outline-none focus:border-sky-500"
-                  value={parseFloat(toUser(image.width).toFixed(2))}
-                  onChange={(e) => onUpdate({ ...image, width: fromUser(parseFloat(e.target.value) || 0) })}
-                />
-              </div>
-              <div>
-                <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase">Height</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  className="w-full bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 outline-none focus:border-sky-500"
-                  value={parseFloat(toUser(image.height).toFixed(2))}
-                  onChange={(e) => onUpdate({ ...image, height: fromUser(parseFloat(e.target.value) || 0) })}
+                  type="text"
+                  value={image.borderColor || "#000000"}
+                  onChange={(e) =>
+                    onUpdate({ ...image, borderColor: e.target.value })
+                  }
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded px-2 py-1.5 text-sm text-slate-800 outline-none focus:border-sky-500 font-mono"
                 />
               </div>
             </div>
