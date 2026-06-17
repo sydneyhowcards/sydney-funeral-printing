@@ -42,6 +42,14 @@ export function ShapeEditModal({
   const [patternOffsetY, setPatternOffsetY] = useState(shape.patternOffsetY || 0);
   const [showPalette, setShowPalette] = useState(false);
   const [showColorPlate, setShowColorPlate] = useState(false);
+  const [customColors, setCustomColors] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("customColors");
+      if (stored) setCustomColors(JSON.parse(stored));
+    } catch (e) {}
+  }, []);
 
   const { unit } = useEditor();
 
@@ -100,6 +108,19 @@ export function ShapeEditModal({
     setFill(color);
     setIsPattern(false);
     onUpdate({ ...shape, fill: color, isPattern: false });
+  };
+
+  const handleCustomColorAdd = (c: string) => {
+    updateColor(c);
+    const upperC = c.toUpperCase();
+    const isBaseColor = BASE_COLORS.some(base => base.toUpperCase() === upperC);
+    const isCustomColor = customColors.some(custom => custom.toUpperCase() === upperC);
+    
+    if (!isBaseColor && !isCustomColor) {
+      const newColors = [...customColors, upperC].slice(-16);
+      setCustomColors(newColors);
+      localStorage.setItem("customColors", JSON.stringify(newColors));
+    }
   };
 
   const handleImageUpdate = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -282,7 +303,7 @@ export function ShapeEditModal({
         </div>
       </div>
 
-      <div className="p-4 grid grid-cols-1 lg:grid-cols-[1fr_200px] gap-4 overflow-y-auto">
+      <div className="p-4 grid grid-cols-1 lg:grid-cols-[1fr_200px] gap-4 overflow-visible">
         <div className="border border-slate-300 rounded bg-slate-50 min-h-40 flex items-center justify-center p-4">
           {renderShapePreview()}
         </div>
@@ -317,15 +338,16 @@ export function ShapeEditModal({
                       <X className="w-3 h-3" />
                     </button>
                   </div>
-                  <div className="grid grid-cols-6 gap-2 mb-4">
-                    {BASE_COLORS.slice(0, 12).map((c) => (
+                  <div className="grid grid-cols-8 gap-1.5 mb-3">
+                    {[...BASE_COLORS, ...customColors].map((c) => (
                       <button
                         key={c}
-                        onClick={() => {
-                          updateColor(c);
-                          setShowColorPlate(false);
-                        }}
-                        className={`w-7 h-7 rounded-full border transition-all hover:scale-110 active:scale-90 ${fill === c ? "border-black ring-2 ring-black/10" : "border-slate-100"}`}
+                        onClick={() => updateColor(c)}
+                        className={`w-full aspect-square rounded-sm transition-transform hover:scale-110 ${
+                          c.toUpperCase() === "#FFFFFF" ? "border-2 border-slate-300" : "border border-slate-200"
+                        } ${
+                          fill.toUpperCase() === c.toUpperCase() ? "ring-2 ring-sky-500 ring-offset-2" : ""
+                        }`}
                         style={{ backgroundColor: c }}
                         title={c}
                       />
@@ -470,9 +492,7 @@ export function ShapeEditModal({
       <ColorPaletteModal
         isOpen={showPalette}
         onClose={() => setShowPalette(false)}
-        onSelect={(c) => {
-          updateColor(c);
-        }}
+        onSelect={handleCustomColorAdd}
         currentColor={fill}
       />
     </div>

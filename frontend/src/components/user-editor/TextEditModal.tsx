@@ -89,8 +89,6 @@ export function TextEditModal({
   const [charSpacing, setCharSpacing] = useState(
     (text as any).charSpacing || 0,
   );
-  const [fontSearch, setFontSearch] = useState("");
-  const [fontFilter, setFontFilter] = useState("all");
   const [isLoadingFont, setIsLoadingFont] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [showColorPlate, setShowColorPlate] = useState(false);
@@ -253,6 +251,28 @@ export function TextEditModal({
     return () => window.removeEventListener("keydown", handleEsc);
   }, [onCancel]);
 
+  const [customColors, setCustomColors] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("customColors");
+      if (stored) setCustomColors(JSON.parse(stored));
+    } catch (e) {}
+  }, []);
+
+  const handleCustomColorAdd = (c: string) => {
+    setColor(c);
+    const upperC = c.toUpperCase();
+    const isBaseColor = BASE_COLORS.some(base => base.toUpperCase() === upperC);
+    const isCustomColor = customColors.some(custom => custom.toUpperCase() === upperC);
+    
+    if (!isBaseColor && !isCustomColor) {
+      const newColors = [...customColors, upperC].slice(-16); // keep up to 16 custom colors
+      setCustomColors(newColors);
+      localStorage.setItem("customColors", JSON.stringify(newColors));
+    }
+  };
+
   // Click outside to close color plate
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -264,12 +284,6 @@ export function TextEditModal({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showColorPlate]);
-
-  const filteredFonts = GOOGLE_FONTS_LIB.filter(
-    (f) =>
-      (fontFilter === "all" || f.category === fontFilter) &&
-      f.name.toLowerCase().includes(fontSearch.toLowerCase()),
-  );
 
   return (
     <div
@@ -300,40 +314,16 @@ export function TextEditModal({
         </button>
       </div>
 
-      <div className="p-4 border-b border-slate-200 bg-slate-50 space-y-4 overflow-y-auto max-h-[300px] sm:max-h-none">
+      <div className="p-4 border-b border-slate-200 bg-slate-50 space-y-4 overflow-visible">
         <div className="flex flex-wrap gap-2 items-center">
-          <div className="relative flex-1 min-w-[150px]">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={fontSearch}
-              onChange={(e) => setFontSearch(e.target.value)}
-              placeholder="Search font"
-              className="w-full h-9 pl-9 pr-3 border border-slate-300 rounded bg-white text-sm outline-none focus:border-sky-500"
-            />
-          </div>
-
-          <select
-            value={fontFilter}
-            onChange={(e) => setFontFilter(e.target.value)}
-            className="h-9 px-2 border border-slate-300 rounded bg-white text-sm outline-none focus:border-sky-500"
-            title="Font category"
-          >
-            <option value="all">All</option>
-            <option value="sans">Sans</option>
-            <option value="serif">Serif</option>
-            <option value="script">Script</option>
-            <option value="display">Display</option>
-          </select>
-
           <select
             value={fontFamily}
             onChange={(e) => handleFontChange(e.target.value)}
-            className="h-9 px-2 border border-slate-300 rounded bg-white text-sm outline-none focus:border-sky-500 min-w-47.5"
+            className="flex-1 h-9 px-3 border border-slate-300 rounded bg-white text-sm outline-none focus:border-sky-500 min-w-[150px]"
             title="Font family"
             style={{ fontFamily: fontFamily }}
           >
-            {filteredFonts.map((font) => (
+            {GOOGLE_FONTS_LIB.map((font) => (
               <option key={font.name} value={font.name} style={{ fontFamily: font.name }}>
                 {font.name}
               </option>
@@ -381,28 +371,28 @@ export function TextEditModal({
               title="Change color"
             >
               <div 
-                className="w-6 h-6 rounded-full border border-slate-200 shadow-inner"
+                className="w-6 h-6 rounded-sm border border-slate-200 shadow-inner"
                 style={{ backgroundColor: color }}
               />
             </button>
 
             {showColorPlate && (
-              <div className="absolute top-full left-0 mt-2 z-[100] bg-white border border-slate-200 rounded-xl shadow-2xl p-3 animate-in fade-in slide-in-from-top-2 duration-200 min-w-48">
+              <div className="absolute top-full left-0 mt-2 z-[100] bg-white border border-slate-200 rounded-xl shadow-2xl p-3 animate-in fade-in slide-in-from-top-2 duration-200 min-w-[220px]">
                 <div className="flex items-center justify-between mb-2 px-1">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">Select Color</span>
                   <button onClick={() => setShowColorPlate(false)} className="text-slate-400 hover:text-slate-600">
                     <X className="w-3 h-3" />
                   </button>
                 </div>
-                <div className="grid grid-cols-6 gap-1.5 mb-3">
-                  {BASE_COLORS.slice(0, 12).map((c) => (
+                <div className="grid grid-cols-8 gap-1.5 mb-3">
+                  {[...BASE_COLORS, ...customColors].map((c) => (
                     <button
                       key={c}
                       onClick={() => {
                         setColor(c);
                         setShowColorPlate(false);
                       }}
-                      className={`w-6 h-6 rounded-full border transition-all hover:scale-110 ${color === c ? "border-black ring-1 ring-black/20" : "border-slate-100"}`}
+                      className={`w-6 h-6 rounded-sm border transition-all hover:scale-110 ${color === c ? "border-black ring-1 ring-black/20" : c.toUpperCase() === '#FFFFFF' ? "border-slate-600" : "border-slate-100"}`}
                       style={{ backgroundColor: c }}
                       title={c}
                     />
@@ -490,29 +480,6 @@ export function TextEditModal({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-slate-200 p-4">
-          <div>
-            <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">X Pos ({unitLabel})</label>
-            <input
-              type="number"
-              step="0.1"
-              value={parseFloat(toUser(left).toFixed(2))}
-              onChange={(e) => setLeft(fromUser(parseFloat(e.target.value) || 0))}
-              className="w-full h-8 px-2 border border-slate-300 rounded bg-white text-xs outline-none focus:border-sky-500"
-            />
-          </div>
-          <div>
-            <label className="text-[10px] text-slate-500 block mb-1 font-bold uppercase tracking-tight">Y Pos ({unitLabel})</label>
-            <input
-              type="number"
-              step="0.1"
-              value={parseFloat(toUser(top).toFixed(2))}
-              onChange={(e) => setTop(fromUser(parseFloat(e.target.value) || 0))}
-              className="w-full h-8 px-2 border border-slate-300 rounded bg-white text-xs outline-none focus:border-sky-500"
-            />
-          </div>
-        </div>
-
         <div
           className={`p-4 bg-white ${isLoadingFont ? "opacity-60" : "opacity-100"}`}
         >
@@ -553,9 +520,7 @@ export function TextEditModal({
       <ColorPaletteModal
         isOpen={showPalette}
         onClose={() => setShowPalette(false)}
-        onSelect={(c) => {
-          setColor(c);
-        }}
+        onSelect={handleCustomColorAdd}
         currentColor={color}
       />
     </div>

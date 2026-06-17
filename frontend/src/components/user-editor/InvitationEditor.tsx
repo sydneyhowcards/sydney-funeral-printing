@@ -102,6 +102,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     unit,
     setUnit,
     quote,
+    bleed,
+    setBleed,
     isInitialized,
   } = useEditor();
 
@@ -146,7 +148,6 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   const [placedOrderNumber, setPlacedOrderNumber] = useState("");
   const [isPurchasing, setIsPurchasing] = useState(false);
 
-  const [templateBleed, setTemplateBleed] = useState(0);
   const [showBleedGuides, setShowBleedGuides] = useState(true);
   const [selectedElement, setSelectedElement] = useState<string | null>(null);
   const [canvasInstances, setCanvasInstances] = useState<
@@ -1077,7 +1078,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
             if (cancelled) break;
 
-            const bleedPt = (templateBleed || 0) * (72 / 25.4);
+            const bleedPt = (bleed || 0) * (72 / 25.4);
             const w = (p.width || 595.3) + bleedPt * 2;
             const h = (p.height || 841.9) + bleedPt * 2;
 
@@ -1232,7 +1233,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     // If a template is provided, initialize from it
     if (template) {
       const bleedMm = template.bleed !== undefined ? template.bleed : 5;
-      setTemplateBleed(bleedMm);
+      setBleed(bleedMm);
 
       const initializedPages = template.pages.map((p: any) => {
         // Extract elements from canvasData if elements array doesn't exist
@@ -1298,7 +1299,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
         const data = await response.json();
         if (data.pages) {
           const bleedMm = data.bleed !== undefined ? data.bleed : 5;
-          setTemplateBleed(bleedMm);
+          setBleed(bleedMm);
           if (data.unit) {
             setUnit(data.unit.toLowerCase() as any);
           }
@@ -1674,7 +1675,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
       const firstPage = pages[0];
       const ptToMm = 25.4 / 72;
-      const bleedMm = templateBleed || 0;
+      const bleedMm = bleed || 0;
 
       const trimWidthMm = (firstPage.width || 595.3) * ptToMm;
       const trimHeightMm = (firstPage.height || 841.9) * ptToMm;
@@ -2494,7 +2495,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
         <>
 
           {/* Page Thumbnails */}
-          <div className="flex justify-center items-center gap-4 py-6 px-4 overflow-x-auto custom-scrollbar">
+          <div className="flex justify-center items-center gap-4 pt-4 pb-0 px-4 overflow-x-auto custom-scrollbar">
             {pages.map((p, index) => {
               const thumbSrc = pageThumbnails[p.id];
               const isPageCompleted = (p.elements?.length || 0) > 0;
@@ -2582,7 +2583,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
           </div>
 
           {/* Main Editor Area */}
-          <div className="flex-1 flex flex-col items-center justify-start p-4 md:p-12 overflow-auto custom-scrollbar relative">
+          <div className="flex-1 flex flex-col items-center justify-start px-4 pb-4 pt-2 md:px-12 md:pb-12 md:pt-4 overflow-auto custom-scrollbar relative">
 
 
             <div ref={containerRef} className="relative flex items-center">
@@ -2628,7 +2629,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                           handleCanvasReady(p.id, canvas)
                         }
                         zoom={zoom}
-                        bleedMm={templateBleed}
+                        bleedMm={bleed}
                         showBleedGuides={showBleedGuides}
                       />
                     </div>
@@ -2751,7 +2752,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                       <ZoomIn className="w-4 h-4 text-gray-600" />
                     </button>
                   </div>
-                  {templateBleed > 0 && (
+                  {bleed > 0 && (
                     <div className="h-10 px-3 rounded-md border border-gray-200 bg-white flex items-center justify-between text-sm text-gray-700 mt-1 select-none">
                       <label className="flex items-center gap-2 cursor-pointer w-full">
                         <input
@@ -2760,7 +2761,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                           onChange={(e) => setShowBleedGuides(e.target.checked)}
                           className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
                         />
-                        <span className="text-xs font-semibold text-gray-700">Show Bleed Guides ({templateBleed}mm)</span>
+                        <span className="text-xs font-semibold text-gray-700">Show Bleed Guides ({bleed}mm)</span>
                       </label>
                     </div>
                   )}

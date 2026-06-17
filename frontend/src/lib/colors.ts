@@ -1,14 +1,17 @@
 export const BASE_COLORS = [
   "#000000", // Black
   "#FFFFFF", // White
-  "#FF5733", // Red-Orange
-  "#FF33FF", // Magenta
-  "#33FF57", // Lime Green
-  "#3357FF", // Blue
-  "#FFFF33", // Yellow
-  "#33FFFF", // Cyan
-  "#9753B8", // Purple
-  "#64FFDA", // Teal
-  "#FF9A80", // Soft Orange
-  "#2E7D32"  // Dark Green
+  "#FF0000", // Red
+  "#FFFF00", // Yellow
+  "#FFA500", // Orange
+  "#800080", // Purple
+  "#FFC0CB", // Pink
+  "#00008B", // Dark Blue
+  "#ADD8E6", // Light Blue
+  "#006400", // Dark Green
+  "#90EE90", // Light Green
+  "#654321", // Dark Brown
+  "#D2B48C", // Light Brown
+  "#A9A9A9", // Dark Grey
+  "#D3D3D3", // Light Grey
 ];

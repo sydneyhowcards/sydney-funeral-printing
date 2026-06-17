@@ -23,6 +23,8 @@ interface EditorContextType {
   setUnit: React.Dispatch<React.SetStateAction<'mm' | 'px' | 'pt'>>;
   quote: { category: string; pages?: string; qty: string; price: string } | null;
   setQuote: React.Dispatch<React.SetStateAction<{ category: string; pages?: string; qty: string; price: string } | null>>;
+  bleed: number;
+  setBleed: React.Dispatch<React.SetStateAction<number>>;
   isInitialized: boolean;
 }
 
@@ -40,6 +42,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
   });
   const [unit, setUnit] = useState<'mm' | 'px' | 'pt'>('mm');
   const [quote, setQuote] = useState<{ category: string; pages?: string; qty: string; price: string } | null>(null);
+  const [bleed, setBleed] = useState(0);
   const [isInitialized, setIsInitialized] = useState(false);
 
   // When an external source (template) has loaded pages, skip the async init
@@ -75,6 +78,8 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
           }
           if (saved.currentPage) setCurrentPage(saved.currentPage);
           if (saved.quote) setQuote(saved.quote);
+          if (saved.bleed !== undefined) setBleed(saved.bleed);
+          if (saved.unit) setUnit(saved.unit);
           setIsInitialized(true);
           return;
         }
@@ -99,6 +104,8 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
           }
           if (state.currentPage) setCurrentPage(state.currentPage);
           if (state.quote) setQuote(state.quote);
+          if (state.bleed !== undefined) setBleed(state.bleed);
+          if (state.unit) setUnit(state.unit);
         } catch (e) {
           console.error("Failed to load editor state from localStorage", e);
         }
@@ -121,7 +128,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
   // Save to storage on changes
   useEffect(() => {
     if (pages.length > 0) {
-      const state = { selectedBackground, pages, currentPage, quote };
+      const state = { selectedBackground, pages, currentPage, quote, bleed, unit };
       
       // Save to IndexedDB (no size limit issues)
       saveToDB("editor-state", state).catch(e => {
@@ -135,7 +142,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
         // Ignore quota errors in localStorage as we have IndexedDB as primary
       }
     }
-  }, [selectedBackground, pages, currentPage, quote]);
+  }, [selectedBackground, pages, currentPage, quote, bleed, unit]);
 
   return (
     <EditorContext.Provider
@@ -157,6 +164,8 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
         setUnit,
         quote,
         setQuote,
+        bleed,
+        setBleed,
         isInitialized,
       }}
     >
