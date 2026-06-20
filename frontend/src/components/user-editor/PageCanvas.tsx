@@ -431,15 +431,16 @@ export function PageCanvas({
       }
 
       const bound = obj.getBoundingRect();
+      const currentZoom = canvas.getZoom();
       const id = (obj as any).id || "unknown";
 
       onElementDoubleClickRef.current(
         id,
         {
-          x: bound.left,
-          y: bound.top,
-          width: bound.width,
-          height: bound.height,
+          x: bound.left / currentZoom,
+          y: bound.top / currentZoom,
+          width: bound.width / currentZoom,
+          height: bound.height / currentZoom,
         },
         obj,
       );
@@ -478,30 +479,32 @@ export function PageCanvas({
       }
 
       const bound = obj.getBoundingRect();
+      const currentZoom = canvas.getZoom();
       const trimW = page.width || 595.3;
       const trimH = page.height || 841.9;
       
       // Check if object touches or crosses the trim boundary (centered at bleedPt)
       const isColliding = 
-        bound.left <= bleedPt || 
-        bound.top <= bleedPt || 
-        bound.left + bound.width >= trimW + bleedPt || 
-        bound.top + bound.height >= trimH + bleedPt;
+        (bound.left / currentZoom) <= bleedPt || 
+        (bound.top / currentZoom) <= bleedPt || 
+        (bound.left + bound.width) / currentZoom >= trimW + bleedPt || 
+        (bound.top + bound.height) / currentZoom >= trimH + bleedPt;
       
       setShowBleedGuide(isColliding);
     };
 
     const handleObjectSelection = (obj: fabric.Object, isFinal: boolean = false) => {
       const bound = obj.getBoundingRect();
+      const currentZoom = canvas.getZoom();
       // Ensure we get the ID from the object, checking custom properties if needed
       const id = (obj as any).id || (obj.get && (obj.get as any)("id"));
       console.log("Object selected in canvas:", obj.type, "ID:", id);
 
       onElementSelectRef.current(id || "unknown", {
-        x: bound.left - bleedPt,
-        y: bound.top - bleedPt,
-        width: bound.width,
-        height: bound.height,
+        x: (bound.left / currentZoom) - bleedPt,
+        y: (bound.top / currentZoom) - bleedPt,
+        width: bound.width / currentZoom,
+        height: bound.height / currentZoom,
       }, isFinal);
     };
 
@@ -1067,14 +1070,26 @@ export function PageCanvas({
   }, [page.backgroundColor]);
 
 
+  // Handle zoom changes natively in Fabric
+  useEffect(() => {
+    if (fabricCanvasRef.current && isReadyRef.current) {
+      const canvasWidth = (page.width || 595.3) + (bleedPt * 2);
+      const canvasHeight = (page.height || 841.9) + (bleedPt * 2);
+      
+      fabricCanvasRef.current.setDimensions({
+        width: canvasWidth * zoom,
+        height: canvasHeight * zoom
+      });
+      fabricCanvasRef.current.setZoom(zoom);
+    }
+  }, [zoom, page.width, page.height, bleedPt]);
+
   return (
     <div
-      className="relative transition-transform duration-300 ease-out bg-slate-200 p-[1px] shadow-sm rounded-sm"
+      className="relative transition-all duration-300 ease-out bg-slate-200 p-[1px] shadow-sm rounded-sm"
       style={{ 
-        width: (page.width || 595.3) + (bleedPt * 2) + 2, 
-        height: (page.height || 841.9) + (bleedPt * 2) + 2,
-        transform: `scale(${zoom})`,
-        transformOrigin: "top center"
+        width: ((page.width || 595.3) + (bleedPt * 2)) * zoom + 2, 
+        height: ((page.height || 841.9) + (bleedPt * 2)) * zoom + 2,
       }}
     >
       {/* Loading Overlay */}
@@ -1086,17 +1101,19 @@ export function PageCanvas({
           <p className="mt-3 text-xs font-semibold text-blue-500 uppercase tracking-widest animate-pulse">Loading Design...</p>
         </div>
       )}
-      <canvas ref={canvasEl} />
+      <div>
+        <canvas ref={canvasEl} />
+      </div>
 
       {/* Bleed/Trim Guide Overlay */}
       {showBleedGuides && bleedMm > 0 && (
         <div 
           className={`absolute pointer-events-none border-2 border-dashed border-red-500/60 z-50 ${showBleedGuide ? 'animate-pulse' : ''}`}
           style={{
-            left: bleedPt,
-            top: bleedPt,
-            width: page.width || 595.3,
-            height: page.height || 841.9,
+            left: bleedPt * zoom,
+            top: bleedPt * zoom,
+            width: (page.width || 595.3) * zoom,
+            height: (page.height || 841.9) * zoom,
           }}
         >
           <div className="absolute -top-6 left-0 bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-sm font-bold uppercase tracking-wider shadow-sm">

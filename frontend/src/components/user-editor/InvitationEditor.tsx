@@ -1099,7 +1099,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             await staticCanvas.loadFromJSON(cleanData);
             staticCanvas.renderAll();
 
-            thumbs[p.id] = staticCanvas.toDataURL({ format: "png", multiplier: 0.15 });
+            thumbs[p.id] = staticCanvas.toDataURL({ format: "png", multiplier: 1 });
             staticCanvas.dispose();
           } catch (err) {
             console.warn(`[Thumbnail] Failed to generate thumbnail for page ${p.id}:`, err);
@@ -1126,7 +1126,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
         const pageId = Number(pageIdStr);
         if (canvas && !(canvas as any).destroyed) {
           try {
-            updated[pageId] = canvas.toDataURL({ format: "png", multiplier: 0.15 });
+            updated[pageId] = canvas.toDataURL({ format: "png", multiplier: 1 });
             hasUpdates = true;
           } catch { /* skip */ }
         }
@@ -2693,6 +2693,24 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                   </button>
 
                   <button
+                    onClick={handleBringToFront}
+                    disabled={!selectedElement}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <BringToFront className="w-4 h-4 text-gray-500" />
+                    Bring to Front
+                  </button>
+
+                  <button
+                    onClick={handleSendToBack}
+                    disabled={!selectedElement}
+                    className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
+                  >
+                    <SendToBack className="w-4 h-4 text-gray-500" />
+                    Send to Back
+                  </button>
+
+                  <button
                     onClick={undo}
                     disabled={historyState.index <= 0}
                     className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
@@ -2773,7 +2791,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
 
             {/* Mobile Bottom Toolbar */}
-            <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-xl z-[200] flex md:hidden items-center justify-around py-2 px-1 no-deselect">
+            <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-xl z-[200] flex md:hidden items-center justify-start overflow-x-auto py-2 px-3 gap-3 no-deselect no-scrollbar">
 
 
               <button onClick={undo} disabled={historyState.index <= 0} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30">
@@ -2808,6 +2826,22 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
               >
                 <CenterHorizontal className="w-5 h-5 rotate-90" />
                 <span className="text-[9px] font-semibold">Center</span>
+              </button>
+              <button 
+                onClick={handleBringToFront} 
+                disabled={!selectedElement} 
+                className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30 min-w-10"
+              >
+                <BringToFront className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Front</span>
+              </button>
+              <button 
+                onClick={handleSendToBack} 
+                disabled={!selectedElement} 
+                className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30 min-w-10"
+              >
+                <SendToBack className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Back</span>
               </button>
               <button 
                 onClick={handleDelete} 

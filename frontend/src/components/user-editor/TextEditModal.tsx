@@ -390,7 +390,7 @@ export function TextEditModal({
             </button>
 
             {showColorPlate && (
-              <div className="absolute top-full left-0 mt-2 z-[100] bg-white border border-slate-200 rounded-xl shadow-2xl p-3 animate-in fade-in slide-in-from-top-2 duration-200 min-w-[220px]">
+              <div className="absolute bottom-full left-0 mb-2 z-[100] bg-white border border-slate-200 rounded-xl shadow-2xl p-3 animate-in fade-in slide-in-from-bottom-2 duration-200 min-w-[220px]">
                 <div className="flex items-center justify-between mb-2 px-1">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">Select Color</span>
                   <button onClick={() => setShowColorPlate(false)} className="text-slate-400 hover:text-slate-600">

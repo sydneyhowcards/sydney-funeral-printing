@@ -17,6 +17,8 @@ import type { ImageElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
 import { useEditor } from "@/context/EditorContext";
 import { ImageCropModal } from "./ImageCropModal";
+import { BASE_COLORS } from "@/lib/colors";
+import { ColorPaletteModal } from "./ColorPaletteModal";
 
 interface ImageEditModalProps {
   image: ImageElement;
@@ -39,6 +41,9 @@ export function ImageEditModal({
   const [contrast, setContrast] = useState(image.contrast || 100);
   const [saturation, setSaturation] = useState(image.saturation || 100);
   const [isCropping, setIsCropping] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
+  const [showColorPlate, setShowColorPlate] = useState(false);
+  const [customColors, setCustomColors] = useState<string[]>([]);
 
   const { unit } = useEditor();
 
@@ -79,6 +84,38 @@ export function ImageEditModal({
       return () => window.removeEventListener('resize', checkMobile);
     }
   }, []);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("customColors");
+      if (stored) setCustomColors(JSON.parse(stored));
+    } catch (e) {}
+  }, []);
+
+  const handleCustomColorAdd = (c: string) => {
+    onUpdate({ ...image, borderColor: c });
+    const upperC = c.toUpperCase();
+    const isBaseColor = BASE_COLORS.some(base => base.toUpperCase() === upperC);
+    const isCustomColor = customColors.some(custom => custom.toUpperCase() === upperC);
+    
+    if (!isBaseColor && !isCustomColor) {
+      const newColors = [...customColors, upperC].slice(-16); // keep up to 16 custom colors
+      setCustomColors(newColors);
+      localStorage.setItem("customColors", JSON.stringify(newColors));
+    }
+  };
+
+  // Click outside to close color plate
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (showColorPlate && !target.closest(".color-picker-container")) {
+        setShowColorPlate(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showColorPlate]);
 
   const handleRotate = () => {
     onUpdate({
@@ -298,23 +335,52 @@ export function ImageEditModal({
               <div className="flex items-center justify-between text-sm text-slate-700">
                 <span className="font-medium">Border Color</span>
               </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={image.borderColor || "#000000"}
-                  onChange={(e) =>
-                    onUpdate({ ...image, borderColor: e.target.value })
-                  }
-                  className="w-8 h-8 rounded cursor-pointer border-0 p-0"
-                />
-                <input
-                  type="text"
-                  value={image.borderColor || "#000000"}
-                  onChange={(e) =>
-                    onUpdate({ ...image, borderColor: e.target.value })
-                  }
-                  className="flex-1 bg-slate-50 border border-slate-200 rounded px-2 py-1.5 text-sm text-slate-800 outline-none focus:border-sky-500 font-mono"
-                />
+              <div className="relative color-picker-container">
+                <button
+                  onClick={() => setShowColorPlate(!showColorPlate)}
+                  className={`h-9 w-12 flex items-center justify-center border rounded bg-white cursor-pointer hover:bg-slate-50 transition-colors shadow-sm ${showColorPlate ? "border-sky-500 ring-2 ring-sky-100" : "border-slate-300"}`}
+                  title="Change color"
+                >
+                  <div 
+                    className="w-6 h-6 rounded-sm border border-slate-200 shadow-inner"
+                    style={{ backgroundColor: image.borderColor || "#000000" }}
+                  />
+                </button>
+
+                {showColorPlate && (
+                  <div className="absolute bottom-full left-0 mb-2 z-[100] bg-white border border-slate-200 rounded-xl shadow-2xl p-3 animate-in fade-in slide-in-from-bottom-2 duration-200 min-w-[220px]">
+                    <div className="flex items-center justify-between mb-2 px-1">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">Select Color</span>
+                      <button onClick={() => setShowColorPlate(false)} className="text-slate-400 hover:text-slate-600">
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-8 gap-1.5 mb-3">
+                      {[...BASE_COLORS, ...customColors].map((c) => (
+                        <button
+                          key={c}
+                          onClick={() => {
+                            onUpdate({ ...image, borderColor: c });
+                            setShowColorPlate(false);
+                          }}
+                          className={`w-6 h-6 rounded-sm border transition-all hover:scale-110 ${(image.borderColor || "#000000") === c ? "border-black ring-1 ring-black/20" : c.toUpperCase() === '#FFFFFF' ? "border-slate-600" : "border-slate-100"}`}
+                          style={{ backgroundColor: c }}
+                          title={c}
+                        />
+                      ))}
+                    </div>
+                    <button
+                      onClick={() => {
+                        setShowPalette(true);
+                        setShowColorPlate(false);
+                      }}
+                      className="w-full py-2 text-[10px] text-sky-600 font-bold hover:bg-sky-50 rounded-md border border-sky-100 flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <div className="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-red-500 via-green-500 to-blue-500" />
+                      Custom Color
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -356,6 +422,13 @@ export function ImageEditModal({
           onCancel={() => setIsCropping(false)}
         />
       )}
+
+      <ColorPaletteModal
+        isOpen={showPalette}
+        onClose={() => setShowPalette(false)}
+        onSelect={handleCustomColorAdd}
+        currentColor={image.borderColor || "#000000"}
+      />
     </div>
   );
 }
