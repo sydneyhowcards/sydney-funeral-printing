@@ -9,6 +9,7 @@ import { saveToDB, getFromDB } from "./storage";
 export interface TemplateDesign {
   id: string;
   title: string;
+  description?: string;
   category: string;
   /** Canvas size in points (trim area – excluding bleed) */
   canvasSize: { width: number; height: number };
@@ -18,6 +19,8 @@ export interface TemplateDesign {
   finalSize: { width: number; height: number };
   /** Per-page data, each containing fabric.js canvas JSON */
   pages: TemplatePage[];
+  /** Whether this template is publicly visible */
+  isPublic?: boolean;
   version: string;
   createdAt: number;
   updatedAt: number;
@@ -156,32 +159,32 @@ export async function deleteTemplate(designId: string): Promise<void> {
 }
 
 /** Build a TemplateDesign object from current admin editor state. */
-export function buildTemplateDesign({
-  id,
-  title,
-  category,
-  pages,
-  bleedMm,
-}: {
+export function buildTemplateDesign(params: {
   id?: string;
   title: string;
+  description?: string;
   category: string;
+  isPublic?: boolean;
   pages: TemplatePage[];
-  bleedMm: number;
+  customDimensions?: { width: number; height: number };
+  bleedMm?: number;
 }): TemplateDesign {
   // Use first page dimensions as the "canvas size"
-  const firstPage = pages[0];
-  const canvasWidth = firstPage?.width ?? 595.3;
-  const canvasHeight = firstPage?.height ?? 841.9;
+  const firstPage = params.pages[0];
+  const targetWidth = params.customDimensions?.width ?? firstPage?.width ?? 595.3;
+  const targetHeight = params.customDimensions?.height ?? firstPage?.height ?? 841.9;
+  const targetBleedMm = params.bleedMm ?? 0;
 
   return {
-    id: id || `template-${Date.now()}`,
-    title,
-    category,
-    canvasSize: { width: canvasWidth, height: canvasHeight },
-    bleed: bleedMm,
-    finalSize: computeFinalSize(canvasWidth, canvasHeight, bleedMm),
-    pages,
+    id: params.id || `template-${Date.now()}`,
+    title: params.title,
+    description: params.description,
+    category: params.category || "Uncategorized",
+    isPublic: params.isPublic ?? true,
+    canvasSize: { width: targetWidth, height: targetHeight },
+    bleed: targetBleedMm,
+    finalSize: computeFinalSize(targetWidth, targetHeight, targetBleedMm),
+    pages: params.pages,
     version: "1.0.0",
     createdAt: Date.now(),
     updatedAt: Date.now(),

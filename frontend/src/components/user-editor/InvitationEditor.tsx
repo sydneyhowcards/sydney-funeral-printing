@@ -46,6 +46,7 @@ import {
   Minus,
   Settings2,
   Sparkles,
+  Download,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -81,9 +82,17 @@ const backgrounds = [
 interface InvitationEditorProps {
   /** Admin-saved template design to initialize from */
   template?: TemplateDesign | null;
+  /** Flag to indicate if the editor is in admin mode */
+  isAdminMode?: boolean;
+  /** Callback for admin to save the template */
+  onAdminSave?: (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any) => void;
+  /** Fixed category if navigated from a category page */
+  initialCategory?: string;
+  /** Category ID for looking up configuration */
+  initialCategoryId?: string;
 }
 
-export function InvitationEditor({ template }: InvitationEditorProps) {
+export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCategory, initialCategoryId }: InvitationEditorProps) {
   const router = useRouter();
   const {
     currentStep,
@@ -106,6 +115,17 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
     setBleed,
     isInitialized,
   } = useEditor();
+
+  const [categoryConfig, setCategoryConfig] = useState<any>(null);
+
+  useEffect(() => {
+    import("@/lib/category-config").then((mod) => {
+      const config = mod.getCategoryConfig(initialCategoryId || null);
+      if (config) {
+        setCategoryConfig(config);
+      }
+    });
+  }, [initialCategoryId]);
 
   // Track whether we loaded from a template (so sync effect can behave differently)
   const templateLoadedRef = useRef(false);
@@ -144,7 +164,13 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   const [cardHolder, setCardHolder] = useState("");
   const [expiry, setExpiry] = useState("");
   const [cvv, setCvv] = useState("");
-  const [purchaseSuccess, setPurchaseSuccess] = useState(false);
+
+  // Admin Save Template State
+  const [adminTemplateTitle, setAdminTemplateTitle] = useState(template?.title || "Untitled Template");
+  const [adminTemplateDescription, setAdminTemplateDescription] = useState(template?.description || "");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [adminTemplateIsPublic, setAdminTemplateIsPublic] = useState((template as any)?.isPublic ?? true);
+  const adminTemplateCategory = initialCategory || template?.category || "Booklets";  const [purchaseSuccess, setPurchaseSuccess] = useState(false);
   const [placedOrderNumber, setPlacedOrderNumber] = useState("");
   const [isPurchasing, setIsPurchasing] = useState(false);
 
@@ -736,6 +762,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   };
 
   const handleAddPage = () => {
+    if (isAdminMode && categoryConfig && !categoryConfig.canAddPages) return;
+
     const newId =
       pages.length > 0 ? Math.max(...pages.map((p) => p.id)) + 1 : 1;
     const firstPage = pages[0] || {};
@@ -743,8 +771,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
       id: newId,
       elements: [],
       backgroundColor: "#ffffff",
-      width: firstPage.width || 595.3,
-      height: firstPage.height || 841.9,
+      width: isAdminMode && categoryConfig ? categoryConfig.canvasWidth : (firstPage.width || 595.3),
+      height: isAdminMode && categoryConfig ? categoryConfig.canvasHeight : (firstPage.height || 841.9),
     };
     const updated = [...pages, newPage];
     setPages(updated);
@@ -754,6 +782,11 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
   const handleRemovePage = (id: number) => {
     if (pages.length <= 1) return;
+    if (isAdminMode && categoryConfig) {
+      if (!categoryConfig.canDeletePages) return;
+      if (pages.length <= categoryConfig.minPages) return;
+    }
+
     const updated = pages.filter((p) => p.id !== id);
     setPages(updated);
     if (currentPage === id) {
@@ -1278,6 +1311,37 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
       return;
     }
 
+    // Initialize empty template for Admin mode if no template exists
+    if (isAdminMode && categoryConfig) {
+      // If we already have pages from localStorage, check if they match the category rules.
+      // If they don't match (e.g. admin started a new design for a different category), overwrite.
+      const mismatch = pages.length === 0 || pages.length < categoryConfig.minPages || pages[0]?.width !== categoryConfig.canvasWidth;
+      const isNewProject = pages.length === 0 || (pages.length === 1 && (pages[0].elements?.length || 0) === 0 && !pages[0].canvasData);
+      
+      if (isNewProject || mismatch) {
+        markExternallyLoaded();
+        templateLoadedRef.current = true; // Pretend we loaded one so it doesn't try to fetch project.json
+
+        const newPages = Array.from({ length: categoryConfig.initialPageCount }).map((_, i) => ({
+          id: i + 1,
+          elements: [],
+          backgroundColor: "#ffffff",
+          width: categoryConfig.canvasWidth,
+          height: categoryConfig.canvasHeight,
+        }));
+
+        setPages(newPages);
+        setBleed(5);
+        setCurrentPage(1);
+        setHistoryState({
+          history: [JSON.stringify(newPages)],
+          index: 0,
+        });
+        setLoading(false);
+        return;
+      }
+    }
+
     // Check if we already have a loaded/saved project in the context
     // This avoids fetching project.json and overwriting our saved edits on refresh!
     const isNewProject = pages.length === 0 || (pages.length === 1 && (pages[0].elements?.length || 0) === 0 && !pages[0].canvasData);
@@ -1364,8 +1428,13 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
       }
     };
 
+    if (isAdminMode && initialCategoryId && !categoryConfig) {
+      // Wait for config to load before initializing
+      return;
+    }
+
     loadProject();
-  }, [template, isInitialized]);
+  }, [template, isInitialized, isAdminMode, categoryConfig, initialCategoryId]);
 
   const handleElementSelect = useCallback(
     (
@@ -1706,12 +1775,27 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
         let imgData = "";
 
         if (activeCanvas) {
+          // Temporarily hide bleed guides and clear selection for clean export
+          const bleedGuides = activeCanvas.getObjects().filter(o => (o as any).id?.startsWith('bleed-'));
+          bleedGuides.forEach(o => o.set('visible', false));
+          
+          const activeObject = activeCanvas.getActiveObject();
+          activeCanvas.discardActiveObject();
+          activeCanvas.requestRenderAll();
+
           // Use the actual live canvas instance that has all user changes
           // The canvas size already includes the bleed area!
           imgData = activeCanvas.toDataURL({
             format: "png",
             multiplier: 4,
           });
+
+          // Restore visibility and selection
+          bleedGuides.forEach(o => o.set('visible', true));
+          if (activeObject) {
+            activeCanvas.setActiveObject(activeObject);
+            activeCanvas.requestRenderAll();
+          }
         } else if (p.canvasData) {
           // Fallback if canvas instance is somehow not available
           const tempCanvasEl = document.createElement("canvas");
@@ -1728,6 +1812,11 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
           });
 
           await staticCanvas.loadFromJSON(p.canvasData);
+
+          // Remove bleed guides from static canvas
+          const bleedGuides = staticCanvas.getObjects().filter(o => (o as any).id?.startsWith('bleed-'));
+          bleedGuides.forEach(o => staticCanvas.remove(o));
+
           staticCanvas.renderAll();
           imgData = staticCanvas.toDataURL({
             format: "png",
@@ -1780,7 +1869,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
         }
       }
 
-      doc.save("invitation-design.pdf");
+      doc.save(`preview-${Date.now()}.pdf`);
     } catch (error) {
       console.error("Error generating PDF:", error);
       alert("Failed to generate PDF. Please try again.");
@@ -2271,6 +2360,11 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
   };
 
   const getActionButton = () => {
+    if (isAdminMode) {
+      if (currentStep === 1) return "Next";
+      if (currentStep === 2) return "Next";
+      return "Save Template";
+    }
     if (currentStep === 1) return "Next";
     if (currentStep === 2) return "Next";
     return "Purchase";
@@ -2278,17 +2372,36 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
 
 
 
-  const activeStep = currentStep === 3 ? 5 : isReviewMode ? 4 : 3;
+  const adminActiveStep = currentStep === 3 ? 3 : isReviewMode ? 2 : 1;
+  const activeStep = isAdminMode ? adminActiveStep : (currentStep === 3 ? 5 : isReviewMode ? 4 : 3);
 
-  const steps = [
-    { id: 1, label: "Requirements" },
-    { id: 2, label: "Design" },
-    { id: 3, label: "Edit Pages" },
-    { id: 4, label: "Review" },
-    { id: 5, label: "Checkout" },
-  ];
+  const steps = isAdminMode
+    ? [
+        { id: 1, label: "Edit Page" },
+        { id: 2, label: "Review" },
+        { id: 3, label: "Add Content Upload Design" },
+      ]
+    : [
+        { id: 1, label: "Requirements" },
+        { id: 2, label: "Design" },
+        { id: 3, label: "Edit Pages" },
+        { id: 4, label: "Review" },
+        { id: 5, label: "Checkout" },
+      ];
 
   const handleStepClick = (stepId: number) => {
+    if (isAdminMode) {
+      if (stepId === 1) {
+        setIsReviewMode(false);
+        setCurrentStep(2);
+      } else if (stepId === 2) {
+        setIsReviewMode(true);
+        setCurrentStep(2);
+      } else if (stepId === 3) {
+        setCurrentStep(3);
+      }
+      return;
+    }
     if (stepId === 1) {
       const categorySlug = quote?.category
         ? (quote.category.toLowerCase().includes("booklet") ? "booklets"
@@ -2491,8 +2604,8 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
         </div>
       )}
 
-      {currentStep === 2 && !isReviewMode && (
-        <>
+      {currentStep === 2 && (
+        <div style={{ display: isReviewMode ? 'none' : 'contents' }}>
 
           {/* Page Thumbnails */}
           <div className="flex justify-center items-center gap-4 pt-4 pb-0 px-4 overflow-x-auto custom-scrollbar">
@@ -2514,7 +2627,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
                       <ChevronLeft className="w-3 h-3" />
                     </button>
                     <div className="flex gap-1">
-                      {pages.length > 1 && (
+                      {pages.length > 1 && (!isAdminMode || !categoryConfig || (categoryConfig.canDeletePages && pages.length > categoryConfig.minPages)) && (
                         <button
                           onClick={() => handleRemovePage(p.id)}
                           className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-red-400 hover:text-red-600"
@@ -2570,16 +2683,18 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
               );
             })}
 
-            <button
-              onClick={handleAddPage}
-              className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded hover:border-blue-400 hover:bg-blue-50 transition-all group flex-shrink-0"
-              title="Add New Page"
-            >
-              <Plus className="w-6 h-6 text-gray-400 group-hover:text-blue-500" />
-              <span className="text-[10px] mt-1 text-gray-400 group-hover:text-blue-500 font-medium">
-                Add Page
-              </span>
-            </button>
+            {(!isAdminMode || !categoryConfig || categoryConfig.canAddPages) && (
+              <button
+                onClick={handleAddPage}
+                className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded hover:border-blue-400 hover:bg-blue-50 transition-all group flex-shrink-0"
+                title="Add New Page"
+              >
+                <Plus className="w-6 h-6 text-gray-400 group-hover:text-blue-500" />
+                <span className="text-[10px] mt-1 text-gray-400 group-hover:text-blue-500 font-medium">
+                  Add Page
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Main Editor Area */}
@@ -2853,7 +2968,7 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
               </button>
             </div>
           </div>
-        </>
+        </div>
       )}
 
       {currentStep === 2 && isReviewMode && (
@@ -2896,59 +3011,151 @@ export function InvitationEditor({ template }: InvitationEditorProps) {
             </div>
 
             {/* Selected Design & Requirements Summary */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-slate-100 pt-6">
-              <div>
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Project Details</h4>
-                <div className="bg-slate-50 p-4 rounded-xl space-y-2.5 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Selected Design:</span>
-                    <span className="font-bold text-slate-800 capitalize">
-                      {selectedBackground || "Blank Design"}
-                    </span>
+            {!isAdminMode && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-slate-100 pt-6">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Project Details</h4>
+                  <div className="bg-slate-50 p-4 rounded-xl space-y-2.5 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Selected Design:</span>
+                      <span className="font-bold text-slate-800 capitalize">
+                        {selectedBackground || "Blank Design"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Category:</span>
+                      <span className="font-bold text-slate-800">{quote?.category || "Folded Card"}</span>
+                    </div>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Category:</span>
-                    <span className="font-bold text-slate-800">{quote?.category || "Folded Card"}</span>
+                </div>
+                
+                <div>
+                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Requirements Summary</h4>
+                  <div className="bg-slate-50 p-4 rounded-xl space-y-2.5 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Quantity:</span>
+                      <span className="font-bold text-slate-800">{quote?.qty || "100"} copies</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Total Price:</span>
+                      <span className="font-bold text-emerald-600">{quote?.price || "$268.00"}</span>
+                    </div>
                   </div>
                 </div>
               </div>
-              
-              <div>
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Requirements Summary</h4>
-                <div className="bg-slate-50 p-4 rounded-xl space-y-2.5 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Quantity:</span>
-                    <span className="font-bold text-slate-800">{quote?.qty || "100"} copies</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Total Price:</span>
-                    <span className="font-bold text-emerald-600">{quote?.price || "$268.00"}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* Buttons */}
-          <div className="flex items-center justify-between w-full">
-            <Button
-              onClick={() => setIsReviewMode(false)}
-              variant="outline"
-              className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-8 py-3 rounded-xl"
-            >
-              Back to Edit
-            </Button>
-            <Button
-              onClick={() => router.push("/checkout")}
-              className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
-            >
-              Continue to Checkout
-            </Button>
+          <div className="flex flex-col sm:flex-row items-center justify-between w-full gap-4">
+            <div className="flex items-center gap-2">
+              <Button
+                onClick={() => setIsReviewMode(false)}
+                variant="outline"
+                className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-8 py-3 rounded-xl"
+              >
+                Back to Edit
+              </Button>
+              <Button
+                onClick={downloadPDF}
+                variant="outline"
+                className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-4 py-3 rounded-xl flex items-center gap-2"
+              >
+                <Download className="w-4 h-4" />
+                Download PDF
+              </Button>
+            </div>
+            {isAdminMode ? (
+              <Button
+                onClick={() => setCurrentStep(3)}
+                className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+              >
+                Continue to Save Template
+              </Button>
+            ) : (
+              <Button
+                onClick={() => router.push("/checkout")}
+                className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+              >
+                Continue to Checkout
+              </Button>
+            )}
           </div>
         </div>
       )}
 
-      {currentStep === 3 && !purchaseSuccess && (
+      {currentStep === 3 && isAdminMode && (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 md:p-8 bg-gray-100 overflow-y-auto">
+          <div className="w-full max-w-2xl bg-white p-8 md:p-12 rounded-3xl border border-gray-200 shadow-xl space-y-8">
+            <div className="text-center space-y-3">
+              <div className="w-16 h-16 bg-blue-50 border-2 border-blue-100 text-[#1C75BC] rounded-full flex items-center justify-center mx-auto shadow-inner">
+                <Sparkles className="w-8 h-8" />
+              </div>
+              <h2 className="text-3xl font-black text-slate-800 uppercase tracking-tight">Save Template</h2>
+            </div>
+
+            <div className="space-y-6 text-left max-w-md mx-auto">
+              <div className="space-y-2">
+                <label className="text-sm font-bold text-slate-700 uppercase tracking-wider">Template Title</label>
+                <Input
+                  placeholder="e.g. Elegant Floral Booklet"
+                  className="bg-slate-50 border-slate-200 h-12 rounded-xl px-4 font-semibold"
+                  value={adminTemplateTitle}
+                  onChange={(e) => setAdminTemplateTitle(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-bold text-slate-700 uppercase tracking-wider">Description</label>
+                <textarea
+                  placeholder="A short description of this template"
+                  rows={3}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-medium text-slate-800 focus:ring-2 focus:ring-[#1C75BC]/20 outline-none resize-none"
+                  value={adminTemplateDescription}
+                  onChange={(e) => setAdminTemplateDescription(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-bold text-slate-700 uppercase tracking-wider">Category</label>
+                <div className="w-full bg-slate-50 border border-slate-200 h-12 rounded-xl px-4 flex items-center font-semibold text-slate-800 opacity-80">
+                  {adminTemplateCategory}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 p-4 rounded-xl">
+                <input
+                  type="checkbox"
+                  id="adminTemplateIsPublic"
+                  checked={adminTemplateIsPublic}
+                  onChange={(e) => setAdminTemplateIsPublic(e.target.checked)}
+                  className="w-5 h-5 rounded border-slate-300 text-[#1C75BC] focus:ring-[#1C75BC]"
+                />
+                <label htmlFor="adminTemplateIsPublic" className="text-sm font-bold text-slate-700">
+                  Make Template Public
+                </label>
+              </div>
+
+              <Button
+                onClick={() => {
+                  if (!adminTemplateTitle.trim()) {
+                    alert("Please enter a title for the template.");
+                    return;
+                  }
+                  if (onAdminSave) {
+                    onAdminSave(adminTemplateTitle, adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, pages);
+                  }
+                }}
+                className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold h-14 rounded-xl text-lg uppercase tracking-wider shadow-lg hover:shadow-xl transition-all active:scale-95 mt-4"
+              >
+                Save Template Now
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {currentStep === 3 && !isAdminMode && !purchaseSuccess && (
         <div className="flex-1 flex flex-col items-center p-4 md:p-8 overflow-y-auto">
 
           <div className="w-full max-w-6xl flex flex-col lg:flex-row gap-6 lg:gap-8">

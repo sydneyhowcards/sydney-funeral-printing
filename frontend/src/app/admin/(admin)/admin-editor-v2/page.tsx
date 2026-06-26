@@ -1,0 +1,271 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useEffect, useState, Suspense } from "react";
+import { useEditor } from "@/context/EditorContext";
+import { useSearchParams } from "next/navigation";
+import { loadTemplate, saveTemplate, buildTemplateDesign, type TemplateDesign } from "@/lib/template-storage";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { IconCircleCheckFilled } from "@tabler/icons-react";
+
+function SaveSuccessDialog({ 
+  open, 
+  onClose,
+  designId,
+}: { 
+  open: boolean; 
+  onClose: () => void;
+  designId: string | null;
+}) {
+  const editorUrl = designId
+    ? `${typeof window !== "undefined" ? window.location.origin : ""}/editor?designId=${designId}`
+    : null;
+
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyLink = () => {
+    if (editorUrl) {
+      navigator.clipboard.writeText(editorUrl).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      });
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader className="flex flex-col items-center gap-4 text-center">
+          <div className="w-12 h-12 rounded-full bg-green-50 flex items-center justify-center">
+            <IconCircleCheckFilled className="w-8 h-8 text-green-500" />
+          </div>
+          <div>
+            <DialogTitle className="text-xl">Template Saved</DialogTitle>
+            <DialogDescription className="text-slate-500 mt-2">
+              Your template has been saved successfully. Users can now load
+              this design in the editor.
+            </DialogDescription>
+          </div>
+        </DialogHeader>
+
+        {/* User Editor Link */}
+        {editorUrl && (
+          <div className="mt-2 space-y-2">
+            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+              User Editor Link
+            </label>
+            <div className="flex flex-col gap-2">
+              <textarea
+                readOnly
+                rows={2}
+                className="w-full bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-sm text-slate-700 font-mono select-all resize-none"
+                value={editorUrl}
+                onClick={(e) => (e.target as HTMLTextAreaElement).select()}
+              />
+              <button
+                onClick={handleCopyLink}
+                className="self-end px-4 py-2 bg-[#1C75BC] hover:bg-[#165a8f] text-white text-xs font-bold rounded-md transition-colors"
+              >
+                {copied ? "✓ Copied!" : "Copy Link"}
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400 italic">
+              Share this link so users can edit the template.
+            </p>
+          </div>
+        )}
+
+        <DialogFooter className="sm:justify-center mt-2">
+          <Button 
+            type="button" 
+            onClick={onClose}
+            className="w-full sm:w-32 bg-[#1C75BC] hover:bg-[#165a8f] text-white font-bold"
+          >
+            Continue
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const InvitationEditor = dynamic(
+  () => import("@/components/user-editor/InvitationEditor").then((mod) => mod.InvitationEditor),
+  { ssr: false }
+);
+
+function EditorContent() {
+  const { setCurrentStep, bleed } = useEditor();
+  const searchParams = useSearchParams();
+  const designId = searchParams.get("designId");
+  const initialCategory = searchParams.get("category") || "Booklets";
+
+  const initialCategoryId = searchParams.get("categoryId") || undefined;
+
+  const [template, setTemplate] = useState<TemplateDesign | null>(null);
+  const [loadingTemplate, setLoadingTemplate] = useState(!!designId);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [saving, setSaving] = useState(false);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [savedDesignId, setSavedDesignId] = useState<string | null>(null);
+
+  useEffect(() => {
+    // If we're loading a template, wait until it's loaded to set the step.
+    if (!loadingTemplate) {
+      setCurrentStep(2);
+    }
+  }, [setCurrentStep, loadingTemplate]);
+
+  // Load template design if designId is provided
+  useEffect(() => {
+    if (!designId) {
+      setLoadingTemplate(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const data = await loadTemplate(designId);
+        if (cancelled) return;
+
+        if (!data) {
+          setLoadError(`Template "${designId}" not found. It may have been deleted or the link is invalid.`);
+          setLoadingTemplate(false);
+          return;
+        }
+
+        // Basic validation
+        if (!data.pages || !Array.isArray(data.pages) || data.pages.length === 0) {
+          setLoadError("Template data is invalid or corrupted. Please ask the admin to re-save.");
+          setLoadingTemplate(false);
+          return;
+        }
+
+        setTemplate(data);
+        setLoadingTemplate(false);
+      } catch (err) {
+        if (cancelled) return;
+        console.error("Error loading template:", err);
+        setLoadError("Failed to load template. Please try again.");
+        setLoadingTemplate(false);
+      }
+    };
+
+    load();
+
+    return () => { cancelled = true; };
+  }, [designId]);
+
+  // Loading state
+  if (loadingTemplate) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#E8F1F8]">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-10 h-10 border-3 border-[#1C75BC] border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm font-semibold text-slate-500 uppercase tracking-wider">
+            Loading template…
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Error state
+  if (loadError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#E8F1F8]">
+        <div className="bg-white rounded-xl shadow-lg border border-red-200 p-8 max-w-md text-center">
+          <div className="w-14 h-14 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg className="w-7 h-7 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          </div>
+          <h2 className="text-lg font-bold text-slate-800 mb-2">Template Not Found</h2>
+          <p className="text-sm text-slate-500 mb-6">{loadError}</p>
+          <a
+            href="/admin/admin-editor-v2"
+            className="inline-block px-6 py-2.5 bg-[#1C75BC] hover:bg-[#165a8f] text-white text-sm font-bold rounded-lg transition-colors"
+          >
+            Open Empty Editor
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const handleAdminSave = async (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any) => {
+    setSaving(true);
+    try {
+      const designData = buildTemplateDesign({
+        id: designId || undefined,
+        title,
+        description,
+        category,
+        isPublic,
+        pages: pagesData,
+        bleedMm: bleed || 5
+      });
+
+      await saveTemplate(designData);
+      setSavedDesignId(designData.id);
+      setShowSuccess(true);
+    } catch (err: any) {
+      console.error("Failed to save template:", err);
+      alert(`Failed to save template. Error: ${err?.message || "Unknown"}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-100 relative">
+      {saving && (
+        <div className="absolute inset-0 z-[100] bg-white/80 flex items-center justify-center backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-4 bg-white p-6 rounded-2xl shadow-xl border border-blue-100">
+            <div className="w-10 h-10 border-3 border-[#1C75BC] border-t-transparent rounded-full animate-spin" />
+            <p className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider">
+              Saving Template...
+            </p>
+          </div>
+        </div>
+      )}
+
+      <InvitationEditor
+        template={template || undefined}
+        isAdminMode={true}
+        onAdminSave={handleAdminSave}
+        initialCategory={initialCategory}
+        initialCategoryId={initialCategoryId}
+      />
+      
+      <SaveSuccessDialog
+        open={showSuccess}
+        onClose={() => setShowSuccess(false)}
+        designId={savedDesignId}
+      />
+    </div>
+  );
+}
+
+export default function AdminEditorPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-[#E8F1F8]">
+        <div className="w-10 h-10 border-3 border-[#1C75BC] border-t-transparent rounded-full animate-spin" />
+      </div>
+    }>
+      <EditorContent />
+    </Suspense>
+  );
+}

@@ -8,7 +8,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="antialiased text-[#1C75BC]">
+      <body className="antialiased text-[#1C75BC]" suppressHydrationWarning>
         <EditorProvider>
           {children}
         </EditorProvider>

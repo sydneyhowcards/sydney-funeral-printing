@@ -55,7 +55,7 @@ export default function CategoryTemplatesPage() {
                 </div>
                 <div className="ml-auto">
                     <Button asChild>
-                        <Link href="/admin/admin-editor">
+                        <Link href={`/admin/admin-editor-v2?category=${encodeURIComponent(selectedCategoryData?.name || '')}&categoryId=${categoryId}`}>
                             <IconPlus className="mr-2 h-4 w-4" /> Add Template
                         </Link>
                     </Button>
@@ -66,7 +66,7 @@ export default function CategoryTemplatesPage() {
                 {(templates[categoryId] || []).length > 0 ? (
                     templates[categoryId].map((template) => (
                         <Link
-                            href="/admin/admin-editor"
+                            href={`/admin/admin-editor-v2?category=${encodeURIComponent(selectedCategoryData?.name || '')}&categoryId=${categoryId}`}
                             key={template.id}
                             className="relative group overflow-hidden rounded-lg border bg-card text-card-foreground shadow-sm hover:shadow-md transition-all block"
                         >
@@ -87,7 +87,7 @@ export default function CategoryTemplatesPage() {
                     <div className="col-span-full flex flex-col items-center justify-center h-64 text-muted-foreground border-2 border-dashed rounded-lg">
                         <p>No templates found for this category.</p>
                         <Button variant="link" asChild>
-                            <Link href="/admin/admin-editor">Add your first template</Link>
+                            <Link href={`/admin/admin-editor-v2?category=${encodeURIComponent(selectedCategoryData?.name || '')}&categoryId=${categoryId}`}>Add your first template</Link>
                         </Button>
                     </div>
                 )}

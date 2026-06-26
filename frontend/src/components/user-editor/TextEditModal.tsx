@@ -12,6 +12,7 @@ import {
   X,
   Search,
   Type,
+  ChevronDown,
 } from "lucide-react";
 import type { TextElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
@@ -92,6 +93,7 @@ export function TextEditModal({
   const [isLoadingFont, setIsLoadingFont] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [showColorPlate, setShowColorPlate] = useState(false);
+  const [showFontDropdown, setShowFontDropdown] = useState(false);
 
   const [left, setLeft] = useState(text.left);
   const [top, setTop] = useState(text.top);
@@ -286,17 +288,20 @@ export function TextEditModal({
     }
   };
 
-  // Click outside to close color plate
+  // Click outside to close color plate and font dropdown
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       if (showColorPlate && !target.closest(".color-picker-container")) {
         setShowColorPlate(false);
       }
+      if (showFontDropdown && !target.closest(".font-picker-container")) {
+        setShowFontDropdown(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [showColorPlate]);
+  }, [showColorPlate, showFontDropdown]);
 
   return (
     <div
@@ -329,19 +334,35 @@ export function TextEditModal({
 
       <div className="p-4 border-b border-slate-200 bg-slate-50 space-y-4 overflow-visible">
         <div className="flex flex-wrap gap-2 items-center">
-          <select
-            value={fontFamily}
-            onChange={(e) => handleFontChange(e.target.value)}
-            className="flex-1 h-9 px-3 border border-slate-300 rounded bg-white text-sm outline-none focus:border-sky-500 min-w-[150px]"
-            title="Font family"
-            style={{ fontFamily: fontFamily }}
-          >
-            {GOOGLE_FONTS_LIB.map((font) => (
-              <option key={font.name} value={font.name} style={{ fontFamily: font.name }}>
-                {font.name}
-              </option>
-            ))}
-          </select>
+          <div className="relative flex-1 min-w-[150px] font-picker-container">
+            <button
+              onClick={() => setShowFontDropdown(!showFontDropdown)}
+              className="w-full h-9 px-3 border border-slate-300 rounded bg-white text-sm outline-none focus:border-sky-500 flex items-center justify-between"
+              style={{ fontFamily: fontFamily }}
+              title="Font family"
+            >
+              <span className="truncate">{fontFamily}</span>
+              <ChevronDown className="w-4 h-4 text-slate-400" />
+            </button>
+
+            {showFontDropdown && (
+              <div className="absolute top-full left-0 mt-1 w-full max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-md shadow-xl z-[200]">
+                {GOOGLE_FONTS_LIB.map((font) => (
+                  <button
+                    key={font.name}
+                    onClick={() => {
+                      handleFontChange(font.name);
+                      setShowFontDropdown(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 hover:bg-slate-50 text-sm ${fontFamily === font.name ? "bg-sky-50 text-sky-600" : "text-slate-700"}`}
+                    style={{ fontFamily: font.name }}
+                  >
+                    {font.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           <input
             type="number"
