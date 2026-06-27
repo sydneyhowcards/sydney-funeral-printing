@@ -97,7 +97,6 @@ export function TextEditModal({
 
   const [left, setLeft] = useState(text.left);
   const [top, setTop] = useState(text.top);
-
   const { unit } = useEditor();
 
   const getUnitFactors = (u: 'mm' | 'px' | 'pt') => {
@@ -116,6 +115,7 @@ export function TextEditModal({
   const fromUser = (val: number) => val * fromUserFactor;
 
   const lastSentValues = useRef<any>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Center the modal on the screen initially
   const initialX =
@@ -234,6 +234,8 @@ export function TextEditModal({
     align,
     lineHeight,
     charSpacing,
+    left,
+    top,
   ]);
 
   useEffect(() => {
@@ -518,9 +520,10 @@ export function TextEditModal({
           className={`p-4 bg-white ${isLoadingFont ? "opacity-60" : "opacity-100"}`}
         >
         <textarea
+          ref={textareaRef}
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          className="w-full h-65 p-4 border border-slate-300 rounded bg-white resize-none focus:outline-none focus:border-sky-500"
+          className="w-full h-65 p-4 border border-slate-300 rounded bg-white resize-none focus:outline-none focus:border-sky-500 whitespace-pre"
           style={{
             fontSize: `${fontSize}px`,
             fontFamily: fontFamily,

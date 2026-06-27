@@ -61,7 +61,7 @@ export function PageCanvas({
   onElementDoubleClick,
   onCanvasReady,
   zoom = 1,
-  bleedMm = 0,
+  bleedMm = 5,
   showBleedGuides = true,
 }: PageCanvasProps) {
   const canvasEl = useRef<HTMLCanvasElement>(null);
@@ -163,6 +163,7 @@ export function PageCanvas({
       height: canvasHeight,
       backgroundColor: page.backgroundColor || "#ffffff",
       preserveObjectStacking: true,
+      selection: false,
     });
 
     fabricCanvasRef.current = canvas;
@@ -299,28 +300,7 @@ export function PageCanvas({
             height: (page.height || 841.9) + (bleedPt * 2)
           });
 
-          // Add Bleed Visual Guides
-          if (bleedMm > 0) {
-            const guideOptions = {
-              stroke: '#000000',
-              strokeDashArray: [5, 5],
-              strokeWidth: 1,
-              selectable: false,
-              evented: false,
-              opacity: 0.3,
-            };
-
-            const totalW = (page.width || 595.3) + (bleedPt * 2);
-            const totalH = (page.height || 841.9) + (bleedPt * 2);
-
-            const topGuide = new fabric.Line([0, bleedPt, totalW, bleedPt], { ...guideOptions, id: 'bleed-guide-top' } as any);
-            const bottomGuide = new fabric.Line([0, (page.height || 841.9) + bleedPt, totalW, (page.height || 841.9) + bleedPt], { ...guideOptions, id: 'bleed-guide-bottom' } as any);
-            const leftGuide = new fabric.Line([bleedPt, 0, bleedPt, totalH], { ...guideOptions, id: 'bleed-guide-left' } as any);
-            const rightGuide = new fabric.Line([(page.width || 595.3) + bleedPt, 0, (page.width || 595.3) + bleedPt, totalH], { ...guideOptions, id: 'bleed-guide-right' } as any);
-
-            canvas.add(topGuide, bottomGuide, leftGuide, rightGuide);
-          }
-
+          // Fabric.js bleed guides removed in favor of DOM overlay
           canvas.calcOffset();
           canvas.renderAll();
           
@@ -631,14 +611,17 @@ export function PageCanvas({
           needsRender = true;
 
           // Sync position, rotation and scale (Universal for all objects)
+          const isPosClose = (a: number, b: number) => Math.abs(a - b) < 0.1;
           const positionChanged = 
-            obj.left !== el.left || 
-            obj.top !== el.top || 
-            obj.angle !== (el.rotation || 0) ||
-            (el.scaleX !== undefined && obj.scaleX !== el.scaleX) ||
-            (el.scaleY !== undefined && obj.scaleY !== el.scaleY);
+            !isPosClose(obj.left || 0, el.left || 0) || 
+            !isPosClose(obj.top || 0, el.top || 0) || 
+            !isPosClose(obj.angle || 0, el.rotation || 0) ||
+            (el.scaleX !== undefined && !isPosClose(obj.scaleX || 1, el.scaleX)) ||
+            (el.scaleY !== undefined && !isPosClose(obj.scaleY || 1, el.scaleY));
 
-          if (positionChanged) {
+          const isActive = canvas.getActiveObjects().includes(obj);
+
+          if (positionChanged && !isActive) {
             // If objects were loaded from canvasData (via loadFromJSON), their
             // positions are already in absolute canvas coordinates (including
             // bleed offset). Don't add bleedPt again or we'll double-offset.
@@ -907,7 +890,7 @@ export function PageCanvas({
             el.type === "textbox" ||
             el.type === "iText"
           ) {
-            const textObj = new fabric.Textbox(el.content || "", {
+            const textObj = new fabric.IText(el.content || "", {
               id: el.id,
               left: (el.left ?? 0) + bleedPt,
               top: (el.top ?? 0) + bleedPt,
@@ -922,7 +905,6 @@ export function PageCanvas({
               scaleX: el.scaleX || 1,
               scaleY: el.scaleY || 1,
               angle: el.rotation || 0,
-              width: el.width || 200,
               lockMovementX: !!el.locked,
               lockMovementY: !!el.locked,
               lockRotation: !!el.locked,
@@ -1108,17 +1090,32 @@ export function PageCanvas({
       {/* Bleed/Trim Guide Overlay */}
       {showBleedGuides && bleedMm > 0 && (
         <div 
-          className={`absolute pointer-events-none border-2 border-dashed border-red-500/60 z-50 ${showBleedGuide ? 'animate-pulse' : ''}`}
-          style={{
-            left: bleedPt * zoom,
-            top: bleedPt * zoom,
-            width: (page.width || 595.3) * zoom,
-            height: (page.height || 841.9) * zoom,
-          }}
+          className="absolute inset-0 pointer-events-none z-50 flex flex-col"
         >
-          <div className="absolute -top-6 left-0 bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-sm font-bold uppercase tracking-wider shadow-sm">
-            Bleed Area / Trim Line
+          {/* Grey Bleed Border overlay */}
+          <div 
+            className="w-full h-full"
+            style={{
+              borderWidth: bleedPt * zoom,
+              borderColor: 'rgba(0, 0, 0, 0.3)',
+              borderStyle: 'solid',
+            }}
+          >
+            {/* Dashed trim line */}
+            <div className="w-full h-full border border-dashed border-white/60 mix-blend-difference" />
           </div>
+        </div>
+      )}
+
+      {/* Bleed Information Text */}
+      {showBleedGuides && bleedMm > 0 && (
+        <div className="absolute -bottom-16 left-0 right-0 flex items-center justify-center gap-3 text-[11px] text-slate-500 leading-tight">
+          <div className="relative w-7 h-7 bg-slate-300 shrink-0">
+             <div className="absolute top-1/4 left-1/4 right-0 bottom-0 bg-slate-100 border-l border-t border-dashed border-slate-500"></div>
+          </div>
+          <p className="max-w-[180px] text-left">
+            The highlighted (grey) area around the card will be largely cut off after printing
+          </p>
         </div>
       )}
 

@@ -619,6 +619,16 @@ export const Canvas = forwardRef<
     };
 
 
+    const enforceSingleSelection = (e: any) => {
+      if (e.selected && e.selected.length > 1) {
+        canvas.discardActiveObject();
+        canvas.requestRenderAll();
+      }
+    };
+    
+    canvas.on("selection:created", enforceSingleSelection);
+    canvas.on("selection:updated", enforceSingleSelection);
+
     canvas.on("object:modified", syncState);
     canvas.on("object:added", syncState);
     canvas.on("object:removed", syncState);

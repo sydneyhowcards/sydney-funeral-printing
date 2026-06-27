@@ -114,6 +114,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     bleed,
     setBleed,
     isInitialized,
+    saveProject,
   } = useEditor();
 
   const [categoryConfig, setCategoryConfig] = useState<any>(null);
@@ -132,20 +133,54 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const [loading, setLoading] = useState(true);
   const [isReviewMode, setIsReviewMode] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<"Saved" | "Saving...">("Saved");
+  const [saveStatus, setSaveStatus] = useState<"Save" | "Saving..." | "Saved">("Save");
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const initialLoadRef = useRef(true);
 
   useEffect(() => {
     if (loading) return;
+    if (initialLoadRef.current) {
+      initialLoadRef.current = false;
+      return;
+    }
+    setHasUnsavedChanges(true);
+  }, [pages, selectedBackground, bleed, unit, loading]);
+
+  const handleManualSave = async () => {
     setSaveStatus("Saving...");
-    const timer = setTimeout(() => {
-      setSaveStatus("Saved");
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [pages, selectedBackground, currentPage, loading]);
+    
+    // Force sync the current canvas to ensure latest edits are captured
+    let updatedPages = pages;
+    const canvas = canvasInstances[currentPage];
+    if (canvas) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const newCanvasJson = (canvas as any).toJSON(["id"]);
+      updatedPages = pages.map(p => {
+        if (p.id === currentPage) {
+           return { ...p, canvasData: newCanvasJson };
+        }
+        return p;
+      });
+      // also update state so next renders have it
+      setPages(updatedPages);
+      saveToHistory(updatedPages);
+    }
+
+    try {
+      await saveProject(updatedPages);
+      setHasUnsavedChanges(false);
+    } catch (e) {
+      console.error(e);
+    }
+    setSaveStatus("Saved");
+    setTimeout(() => {
+      setSaveStatus("Save");
+    }, 2000);
+  };
 
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (saveStatus === "Saving...") {
+      if (hasUnsavedChanges) {
         e.preventDefault();
         e.returnValue = "You have unsaved changes. Are you sure you want to leave?";
         return e.returnValue;
@@ -153,7 +188,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [saveStatus]);
+  }, [hasUnsavedChanges]);
   
   // Checkout & Order Placement State
   const [firstName, setFirstName] = useState("");
@@ -392,6 +427,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         return { ...prev, [pageId]: canvas };
       });
 
+      canvas.off("selection:created");
+      canvas.off("selection:updated");
+      
+      const enforceSingleSelection = (e: any) => {
+        if (e.selected && e.selected.length > 1) {
+          canvas.discardActiveObject();
+          canvas.requestRenderAll();
+        }
+      };
+      
+      canvas.on("selection:created", enforceSingleSelection);
+      canvas.on("selection:updated", enforceSingleSelection);
+
       canvas.off("object:modified");
       canvas.on("object:modified", (e) => {
         const target = e.target as any;
@@ -417,14 +465,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           }
         }
 
-        if (target && target.id) {
+        const targetId = target.id || (target.get && target.get("id"));
+        if (target && targetId) {
           setPages((prevPages) => {
             const updated = prevPages.map((pageItem) => {
               if (pageItem.id !== pageId) return pageItem;
               return {
                 ...pageItem,
                 elements: (pageItem.elements || []).map((el: any) => {
-                  if (el.id !== target.id) return el;
+                  if (el.id !== targetId) return el;
                   return {
                     ...el,
                     left: target.left,
@@ -487,7 +536,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           target &&
           (target.type === "text" ||
             target.type === "textbox" ||
-            target.type === "iText")
+            target.type === "iText" ||
+            target.type === "i-text")
         ) {
           const textElement: TextElement = {
             id: target.id,
@@ -859,53 +909,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     });
   };
 
-  const handleToggleVisibility = () => {
-    const canvas = canvasInstances[currentPage];
-    if (!canvas) return;
-
-    const activeObjects = canvas.getActiveObjects();
-    if (!activeObjects.length) return;
-
-    const idsToToggle = activeObjects
-      .map((obj) => (obj as any).id || (obj.get && obj.get("id")))
-      .filter((id) => id && id !== "unknown");
-    if (idsToToggle.length === 0) return;
-
-    setPages((prevPages) => {
-      const updated = prevPages.map((p) => {
-        if (p.id !== currentPage) return p;
-
-        const updatedElements = (p.elements || []).map((el: any) => {
-          if (idsToToggle.includes(el.id)) {
-            const newVisible = el.visible === false ? true : false;
-
-            // Update the fabric object directly as well for immediate feedback
-            const fabObj = canvas
-              .getObjects()
-              .find(
-                (o) =>
-                  (o as any).id === el.id || (o.get && o.get("id") === el.id),
-              );
-            if (fabObj) {
-              fabObj.set("visible", newVisible);
-              if (!newVisible) {
-                canvas.discardActiveObject();
-              }
-            }
-
-            return { ...el, visible: newVisible };
-          }
-          return el;
-        });
-
-        return { ...p, elements: updatedElements };
-      });
-      saveToHistory(updated);
-      return updated;
-    });
-
-    canvas.renderAll();
-  };
 
   const handleDelete = () => {
     const canvas = canvasInstances[currentPage];
@@ -984,7 +987,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       }
 
       if (e.key === "Delete" || e.key === "Backspace") {
-        handleToggleVisibility();
+        handleDelete();
       }
 
       // Copy/Paste shortcuts
@@ -1121,6 +1124,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             offscreenEl.height = h;
             const staticCanvas = new fabric.StaticCanvas(offscreenEl, { width: w, height: h });
 
+            if (!p.canvasData) {
+              const staticCanvas = new fabric.StaticCanvas(offscreenEl, { width: w, height: h, backgroundColor: p.backgroundColor || "#ffffff" });
+              thumbs[p.id] = staticCanvas.toDataURL({ format: "png", multiplier: 1 });
+              staticCanvas.dispose();
+              continue;
+            }
+
             // Filter out bleed guides before loading
             const cleanData = {
               ...p.canvasData,
@@ -1136,6 +1146,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             staticCanvas.dispose();
           } catch (err) {
             console.warn(`[Thumbnail] Failed to generate thumbnail for page ${p.id}:`, err);
+            // Fallback for failed generation
+            const fallbackEl = document.createElement("canvas");
+            fallbackEl.width = 100;
+            fallbackEl.height = 140;
+            const fallbackCanvas = new fabric.StaticCanvas(fallbackEl, { width: 100, height: 140, backgroundColor: p.backgroundColor || "#ffffff" });
+            thumbs[p.id] = fallbackCanvas.toDataURL({ format: "png", multiplier: 1 });
+            fallbackCanvas.dispose();
           }
         }
       }
@@ -1315,7 +1332,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     if (isAdminMode && categoryConfig) {
       // If we already have pages from localStorage, check if they match the category rules.
       // If they don't match (e.g. admin started a new design for a different category), overwrite.
-      const mismatch = pages.length === 0 || pages.length < categoryConfig.minPages || pages[0]?.width !== categoryConfig.canvasWidth;
+      const mismatch = pages.length === 0 || pages.length < categoryConfig.minPages || Math.abs((pages[0]?.width || 0) - categoryConfig.canvasWidth) > 1.0;
       const isNewProject = pages.length === 0 || (pages.length === 1 && (pages[0].elements?.length || 0) === 0 && !pages[0].canvasData);
       
       if (isNewProject || mismatch) {
@@ -2025,11 +2042,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     const canvas = canvasInstances[currentPage];
     if (!canvas) return;
 
-    // Use Textbox instead of IText to match the initial design elements
-    const text = new fabric.Textbox("New Text", {
+    // Use IText to allow auto-width (shrink wrap to text)
+    const text = new fabric.IText("New Text", {
       left: 100,
       top: 100,
-      width: 200, // Textbox needs a width
       fontFamily: "Arial",
       fontSize: 40,
       fill: "#000000",
@@ -2070,6 +2086,16 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     });
     setPages(updated);
     saveToHistory(updated);
+
+    // Open TextEditModal immediately
+    const rect = text.getBoundingRect();
+    setElementPosition({
+      x: rect.left,
+      y: rect.top,
+      width: rect.width,
+      height: rect.height,
+    });
+    setEditingText(newText);
   };
 
   const handleImageUpload = (data: string) => {
@@ -2526,17 +2552,25 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               )
             )}
             
-            {/* Save Status Indicator */}
-            <div className="hidden sm:flex items-center gap-2 pl-2 sm:pl-4 border-l border-slate-200">
+            {/* Save Button / Status Indicator */}
+            <button
+              onClick={handleManualSave}
+              disabled={saveStatus === "Saving..."}
+              className="hidden sm:flex items-center gap-2 pl-2 sm:pl-4 border-l border-slate-200 hover:opacity-80 transition-opacity"
+            >
               <div
                 className={`w-2 h-2 rounded-full ${
-                  saveStatus === "Saving..." ? "bg-amber-500 animate-pulse" : "bg-emerald-500"
+                  saveStatus === "Saving..."
+                    ? "bg-amber-500 animate-pulse"
+                    : saveStatus === "Saved" || !hasUnsavedChanges
+                    ? "bg-emerald-500"
+                    : "bg-rose-500"
                 }`}
               />
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 {saveStatus}
               </span>
-            </div>
+            </button>
           </div>
         </div>
       </div>
@@ -2799,7 +2833,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   </button>
 
                   <button
-                    onClick={handleToggleVisibility}
+                    onClick={handleDelete}
                     disabled={!selectedElement}
                     className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 text-sm text-gray-700"
                   >

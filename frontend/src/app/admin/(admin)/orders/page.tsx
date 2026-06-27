@@ -77,7 +77,7 @@ export default function OrdersPage() {
       localStorage.setItem("admin_editor_show_bleed_guides", "true");
 
       // Redirect to admin editor
-      router.push("/admin/admin-editor");
+      router.push("/admin/admin-editor-v2");
     }
   };
 

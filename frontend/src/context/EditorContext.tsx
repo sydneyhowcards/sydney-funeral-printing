@@ -26,6 +26,7 @@ interface EditorContextType {
   bleed: number;
   setBleed: React.Dispatch<React.SetStateAction<number>>;
   isInitialized: boolean;
+  saveProject: (overridePages?: any[]) => Promise<void>;
 }
 
 const EditorContext = createContext<EditorContextType | undefined>(undefined);
@@ -42,7 +43,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
   });
   const [unit, setUnit] = useState<'mm' | 'px' | 'pt'>('mm');
   const [quote, setQuote] = useState<{ category: string; pages?: string; qty: string; price: string } | null>(null);
-  const [bleed, setBleed] = useState(0);
+  const [bleed, setBleed] = useState(5);
   const [isInitialized, setIsInitialized] = useState(false);
 
   // When an external source (template) has loaded pages, skip the async init
@@ -125,24 +126,25 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
     initialize();
   }, []);
 
-  // Save to storage on changes
-  useEffect(() => {
-    if (pages.length > 0) {
-      const state = { selectedBackground, pages, currentPage, quote, bleed, unit };
+  // Manual Save function
+  const saveProject = async (overridePages?: any[]) => {
+    const pagesToSave = overridePages || pages;
+    if (pagesToSave.length > 0) {
+      const state = { selectedBackground, pages: pagesToSave, currentPage, quote, bleed, unit };
       
-      // Save to IndexedDB (no size limit issues)
-      saveToDB("editor-state", state).catch(e => {
+      try {
+        await saveToDB("editor-state", state);
+      } catch (e) {
         console.error("Failed to save to IndexedDB", e);
-      });
+      }
 
-      // Also try saving to localStorage for legacy reasons, but handle quota errors
       try {
         localStorage.setItem("editor-state", JSON.stringify(state));
       } catch (e) {
-        // Ignore quota errors in localStorage as we have IndexedDB as primary
+        // Ignore quota errors
       }
     }
-  }, [selectedBackground, pages, currentPage, quote, bleed, unit]);
+  };
 
   return (
     <EditorContext.Provider
@@ -167,6 +169,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
         bleed,
         setBleed,
         isInitialized,
+        saveProject,
       }}
     >
       {children}

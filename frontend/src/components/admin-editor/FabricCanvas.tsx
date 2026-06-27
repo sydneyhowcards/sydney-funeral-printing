@@ -30,6 +30,7 @@ export default function FabricCanvas({
       height: height * zoom,
       backgroundColor: "#ffffff",
       preserveObjectStacking: true,
+      selection: false,
       enableRetinaScaling: true,
       imageSmoothingEnabled: true,
     });
