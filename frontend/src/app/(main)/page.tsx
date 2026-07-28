@@ -10,6 +10,9 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { loadCategories, ID_TO_SLUG } from "@/lib/categories-store";
 
+import { useAuth } from "@/context/AuthContext";
+import { useRouter } from "next/navigation";
+
 function PasswordInput(props: React.ComponentProps<typeof Input>) {
   const [show, setShow] = useState(false);
   return (
@@ -28,8 +31,24 @@ function PasswordInput(props: React.ComponentProps<typeof Input>) {
 }
 
 export default function Home() {
+  const router = useRouter();
+  const { user, logout, login, getApiUrl } = useAuth();
+  
   const [activeTab, setActiveTab] = useState("login");
   const [forgotStep, setForgotStep] = useState<"email" | "otp" | "password">("email");
+
+  // Login form state
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+
+  // Signup form state
+  const [signupName, setSignupName] = useState("");
+  const [signupEmail, setSignupEmail] = useState("");
+  const [signupPassword, setSignupPassword] = useState("");
+  const [signupError, setSignupError] = useState("");
+
+  const [loading, setLoading] = useState(false);
 
   const [categories, setCategories] = useState([
     {
@@ -64,6 +83,100 @@ export default function Home() {
       }))
     );
   }, []);
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError("");
+    setLoading(true);
+
+    try {
+      const res = await fetch(`${getApiUrl()}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (data.message === 'Please verify your account, then try to login again') {
+          try {
+            await fetch(`${getApiUrl()}/auth/resend-verify-email`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: loginEmail }),
+            });
+          } catch (e) {}
+          if (typeof window !== "undefined") {
+            localStorage.setItem("sfp-verification-email", loginEmail);
+          }
+          router.push("/otp?mode=verify");
+          return;
+        }
+        throw new Error(data.message || "Login failed");
+      }
+
+      if (data.success && data.data) {
+        login(data.data.accessToken, data.data.refreshToken);
+        // stay on same page
+      } else {
+        throw new Error("Login failed");
+      }
+    } catch (err: any) {
+      setLoginError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSignupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSignupError("");
+    setLoading(true);
+
+    try {
+      const res = await fetch(`${getApiUrl()}/user/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: signupName, email: signupEmail, password: signupPassword }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (data.message === 'Email already exist!') {
+          try {
+            const resendRes = await fetch(`${getApiUrl()}/auth/resend-verify-email`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: signupEmail }),
+            });
+            const resendData = await resendRes.json();
+            if (resendRes.ok && resendData.success) {
+              if (typeof window !== "undefined") {
+                localStorage.setItem("sfp-verification-email", signupEmail);
+              }
+              alert("An unverified account with this email exists. We have sent a new verification code to your email.");
+              router.push("/otp?mode=verify");
+              return;
+            }
+          } catch (resendErr) {}
+        }
+        throw new Error(data.message || "Registration failed");
+      }
+
+      if (data.success) {
+        if (typeof window !== "undefined") {
+          localStorage.setItem("sfp-verification-email", signupEmail);
+        }
+        router.push("/otp?mode=verify");
+      } else {
+        throw new Error("Registration failed");
+      }
+    } catch (err: any) {
+      setSignupError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-[#E8F1F8] pb-24 selection:bg-blue-200 selection:text-blue-900">
@@ -163,195 +276,250 @@ export default function Home() {
           {/* Login Sidebar */}
           <div className="lg:col-span-3">
             <div className="h-full border border-white/60 rounded-3xl p-8 bg-white/80 backdrop-blur-md shadow-2xl shadow-blue-900/10 flex flex-col">
-              <h2 className="text-[#1C75BC] text-2xl font-black text-center mb-6 leading-tight flex items-center justify-center gap-2">
-                <Lock className="w-5 h-5" />
-                {activeTab === "login" ? "Login To Website" : 
-                 activeTab === "signup" ? "Create New Account" : 
-                 activeTab === "forgot" ? (
-                   forgotStep === "email" ? "Reset Password" : 
-                   forgotStep === "otp" ? "Enter OTP" : 
-                   "New Password"
-                 ) : "Change Password"}
-              </h2>
-
-              <Tabs value={activeTab} className="w-full" onValueChange={setActiveTab}>
-                <TabsList className="flex w-full justify-center bg-blue-50/50 p-1 rounded-2xl mb-8">
-                  <TabsTrigger
-                    value="login"
-                    className="flex-1 rounded-xl text-xs font-black uppercase tracking-wider data-[state=active]:bg-white data-[state=active]:text-[#1C75BC] data-[state=active]:shadow-sm transition-all"
+              {user ? (
+                <div className="flex flex-col h-full items-center justify-center space-y-6 animate-in fade-in zoom-in duration-500">
+                  <div className="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center shadow-inner">
+                    <Lock className="w-10 h-10 text-[#1C75BC]" />
+                  </div>
+                  <div className="text-center space-y-2">
+                    <h2 className="text-[#1C75BC] text-2xl font-black leading-tight">Welcome Back!</h2>
+                    <p className="text-sm font-semibold text-gray-600">{user.email}</p>
+                    <p className="text-xs text-gray-400 bg-gray-100 px-3 py-1 rounded-full inline-block mt-2">
+                      Role: {user.role.toUpperCase()}
+                    </p>
+                  </div>
+                  <Button 
+                    onClick={() => logout()}
+                    className="w-full bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-sm mt-4 transition-all"
                   >
-                    Login
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="signup"
-                    className="flex-1 rounded-xl text-xs font-black uppercase tracking-wider data-[state=active]:bg-white data-[state=active]:text-[#1C75BC] data-[state=active]:shadow-sm transition-all"
-                  >
-                    Sign Up
-                  </TabsTrigger>
-                </TabsList>
+                    Logout
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <h2 className="text-[#1C75BC] text-2xl font-black text-center mb-6 leading-tight flex items-center justify-center gap-2">
+                    <Lock className="w-5 h-5" />
+                    {activeTab === "login" ? "Login To Website" : 
+                     activeTab === "signup" ? "Create New Account" : 
+                     activeTab === "forgot" ? (
+                       forgotStep === "email" ? "Reset Password" : 
+                       forgotStep === "otp" ? "Enter OTP" : 
+                       "New Password"
+                     ) : "Change Password"}
+                  </h2>
 
-                <TabsContent value="login" className="mt-0 focus-visible:outline-none">
-                  <div className="space-y-5">
-                    <div className="space-y-2">
-                      <Label htmlFor="email" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
-                        <Mail className="w-3.5 h-3.5" /> Email
-                      </Label>
-                      <Input
-                        id="email"
-                        placeholder="your@email.com"
-                        className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="password" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
-                        <Lock className="w-3.5 h-3.5" /> Password
-                      </Label>
-                      <PasswordInput
-                        id="password"
-                        placeholder="••••••••"
-                        className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between pt-2">
-                      <Button className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white px-8 font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
+                  <Tabs value={activeTab} className="w-full" onValueChange={setActiveTab}>
+                    <TabsList className="flex w-full justify-center bg-blue-50/50 p-1 rounded-2xl mb-8">
+                      <TabsTrigger
+                        value="login"
+                        className="flex-1 rounded-xl text-xs font-black uppercase tracking-wider data-[state=active]:bg-white data-[state=active]:text-[#1C75BC] data-[state=active]:shadow-sm transition-all"
+                      >
                         Login
-                      </Button>
-                      <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("forgot"); setForgotStep("email"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
-                        Forgot Password?
-                      </a>
-                    </div>
-                  </div>
-                </TabsContent>
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="signup"
+                        className="flex-1 rounded-xl text-xs font-black uppercase tracking-wider data-[state=active]:bg-white data-[state=active]:text-[#1C75BC] data-[state=active]:shadow-sm transition-all"
+                      >
+                        Sign Up
+                      </TabsTrigger>
+                    </TabsList>
 
-                <TabsContent value="signup" className="mt-0 focus-visible:outline-none">
-                  <div className="space-y-5">
-                    <div className="space-y-2">
-                      <Label htmlFor="signup-email" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
-                        <Mail className="w-3.5 h-3.5" /> Email
-                      </Label>
-                      <Input
-                        id="signup-email"
-                        placeholder="your@email.com"
-                        className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="signup-password" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
-                        <Lock className="w-3.5 h-3.5" /> Password
-                      </Label>
-                      <PasswordInput
-                        id="signup-password"
-                        placeholder="Create a password"
-                        className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
-                      />
-                    </div>
-                    <Button className="w-full bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 mt-2 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
-                      Create Account
-                    </Button>
-                  </div>
-                </TabsContent>
-
-                <TabsContent value="forgot" className="mt-0 focus-visible:outline-none">
-                  {forgotStep === "email" && (
-                    <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
-                      <p className="text-[#1C75BC]/80 text-xs font-semibold text-center mb-2">
-                        Enter your email and we'll send you a 4-digit OTP to reset your password.
-                      </p>
-                      <div className="space-y-2">
-                        <Label htmlFor="reset-email" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
-                          <Mail className="w-3.5 h-3.5" /> Email
-                        </Label>
-                        <Input
-                          id="reset-email"
-                          placeholder="your@email.com"
-                          className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
-                        />
-                      </div>
-                      <div className="flex flex-col gap-2 pt-2">
-                        <Button onClick={() => setForgotStep("otp")} className="w-full bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
-                          Send OTP
-                        </Button>
-                        <div className="text-center mt-2">
-                          <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
-                            Back to Login
+                    <TabsContent value="login" className="mt-0 focus-visible:outline-none">
+                      <form className="space-y-5" onSubmit={handleLoginSubmit}>
+                        <div className="space-y-2">
+                          <Label htmlFor="email" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
+                            <Mail className="w-3.5 h-3.5" /> Email
+                          </Label>
+                          <Input
+                            id="email"
+                            type="email"
+                            required
+                            value={loginEmail}
+                            onChange={(e) => setLoginEmail(e.target.value)}
+                            placeholder="your@email.com"
+                            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="password" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
+                            <Lock className="w-3.5 h-3.5" /> Password
+                          </Label>
+                          <PasswordInput
+                            id="password"
+                            required
+                            value={loginPassword}
+                            onChange={(e) => setLoginPassword(e.target.value)}
+                            placeholder="••••••••"
+                            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
+                          />
+                        </div>
+                        {loginError && <p className="text-xs text-red-500 font-semibold text-center">{loginError}</p>}
+                        <div className="flex items-center justify-between pt-2">
+                          <Button disabled={loading} type="submit" className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white px-8 font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
+                            {loading ? "..." : "Login"}
+                          </Button>
+                          <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("forgot"); setForgotStep("email"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
+                            Forgot Password?
                           </a>
                         </div>
-                      </div>
-                    </div>
-                  )}
+                      </form>
+                    </TabsContent>
 
-                  {forgotStep === "otp" && (
-                    <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
-                      <p className="text-[#1C75BC]/80 text-xs font-semibold text-center mb-2">
-                        Enter the 4-digit code sent to your email.
-                      </p>
-                      <div className="space-y-2">
-                        <Label htmlFor="reset-otp" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
-                          <Lock className="w-3.5 h-3.5" /> 4-Digit OTP
-                        </Label>
-                        <Input
-                          id="reset-otp"
-                          maxLength={4}
-                          placeholder="••••"
-                          className="h-14 text-center text-2xl tracking-widest border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
-                        />
-                      </div>
-                      <div className="flex flex-col gap-2 pt-2">
-                        <Button onClick={() => setForgotStep("password")} className="w-full bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
-                          Verify OTP
-                        </Button>
-                        <div className="flex justify-between items-center mt-2 px-1">
-                          <a href="#" onClick={(e) => { e.preventDefault(); setForgotStep("email"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
-                            Wrong email?
-                          </a>
-                          <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
-                            Back to Login
-                          </a>
+                    <TabsContent value="signup" className="mt-0 focus-visible:outline-none">
+                      <form className="space-y-5" onSubmit={handleSignupSubmit}>
+                        <div className="space-y-2">
+                          <Label htmlFor="signup-name" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
+                            Name
+                          </Label>
+                          <Input
+                            id="signup-name"
+                            required
+                            value={signupName}
+                            onChange={(e) => setSignupName(e.target.value)}
+                            placeholder="John Doe"
+                            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
+                          />
                         </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {forgotStep === "password" && (
-                    <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
-                      <p className="text-[#1C75BC]/80 text-xs font-semibold text-center mb-2">
-                        Create a strong, new password.
-                      </p>
-                      <div className="space-y-2">
-                        <Label htmlFor="new-password" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
-                          <Lock className="w-3.5 h-3.5" /> New Password
-                        </Label>
-                        <PasswordInput
-                          id="new-password"
-                          placeholder="••••••••"
-                          className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="confirm-password" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
-                          <Lock className="w-3.5 h-3.5 text-blue-400" /> Confirm Password
-                        </Label>
-                        <PasswordInput
-                          id="confirm-password"
-                          placeholder="••••••••"
-                          className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
-                        />
-                      </div>
-                      <div className="flex flex-col gap-2 pt-2">
-                        <Button onClick={() => setActiveTab("login")} className="w-full bg-[#1C75BC] hover:bg-[#155a8f] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
-                          Update Password
-                        </Button>
-                        <div className="text-center mt-2">
-                          <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
-                            Cancel
-                          </a>
+                        <div className="space-y-2">
+                          <Label htmlFor="signup-email" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
+                            <Mail className="w-3.5 h-3.5" /> Email
+                          </Label>
+                          <Input
+                            id="signup-email"
+                            type="email"
+                            required
+                            value={signupEmail}
+                            onChange={(e) => setSignupEmail(e.target.value)}
+                            placeholder="your@email.com"
+                            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
+                          />
                         </div>
-                      </div>
-                    </div>
-                  )}
+                        <div className="space-y-2">
+                          <Label htmlFor="signup-password" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
+                            <Lock className="w-3.5 h-3.5" /> Password
+                          </Label>
+                          <PasswordInput
+                            id="signup-password"
+                            required
+                            value={signupPassword}
+                            onChange={(e) => setSignupPassword(e.target.value)}
+                            placeholder="Create a password"
+                            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
+                          />
+                        </div>
+                        {signupError && <p className="text-xs text-red-500 font-semibold text-center">{signupError}</p>}
+                        <Button disabled={loading} type="submit" className="w-full bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 mt-2 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
+                          {loading ? "Wait..." : "Create Account"}
+                        </Button>
+                      </form>
+                    </TabsContent>
 
-                </TabsContent>
-              </Tabs>
+                    <TabsContent value="forgot" className="mt-0 focus-visible:outline-none">
+                      {/* We can leave forgot password static for now or link it to the actual page. 
+                          The user requested login and signup integration primarily, but let's just 
+                          keep it as it is and they can use the main page for it. */}
+                      {forgotStep === "email" && (
+                        <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
+                          <p className="text-[#1C75BC]/80 text-xs font-semibold text-center mb-2">
+                            Enter your email and we'll send you a 4-digit OTP to reset your password.
+                          </p>
+                          <div className="space-y-2">
+                            <Label htmlFor="reset-email" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
+                              <Mail className="w-3.5 h-3.5" /> Email
+                            </Label>
+                            <Input
+                              id="reset-email"
+                              placeholder="your@email.com"
+                              className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
+                            />
+                          </div>
+                          <div className="flex flex-col gap-2 pt-2">
+                            <Button onClick={() => setForgotStep("otp")} className="w-full bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
+                              Send OTP
+                            </Button>
+                            <div className="text-center mt-2">
+                              <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
+                                Back to Login
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {forgotStep === "otp" && (
+                        <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
+                          <p className="text-[#1C75BC]/80 text-xs font-semibold text-center mb-2">
+                            Enter the 4-digit code sent to your email.
+                          </p>
+                          <div className="space-y-2">
+                            <Label htmlFor="reset-otp" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
+                              <Lock className="w-3.5 h-3.5" /> 4-Digit OTP
+                            </Label>
+                            <Input
+                              id="reset-otp"
+                              maxLength={4}
+                              placeholder="••••"
+                              className="h-14 text-center text-2xl tracking-widest border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
+                            />
+                          </div>
+                          <div className="flex flex-col gap-2 pt-2">
+                            <Button onClick={() => setForgotStep("password")} className="w-full bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
+                              Verify OTP
+                            </Button>
+                            <div className="flex justify-between items-center mt-2 px-1">
+                              <a href="#" onClick={(e) => { e.preventDefault(); setForgotStep("email"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
+                                Wrong email?
+                              </a>
+                              <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
+                                Back to Login
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {forgotStep === "password" && (
+                        <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
+                          <p className="text-[#1C75BC]/80 text-xs font-semibold text-center mb-2">
+                            Create a strong, new password.
+                          </p>
+                          <div className="space-y-2">
+                            <Label htmlFor="new-password" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
+                              <Lock className="w-3.5 h-3.5" /> New Password
+                            </Label>
+                            <PasswordInput
+                              id="new-password"
+                              placeholder="••••••••"
+                              className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="confirm-password" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
+                              <Lock className="w-3.5 h-3.5 text-blue-400" /> Confirm Password
+                            </Label>
+                            <PasswordInput
+                              id="confirm-password"
+                              placeholder="••••••••"
+                              className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
+                            />
+                          </div>
+                          <div className="flex flex-col gap-2 pt-2">
+                            <Button onClick={() => setActiveTab("login")} className="w-full bg-[#1C75BC] hover:bg-[#155a8f] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
+                              Update Password
+                            </Button>
+                            <div className="text-center mt-2">
+                              <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
+                                Cancel
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                    </TabsContent>
+                  </Tabs>
+                </>
+              )}
             </div>
           </div>
         </div>

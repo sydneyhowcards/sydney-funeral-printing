@@ -14,7 +14,7 @@ process.on('uncaughtException', () => {
 let server: HttpServer | null = null;
 async function main() {
   try {
-    mongoose.connect(config.database_url as string);
+    await mongoose.connect(config.database_url as string);
     console.log('Database connected successfully');
 
     //Seed Super Admin after database connection is successful
@@ -39,7 +39,7 @@ async function main() {
     // @ts-expect-error: attach io to global
     global.io = io;
   } catch (_error) {
-    // no-op
+    console.error('Server startup error:', _error);
   }
 
   //handle unhandleRejection

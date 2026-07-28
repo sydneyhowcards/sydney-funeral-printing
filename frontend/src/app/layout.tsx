@@ -1,4 +1,5 @@
 import { EditorProvider } from "@/context/EditorContext";
+import { AuthProvider } from "@/context/AuthContext";
 import "./globals.css";
 
 export default function RootLayout({
@@ -9,9 +10,11 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="antialiased text-[#1C75BC]" suppressHydrationWarning>
-        <EditorProvider>
-          {children}
-        </EditorProvider>
+        <AuthProvider>
+          <EditorProvider>
+            {children}
+          </EditorProvider>
+        </AuthProvider>
       </body>
     </html>
   );
