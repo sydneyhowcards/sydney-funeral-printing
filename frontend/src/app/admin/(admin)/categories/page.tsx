@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { loadCategories, saveCategories, Category } from "@/lib/categories-store";
+import { fetchCategories, createCategory, updateCategory, deleteCategory, Category } from "@/lib/categories-store";
 import {
   Table,
   TableBody,
@@ -51,15 +51,27 @@ export default function CategoriesPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [viewMode, setViewMode] = useState<"visual" | "table">("visual");
 
+  const [isLoading, setIsLoading] = useState(true);
+
+  const loadData = async () => {
+    setIsLoading(true);
+    const data = await fetchCategories();
+    setCategories(data);
+    setIsLoading(false);
+  };
+
   useEffect(() => {
-    setCategories(loadCategories());
+    loadData();
   }, []);
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (confirm("Are you sure you want to delete this category?")) {
-      const updated = categories.filter((cat) => cat.id !== id);
-      setCategories(updated);
-      saveCategories(updated);
+      const success = await deleteCategory(id);
+      if (success) {
+        setCategories(categories.filter((cat) => cat.id !== id));
+      } else {
+        alert("Failed to delete category");
+      }
     }
   };
 
@@ -94,7 +106,7 @@ export default function CategoriesPage() {
     setIsDialogOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     try {
       if (!currentCategory.name) {
         alert("Please enter a category name");
@@ -111,17 +123,19 @@ export default function CategoriesPage() {
         slug,
       } as Category;
 
-      let updated: Category[];
+      let success = false;
       if (isEditing) {
-        updated = categories.map((cat) =>
-          cat.id === categoryToSave.id ? categoryToSave : cat
-        );
+        success = await updateCategory(categoryToSave.id, categoryToSave);
       } else {
-        updated = [...categories, categoryToSave];
+        success = await createCategory(categoryToSave);
       }
-      setCategories(updated);
-      saveCategories(updated);
-      setIsDialogOpen(false);
+
+      if (success) {
+        await loadData();
+        setIsDialogOpen(false);
+      } else {
+        alert("Failed to save category via API.");
+      }
     } catch {
       alert("Error saving category");
     }

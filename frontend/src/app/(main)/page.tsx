@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowUpRight, Mail, Lock, Clock, Truck, MapPin, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect } from "react";
-import { loadCategories, ID_TO_SLUG } from "@/lib/categories-store";
+import { fetchCategories, ID_TO_SLUG } from "@/lib/categories-store";
 
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
@@ -74,14 +74,17 @@ export default function Home() {
   ]);
 
   useEffect(() => {
-    const loaded = loadCategories();
-    setCategories(
-      loaded.map((cat) => ({
-        title: cat.name,
-        image: cat.image,
-        link: `/pricing?type=${cat.slug || ID_TO_SLUG[cat.id] || cat.id}`,
-      }))
-    );
+    const initCategories = async () => {
+      const loaded = await fetchCategories();
+      setCategories(
+        loaded.map((cat) => ({
+          title: cat.name,
+          image: cat.image,
+          link: `/pricing?type=${cat.slug || ID_TO_SLUG[cat.id] || cat.id}`,
+        }))
+      );
+    };
+    initCategories();
   }, []);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {

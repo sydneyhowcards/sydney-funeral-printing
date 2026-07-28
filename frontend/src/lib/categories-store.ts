@@ -2,7 +2,7 @@
 
 import { categoriesData } from "../../public/categoriesData";
 
-const STORAGE_KEY = "sfp-categories";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api/v1";
 
 export interface CategoryField {
   id: string;
@@ -14,7 +14,7 @@ export interface CategoryField {
 }
 
 export interface Category {
-  id: string;
+  id: string; // The ID expected from DB, often we still map to the string id
   name: string;
   description: string;
   longDescription: string;
@@ -32,6 +32,7 @@ export interface Category {
     prices: any;
   };
   slug?: string;
+  _id?: string; // MongoDB _id
 }
 
 // Map the cat-XXX IDs to slugs for pricing pages
@@ -49,54 +50,93 @@ export const SLUG_TO_ID: Record<string, string> = {
   "bookmarks": "cat-004",
 };
 
-export function getInitialCategories(): Category[] {
-  const parsed = JSON.parse(JSON.stringify(categoriesData)) as any[];
-  return parsed.map((cat) => {
-    let image = cat.image;
-    let name = cat.name;
+const getAuthHeaders = () => {
+  const token = typeof window !== "undefined" ? localStorage.getItem("sfp-access-token") : "";
+  return {
+    "Content-Type": "application/json",
+    Authorization: token ? `Bearer ${token}` : "",
+  };
+};
 
-    // Use nice default images from the homepage instead of placeholder urls where possible
-    if (cat.id === "cat-001") {
-      image = "/home/booklets.jpg";
-      name = "A5 Booklets / Order of Ceremony";
-    } else if (cat.id === "cat-002") {
-      image = "/home/folded-card.jpg";
-      name = "Folded Cards";
-    } else if (cat.id === "cat-003") {
-      image = "/home/flat-cards.png";
-      name = "Flat Cards";
-    } else if (cat.id === "cat-004") {
-      image = "/home/bookmarks.jpg";
-      name = "Bookmarks";
+export async function fetchCategories(): Promise<Category[]> {
+  try {
+    const res = await fetch(`${API_URL}/categories`, {
+      cache: "no-store",
+    });
+    const result = await res.json();
+    if (result.success && result.data && result.data.length > 0) {
+      return result.data as Category[];
     }
-
-    return {
-      ...cat,
-      name,
-      image,
-      slug: ID_TO_SLUG[cat.id] || cat.id,
-    } as Category;
-  });
+    return [];
+  } catch (error) {
+    console.error("Error fetching categories:", error);
+    return [];
+  }
 }
 
-export function loadCategories(): Category[] {
-  if (typeof window === "undefined") {
-    return getInitialCategories();
-  }
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (!stored) {
-    const initial = getInitialCategories();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
-    return initial;
-  }
+export async function createCategory(category: Category): Promise<boolean> {
   try {
-    return JSON.parse(stored);
-  } catch (e) {
-    return getInitialCategories();
+    const res = await fetch(`${API_URL}/categories`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(category),
+    });
+    const result = await res.json();
+    return result.success;
+  } catch (error) {
+    console.error("Error creating category:", error);
+    return false;
   }
+}
+
+export async function updateCategory(id: string, category: Partial<Category>): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/categories/${id}`, {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(category),
+    });
+    const result = await res.json();
+    return result.success;
+  } catch (error) {
+    console.error("Error updating category:", error);
+    return false;
+  }
+}
+
+export async function deleteCategory(id: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/categories/${id}`, {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    });
+    const result = await res.json();
+    return result.success;
+  } catch (error) {
+    console.error("Error deleting category:", error);
+    return false;
+  }
+}
+
+// Fallback synchronous methods so we don't instantly break components using it.
+// These will be removed/refactored.
+export function loadCategories(): Category[] {
+  // Try loading from localStorage if it exists, for backwards compatibility
+  if (typeof window === "undefined") {
+    return [];
+  }
+  const stored = localStorage.getItem("sfp-categories");
+  if (stored) {
+    try {
+      return JSON.parse(stored);
+    } catch {
+      return [];
+    }
+  }
+  return [];
 }
 
 export function saveCategories(categories: Category[]): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(categories));
+  localStorage.setItem("sfp-categories", JSON.stringify(categories));
 }

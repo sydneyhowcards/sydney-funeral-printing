@@ -95,7 +95,7 @@ const categoriesInfo: Record<string, CategoryInfo> = {
   }
 };
 
-import { loadCategories, Category } from "@/lib/categories-store";
+import { fetchCategories, Category } from "@/lib/categories-store";
 
 function PricingContent() {
   const searchParams = useSearchParams();
@@ -113,7 +113,11 @@ function PricingContent() {
   const [displayImage, setDisplayImage] = useState("");
 
   useEffect(() => {
-    setCategories(loadCategories());
+    const loadData = async () => {
+      const data = await fetchCategories();
+      setCategories(data);
+    };
+    loadData();
   }, []);
 
   useEffect(() => {

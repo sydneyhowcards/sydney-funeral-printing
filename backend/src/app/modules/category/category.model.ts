@@ -1,0 +1,34 @@
+import { Schema, model } from 'mongoose';
+import { ICategory, CategoryModel } from './category.interface';
+
+const categoryFieldSchema = new Schema({
+  id: { type: String, required: true },
+  name: { type: String, required: true },
+  key: { type: String, required: true },
+  type: { type: String, required: true },
+  values: { type: [String], required: true },
+  required: { type: Boolean, required: true, default: false },
+});
+
+const categorySchema = new Schema<ICategory, CategoryModel>({
+  id: { type: String, required: true, unique: true },
+  name: { type: String, required: true },
+  description: { type: String, required: false },
+  longDescription: { type: String, required: false },
+  features: { type: [String], required: false },
+  specifications: {
+    title: { type: String, required: false },
+    details: { type: String, required: false },
+  },
+  image: { type: String, required: false },
+  imageAlt: { type: String, required: false },
+  url: { type: String, required: false },
+  fields: { type: [categoryFieldSchema], required: false, default: [] },
+  pricing: {
+    type: { type: String, required: false, default: 'table' },
+    prices: { type: Schema.Types.Mixed, required: false, default: {} },
+  },
+  slug: { type: String, required: false },
+}, { timestamps: true });
+
+export const Category = model<ICategory, CategoryModel>('Category', categorySchema);

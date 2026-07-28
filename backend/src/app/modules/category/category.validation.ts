@@ -1,0 +1,69 @@
+import { z } from 'zod';
+
+const createCategoryZodSchema = z.object({
+  body: z.object({
+    id: z.string({ required_error: "id is required" }),
+    name: z.string({ required_error: "Name is required" }),
+    description: z.string().optional(),
+    longDescription: z.string().optional(),
+    features: z.array(z.string()).optional(),
+    specifications: z.object({
+      title: z.string().optional(),
+      details: z.string().optional(),
+    }).optional(),
+    image: z.string().optional(),
+    imageAlt: z.string().optional(),
+    url: z.string().optional(),
+    fields: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        key: z.string(),
+        type: z.string(),
+        values: z.array(z.string()),
+        required: z.boolean().optional(),
+      })
+    ).optional(),
+    pricing: z.object({
+      type: z.string().optional(),
+      prices: z.any().optional(),
+    }).optional(),
+    slug: z.string().optional(),
+  })
+});
+
+const updateCategoryZodSchema = z.object({
+  body: z.object({
+    name: z.string().optional(),
+    description: z.string().optional(),
+    longDescription: z.string().optional(),
+    features: z.array(z.string()).optional(),
+    specifications: z.object({
+      title: z.string().optional(),
+      details: z.string().optional(),
+    }).optional(),
+    image: z.string().optional(),
+    imageAlt: z.string().optional(),
+    url: z.string().optional(),
+    fields: z.array(
+      z.object({
+        id: z.string().optional(),
+        name: z.string().optional(),
+        key: z.string().optional(),
+        type: z.string().optional(),
+        values: z.array(z.string()).optional(),
+        required: z.boolean().optional(),
+      })
+    ).optional(),
+    pricing: z.object({
+      type: z.string().optional(),
+      prices: z.any().optional(),
+    }).optional(),
+    slug: z.string().optional(),
+  }).deepPartial()
+});
+
+export const CategoryValidation = {
+  createCategoryZodSchema,
+  updateCategoryZodSchema,
+};

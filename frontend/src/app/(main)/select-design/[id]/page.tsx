@@ -6,7 +6,7 @@ import { useRouter, useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { loadCategories, ID_TO_SLUG } from "@/lib/categories-store";
+import { fetchCategories, ID_TO_SLUG } from "@/lib/categories-store";
 
 interface TemplateBackground {
   id: string;
@@ -43,12 +43,15 @@ export default function DesignOverviewPage() {
   const [pricingData, setPricingData] = useState<any>(null);
 
   useEffect(() => {
-    const loaded = loadCategories();
-    const pricing: any = {};
-    loaded.forEach(cat => {
-      pricing[cat.slug || ID_TO_SLUG[cat.id] || cat.id] = cat.pricing.prices;
-    });
-    setPricingData(pricing);
+    const initPricing = async () => {
+      const loaded = await fetchCategories();
+      const pricing: any = {};
+      loaded.forEach(cat => {
+        pricing[cat.slug || ID_TO_SLUG[cat.id] || cat.id] = cat.pricing.prices;
+      });
+      setPricingData(pricing);
+    };
+    initPricing();
   }, []);
 
   useEffect(() => {
