@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState, Suspense } from "react";
 import { useEditor } from "@/context/EditorContext";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { loadTemplate, saveTemplate, buildTemplateDesign, type TemplateDesign } from "@/lib/template-storage";
 import {
   Dialog,
@@ -105,6 +105,7 @@ const InvitationEditor = dynamic(
 function EditorContent() {
   const { setCurrentStep, bleed } = useEditor();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const designId = searchParams.get("designId");
   const initialCategory = searchParams.get("category") || "Booklets";
 
@@ -204,7 +205,7 @@ function EditorContent() {
     );
   }
 
-  const handleAdminSave = async (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any) => {
+  const handleAdminSave = async (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any, thumbnailUrl?: string) => {
     setSaving(true);
     try {
       const designData = buildTemplateDesign({
@@ -212,14 +213,21 @@ function EditorContent() {
         title,
         description,
         category,
+        categoryId: initialCategoryId,
         isPublic,
         pages: pagesData,
-        bleedMm: bleed || 5
+        bleedMm: bleed || 5,
+        thumbnailUrl
       });
 
       await saveTemplate(designData);
       setSavedDesignId(designData.id);
-      setShowSuccess(true);
+      
+      if (initialCategoryId) {
+        router.push(`/admin/add-design/${initialCategoryId}`);
+      } else {
+        setShowSuccess(true);
+      }
     } catch (err: any) {
       console.error("Failed to save template:", err);
       alert(`Failed to save template. Error: ${err?.message || "Unknown"}`);

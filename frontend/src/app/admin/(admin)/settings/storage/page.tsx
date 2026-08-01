@@ -1,0 +1,208 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { getSettings, updateSettings, StorageSettings } from "@/lib/media-client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Loader2 } from "lucide-react";
+import { toast } from "react-hot-toast";
+
+export default function StorageSettingsPage() {
+  const [settings, setSettings] = useState<StorageSettings>({ activeStorageProvider: "local" });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetchSettings();
+  }, []);
+
+  const fetchSettings = async () => {
+    try {
+      setLoading(true);
+      const data = await getSettings();
+      setSettings(data);
+    } catch (e: any) {
+      toast.error("Failed to load settings: " + e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    try {
+      setSaving(true);
+      await updateSettings(settings);
+      toast.success("Storage settings saved successfully!");
+    } catch (e: any) {
+      toast.error("Failed to save: " + e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 max-w-4xl mx-auto space-y-8">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">Storage Settings</h1>
+        <p className="text-muted-foreground mt-2">Configure where uploaded images are saved.</p>
+      </div>
+
+      <div className="space-y-6 bg-card p-6 rounded-lg border">
+        <div className="space-y-2">
+          <Label htmlFor="activeStorageProvider" className="text-base font-semibold">Active Storage Provider</Label>
+          <select
+            id="activeStorageProvider"
+            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            value={settings.activeStorageProvider}
+            onChange={(e) => setSettings({ ...settings, activeStorageProvider: e.target.value })}
+          >
+            <option value="local">Local Storage (Current Server)</option>
+            <option value="imgbb">ImageBB</option>
+            <option value="s3">AWS S3</option>
+            <option value="r2">Cloudflare R2</option>
+          </select>
+        </div>
+
+        {settings.activeStorageProvider === 'imgbb' && (
+          <div className="space-y-4 pt-4 border-t">
+            <h3 className="font-semibold">ImageBB Configuration</h3>
+            <div className="space-y-2">
+              <Label htmlFor="imgbbApiKey">API Key</Label>
+              <Input
+                id="imgbbApiKey"
+                type="password"
+                value={settings.imgbbConfig?.apiKey || ""}
+                onChange={(e) => setSettings({
+                  ...settings,
+                  imgbbConfig: { ...settings.imgbbConfig, apiKey: e.target.value }
+                })}
+              />
+            </div>
+          </div>
+        )}
+
+        {settings.activeStorageProvider === 's3' && (
+          <div className="space-y-4 pt-4 border-t">
+            <h3 className="font-semibold">AWS S3 Configuration</h3>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Bucket Name</Label>
+                <Input
+                  value={settings.s3Config?.bucket || ""}
+                  onChange={(e) => setSettings({
+                    ...settings,
+                    s3Config: { ...settings.s3Config, bucket: e.target.value }
+                  })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Region</Label>
+                <Input
+                  value={settings.s3Config?.region || ""}
+                  onChange={(e) => setSettings({
+                    ...settings,
+                    s3Config: { ...settings.s3Config, region: e.target.value }
+                  })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Access Key ID</Label>
+                <Input
+                  type="password"
+                  value={settings.s3Config?.accessKeyId || ""}
+                  onChange={(e) => setSettings({
+                    ...settings,
+                    s3Config: { ...settings.s3Config, accessKeyId: e.target.value }
+                  })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Secret Access Key</Label>
+                <Input
+                  type="password"
+                  value={settings.s3Config?.secretAccessKey || ""}
+                  onChange={(e) => setSettings({
+                    ...settings,
+                    s3Config: { ...settings.s3Config, secretAccessKey: e.target.value }
+                  })}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {settings.activeStorageProvider === 'r2' && (
+          <div className="space-y-4 pt-4 border-t">
+            <h3 className="font-semibold">Cloudflare R2 Configuration</h3>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Account ID</Label>
+                <Input
+                  value={settings.r2Config?.accountId || ""}
+                  onChange={(e) => setSettings({
+                    ...settings,
+                    r2Config: { ...settings.r2Config, accountId: e.target.value }
+                  })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Bucket Name</Label>
+                <Input
+                  value={settings.r2Config?.bucket || ""}
+                  onChange={(e) => setSettings({
+                    ...settings,
+                    r2Config: { ...settings.r2Config, bucket: e.target.value }
+                  })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Access Key ID</Label>
+                <Input
+                  type="password"
+                  value={settings.r2Config?.accessKeyId || ""}
+                  onChange={(e) => setSettings({
+                    ...settings,
+                    r2Config: { ...settings.r2Config, accessKeyId: e.target.value }
+                  })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Secret Access Key</Label>
+                <Input
+                  type="password"
+                  value={settings.r2Config?.secretAccessKey || ""}
+                  onChange={(e) => setSettings({
+                    ...settings,
+                    r2Config: { ...settings.r2Config, secretAccessKey: e.target.value }
+                  })}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+        
+        {settings.activeStorageProvider === 'local' && (
+          <div className="pt-4 border-t text-sm text-muted-foreground">
+            Images will be saved to the <code>/uploads</code> directory on the backend server.
+          </div>
+        )}
+
+        <div className="pt-6">
+          <Button onClick={handleSave} disabled={saving}>
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Save Settings
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

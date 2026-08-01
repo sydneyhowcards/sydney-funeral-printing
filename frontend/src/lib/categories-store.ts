@@ -2,7 +2,7 @@
 
 import { categoriesData } from "../../public/categoriesData";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api/v1";
+export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api/v1";
 
 export interface CategoryField {
   id: string;
@@ -24,12 +24,21 @@ export interface Category {
     details: string;
   };
   image: string;
+  images?: string[];
   imageAlt: string;
   url: string;
   fields: CategoryField[];
   pricing: {
     type: string;
     prices: any;
+  };
+  editorConfig?: {
+    canvasWidth?: number;
+    canvasHeight?: number;
+    initialPageCount?: number;
+    canAddPages?: boolean;
+    canDeletePages?: boolean;
+    minPages?: number;
   };
   slug?: string;
   _id?: string; // MongoDB _id

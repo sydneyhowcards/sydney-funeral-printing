@@ -11,6 +11,7 @@ export interface TemplateDesign {
   title: string;
   description?: string;
   category: string;
+  categoryId?: string;
   /** Canvas size in points (trim area – excluding bleed) */
   canvasSize: { width: number; height: number };
   /** Bleed value in mm. 0 or undefined means no bleed */
@@ -21,6 +22,7 @@ export interface TemplateDesign {
   pages: TemplatePage[];
   /** Whether this template is publicly visible */
   isPublic?: boolean;
+  thumbnailUrl?: string;
   version: string;
   createdAt: number;
   updatedAt: number;
@@ -67,94 +69,80 @@ function computeFinalSize(
 // CRUD helpers
 // ────────────────────────────────────────────────────────────
 
-/** Save a template design to IndexedDB (primary) + localStorage (fallback). */
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api/v1";
+
+/** Save a template design to the backend. */
 export async function saveTemplate(template: TemplateDesign): Promise<void> {
-  // Persist the template itself
-  await saveToDB(`${TEMPLATE_PREFIX}${template.id}`, template);
+  const isUpdate = await loadTemplate(template.id).then(t => t !== null);
+  
+  const url = isUpdate 
+    ? `${API_URL}/templates/${template.id}`
+    : `${API_URL}/templates`;
+    
+  const method = isUpdate ? 'PATCH' : 'POST';
 
-  // Update the index
-  const index = await getTemplateIndex();
-  const entry = { id: template.id, title: template.title, category: template.category, updatedAt: template.updatedAt };
-  const existing = index.findIndex((t) => t.id === template.id);
-  if (existing >= 0) {
-    index[existing] = entry;
-  } else {
-    index.push(entry);
-  }
-  await saveToDB(TEMPLATES_INDEX_KEY, index);
+  const res = await fetch(url, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(template),
+  });
 
-  // Mirror to localStorage as a fallback (ignore quota errors)
-  try {
-    localStorage.setItem(`${TEMPLATE_PREFIX}${template.id}`, JSON.stringify(template));
-    localStorage.setItem(TEMPLATES_INDEX_KEY, JSON.stringify(index));
-  } catch {
-    // quota exceeded – IndexedDB is the primary store anyway
+  if (!res.ok) {
+    console.error('Failed to save template', await res.text());
+    throw new Error('Failed to save template');
   }
 }
 
 /** Load a single template design by ID. Returns null if not found / corrupt. */
 export async function loadTemplate(designId: string): Promise<TemplateDesign | null> {
-  const key = `${TEMPLATE_PREFIX}${designId}`;
-  console.log('[Template Load] Looking for key:', key, 'designId:', designId);
-
   try {
-    // Try IndexedDB first
-    const data = await getFromDB(key);
-    console.log('[Template Load] IndexedDB result:', data ? 'FOUND' : 'NOT FOUND');
-    if (data) return data as TemplateDesign;
+    const res = await fetch(`${API_URL}/templates/${designId}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json.data as TemplateDesign;
   } catch (e) {
-    console.warn("Failed to load template from IndexedDB, trying localStorage", e);
+    console.error("Failed to load template from API", e);
+    return null;
   }
-
-  // Fallback to localStorage
-  try {
-    const raw = localStorage.getItem(key);
-    console.log('[Template Load] localStorage result:', raw ? 'FOUND' : 'NOT FOUND');
-    if (raw) return JSON.parse(raw) as TemplateDesign;
-  } catch (e) {
-    console.error("Failed to load template from localStorage", e);
-  }
-
-  return null;
 }
 
 /** Get the index of all saved templates (lightweight – no canvas data). */
-export async function getTemplateIndex(): Promise<
-  { id: string; title: string; category: string; updatedAt: number }[]
+export async function getTemplateIndex(categoryId?: string): Promise<
+  { id: string; title: string; category: string; updatedAt: number; thumbnailUrl?: string }[]
 > {
   try {
-    const data = await getFromDB(TEMPLATES_INDEX_KEY);
-    if (Array.isArray(data)) return data;
-  } catch {
-    // fall through
+    const url = categoryId 
+      ? `${API_URL}/templates?categoryId=${categoryId}`
+      : `${API_URL}/templates`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const json = await res.json();
+    return json.data.map((t: any) => ({
+      id: t.id,
+      title: t.title,
+      category: t.category,
+      updatedAt: new Date(t.updatedAt).getTime(),
+      thumbnailUrl: t.thumbnailUrl,
+    }));
+  } catch (e) {
+    console.error("Failed to fetch template index from API", e);
+    return [];
   }
-
-  try {
-    const raw = localStorage.getItem(TEMPLATES_INDEX_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {
-    // fall through
-  }
-
-  return [];
 }
 
 /** Delete a template by ID. */
 export async function deleteTemplate(designId: string): Promise<void> {
-  // Remove from IndexedDB
-  await saveToDB(`${TEMPLATE_PREFIX}${designId}`, undefined);
-
-  // Update index
-  const index = await getTemplateIndex();
-  const filtered = index.filter((t) => t.id !== designId);
-  await saveToDB(TEMPLATES_INDEX_KEY, filtered);
-
-  // Mirror to localStorage
   try {
-    localStorage.removeItem(`${TEMPLATE_PREFIX}${designId}`);
-    localStorage.setItem(TEMPLATES_INDEX_KEY, JSON.stringify(filtered));
-  } catch {
-    // ignore
+    const res = await fetch(`${API_URL}/templates/${designId}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      console.error('Failed to delete template', await res.text());
+    }
+  } catch (e) {
+    console.error("Failed to delete template from API", e);
   }
 }
 
@@ -164,11 +152,13 @@ export function buildTemplateDesign(params: {
   title: string;
   description?: string;
   category: string;
+  categoryId?: string;
   isPublic?: boolean;
   pages: TemplatePage[];
   customDimensions?: { width: number; height: number };
   bleedMm?: number;
-}): TemplateDesign {
+  thumbnailUrl?: string;
+}): TemplateDesign & { thumbnailUrl?: string } {
   // Use first page dimensions as the "canvas size"
   const firstPage = params.pages[0];
   const targetWidth = params.customDimensions?.width ?? firstPage?.width ?? 595.3;
@@ -180,12 +170,24 @@ export function buildTemplateDesign(params: {
     title: params.title,
     description: params.description,
     category: params.category || "Uncategorized",
+    categoryId: params.categoryId,
     isPublic: params.isPublic ?? true,
     canvasSize: { width: targetWidth, height: targetHeight },
     bleed: targetBleedMm,
     finalSize: computeFinalSize(targetWidth, targetHeight, targetBleedMm),
-    pages: params.pages,
+    pages: params.pages.map((p, index) => ({
+      ...p,
+      name: p.name || `Page ${index + 1}`,
+      hasContent: p.hasContent ?? true,
+      backgroundImage: p.backgroundImage ?? null,
+      canvasData: p.canvasData || {
+        version: "5.3.0",
+        objects: [],
+        background: (p as any).backgroundColor || "#ffffff"
+      }
+    })),
     version: "1.0.0",
+    thumbnailUrl: params.thumbnailUrl,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };

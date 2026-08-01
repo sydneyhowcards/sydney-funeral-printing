@@ -200,6 +200,32 @@ export default function CategoriesPage() {
     }
   };
 
+  const handleMultipleImagesUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      const promises = Array.from(files).map((file) => {
+        return new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            resolve(event.target?.result as string);
+          };
+          reader.readAsDataURL(file);
+        });
+      });
+
+      Promise.all(promises).then((newImages) => {
+        const existingImages = currentCategory.images || [];
+        setCurrentCategory({ ...currentCategory, images: [...existingImages, ...newImages] });
+      });
+    }
+  };
+
+  const removeAdditionalImage = (index: number) => {
+    const existingImages = [...(currentCategory.images || [])];
+    existingImages.splice(index, 1);
+    setCurrentCategory({ ...currentCategory, images: existingImages });
+  };
+
   const generatePricingTemplate = () => {
     const newPricing = {
       type: "table",
@@ -503,6 +529,47 @@ export default function CategoriesPage() {
                       </div>
                     </div>
                   </div>
+                  
+                  <div className="space-y-2 col-span-2 mt-4">
+                    <Label htmlFor="edit-images" className="text-xs font-bold text-gray-700">Additional Images</Label>
+                    <div className="flex flex-col gap-4">
+                      <div className="flex-1 w-full space-y-1">
+                        <Input
+                          id="edit-images"
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          onChange={handleMultipleImagesUpload}
+                          className="cursor-pointer text-xs"
+                        />
+                        <p className="text-[10px] text-muted-foreground">
+                          Upload multiple images to be displayed in the product gallery.
+                        </p>
+                      </div>
+                      
+                      {(currentCategory.images && currentCategory.images.length > 0) && (
+                        <div className="flex flex-wrap gap-2 mt-2">
+                          {currentCategory.images.map((img, idx) => (
+                            <div key={idx} className="relative w-24 h-16 rounded-lg overflow-hidden border bg-white flex-shrink-0 group">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={img} alt={`additional-${idx}`} className="w-full h-full object-cover" />
+                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="text-white hover:text-red-400 hover:bg-black/20"
+                                  onClick={() => removeAdditionalImage(idx)}
+                                >
+                                  <IconX className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -590,6 +657,88 @@ export default function CategoriesPage() {
                   {(currentCategory.features || []).length === 0 && (
                     <p className="text-[10px] text-gray-400 text-center py-2">No highlight features added.</p>
                   )}
+                </div>
+              </div>
+
+              {/* Editor Config */}
+              <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+                <h3 className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider border-b pb-1.5 flex items-center gap-1.5">
+                  <span className="w-1.5 h-3.5 bg-[#1C75BC] rounded-full inline-block"></span>
+                  Editor Config
+                </h3>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold text-gray-700">Initial Page Count</Label>
+                    <Input
+                      type="number"
+                      placeholder="e.g. 4"
+                      value={currentCategory.editorConfig?.initialPageCount || ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          editorConfig: {
+                            ...currentCategory.editorConfig,
+                            initialPageCount: parseInt(e.target.value) || 0,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold text-gray-700">Min Pages</Label>
+                    <Input
+                      type="number"
+                      placeholder="e.g. 2"
+                      value={currentCategory.editorConfig?.minPages || ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          editorConfig: {
+                            ...currentCategory.editorConfig,
+                            minPages: parseInt(e.target.value) || 0,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2 flex flex-col justify-end pb-2">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={currentCategory.editorConfig?.canAddPages || false}
+                        onChange={(e) =>
+                          setCurrentCategory({
+                            ...currentCategory,
+                            editorConfig: {
+                              ...currentCategory.editorConfig,
+                              canAddPages: e.target.checked,
+                            },
+                          })
+                        }
+                        className="rounded border-gray-300 text-[#1C75BC] focus:ring-[#1C75BC]"
+                      />
+                      <span className="text-xs font-bold text-gray-700">Can Add Pages</span>
+                    </label>
+                  </div>
+                  <div className="space-y-2 flex flex-col justify-end pb-2">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={currentCategory.editorConfig?.canDeletePages || false}
+                        onChange={(e) =>
+                          setCurrentCategory({
+                            ...currentCategory,
+                            editorConfig: {
+                              ...currentCategory.editorConfig,
+                              canDeletePages: e.target.checked,
+                            },
+                          })
+                        }
+                        className="rounded border-gray-300 text-[#1C75BC] focus:ring-[#1C75BC]"
+                      />
+                      <span className="text-xs font-bold text-gray-700">Can Delete Pages</span>
+                    </label>
+                  </div>
                 </div>
               </div>
 

@@ -1,3 +1,5 @@
+import { fetchCategories } from "./categories-store";
+
 export interface CategoryEditorConfig {
   id: string;
   name: string;
@@ -58,7 +60,35 @@ export const CATEGORY_CONFIGS: Record<string, CategoryEditorConfig> = {
   },
 };
 
+
 export function getCategoryConfig(categoryId: string | null): CategoryEditorConfig | null {
   if (!categoryId) return null;
+  return CATEGORY_CONFIGS[categoryId] || null;
+}
+
+export async function getCategoryConfigAsync(categoryId: string | null): Promise<CategoryEditorConfig | null> {
+  if (!categoryId) return null;
+  
+  try {
+    const categories = await fetchCategories();
+    const cat = categories.find(c => c.id === categoryId);
+    
+    if (cat && cat.editorConfig) {
+      // Merge with default A5 dimensions if they are missing
+      return {
+        id: cat.id,
+        name: cat.name,
+        canvasWidth: cat.editorConfig.canvasWidth || A5_WIDTH,
+        canvasHeight: cat.editorConfig.canvasHeight || A5_HEIGHT,
+        initialPageCount: cat.editorConfig.initialPageCount || 2,
+        canAddPages: cat.editorConfig.canAddPages ?? false,
+        canDeletePages: cat.editorConfig.canDeletePages ?? false,
+        minPages: cat.editorConfig.minPages || 2,
+      };
+    }
+  } catch (error) {
+    console.error("Failed to fetch category config:", error);
+  }
+  
   return CATEGORY_CONFIGS[categoryId] || null;
 }

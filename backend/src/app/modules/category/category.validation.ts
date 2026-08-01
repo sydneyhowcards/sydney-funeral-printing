@@ -12,6 +12,7 @@ const createCategoryZodSchema = z.object({
       details: z.string().optional(),
     }).optional(),
     image: z.string().optional(),
+    images: z.array(z.string()).optional(),
     imageAlt: z.string().optional(),
     url: z.string().optional(),
     fields: z.array(
@@ -28,6 +29,14 @@ const createCategoryZodSchema = z.object({
       type: z.string().optional(),
       prices: z.any().optional(),
     }).optional(),
+    editorConfig: z.object({
+      canvasWidth: z.number().optional(),
+      canvasHeight: z.number().optional(),
+      initialPageCount: z.number().optional(),
+      canAddPages: z.boolean().optional(),
+      canDeletePages: z.boolean().optional(),
+      minPages: z.number().optional(),
+    }).optional(),
     slug: z.string().optional(),
   })
 });
@@ -43,6 +52,7 @@ const updateCategoryZodSchema = z.object({
       details: z.string().optional(),
     }).optional(),
     image: z.string().optional(),
+    images: z.array(z.string()).optional(),
     imageAlt: z.string().optional(),
     url: z.string().optional(),
     fields: z.array(
@@ -58,6 +68,14 @@ const updateCategoryZodSchema = z.object({
     pricing: z.object({
       type: z.string().optional(),
       prices: z.any().optional(),
+    }).optional(),
+    editorConfig: z.object({
+      canvasWidth: z.number().optional(),
+      canvasHeight: z.number().optional(),
+      initialPageCount: z.number().optional(),
+      canAddPages: z.boolean().optional(),
+      canDeletePages: z.boolean().optional(),
+      minPages: z.number().optional(),
     }).optional(),
     slug: z.string().optional(),
   }).deepPartial()

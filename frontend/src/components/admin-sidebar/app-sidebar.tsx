@@ -10,6 +10,7 @@ import {
   IconShoppingCart,
   IconUserPlus,
   IconUsers,
+  IconPhoto,
 } from "@tabler/icons-react";
 
 import { NavMain } from "@/components/admin-sidebar/nav-main";
@@ -44,6 +45,11 @@ const data = {
       icon: IconBrush,
     },
     {
+      title: "Gallery",
+      url: "/admin/gallery",
+      icon: IconPhoto,
+    },
+    {
       title: "My Orders",
       url: "/admin/orders",
       icon: IconShoppingCart,
@@ -58,6 +64,11 @@ const data = {
     {
       title: "Settings",
       url: "/admin/settings",
+      icon: IconSettings,
+    },
+    {
+      title: "Storage Settings",
+      url: "/admin/settings/storage",
       icon: IconSettings,
     },
   ],

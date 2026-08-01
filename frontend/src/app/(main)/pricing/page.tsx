@@ -130,6 +130,12 @@ function PricingContent() {
       const pageField = cat.fields.find(f => f.key === "pages" || f.key === "page");
       const qtyField = cat.fields.find(f => f.key === "quantity" || f.key === "qty");
 
+      const subImages = cat.images && cat.images.length > 0 
+        ? [cat.image, ...cat.images].filter(Boolean) as string[]
+        : [cat.image, "/home/floral-booklet.png", "/home/folded-memorial.png"].filter(Boolean) as string[];
+
+      const defaultImg = cat.image || subImages[0] || "";
+
       const categoryInfo: CategoryInfo = {
         title: cat.name,
         subTitle: cat.specifications?.title || "Product Size",
@@ -140,8 +146,8 @@ function PricingContent() {
                "Printed on 350gsm card and laminated",
         requirements: cat.features?.[0] || "Select options to preview price.",
         sideText: cat.longDescription || cat.description,
-        image: cat.image,
-        subImages: [cat.image, "/home/floral-booklet.png", "/home/folded-memorial.png"],
+        image: defaultImg,
+        subImages,
         options: {
           pages: pageField ? pageField.values : undefined,
           quantities: qtyField ? qtyField.values : ["50", "100", "200", "500", "1000"]
@@ -150,7 +156,7 @@ function PricingContent() {
       };
 
       setInfo(categoryInfo);
-      setDisplayImage(cat.image);
+      setDisplayImage(defaultImg);
       setSelection({ pages: "", qty: "" });
       setPrice(null);
     }

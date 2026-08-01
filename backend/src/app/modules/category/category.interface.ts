@@ -20,12 +20,21 @@ export interface ICategory extends Document {
     details: string;
   };
   image?: string;
+  images?: string[];
   imageAlt?: string;
   url?: string;
   fields?: ICategoryField[];
   pricing?: {
     type: string;
     prices: any;
+  };
+  editorConfig?: {
+    canvasWidth?: number;
+    canvasHeight?: number;
+    initialPageCount?: number;
+    canAddPages?: boolean;
+    canDeletePages?: boolean;
+    minPages?: number;
   };
   slug?: string;
 }

@@ -54,96 +54,30 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
 
   // Initialize from storage
   useEffect(() => {
-    const initialize = async () => {
-      // If pages were already loaded externally (e.g. from an admin template),
-      // don't overwrite them with old saved state.
-      if (externallyLoadedRef.current) {
-        setIsInitialized(true);
-        return;
-      }
-
-      // Try IndexedDB first
-      try {
-        const saved = await getFromDB("editor-state");
-
-        // Re-check after await — template loading may have happened while we waited
-        if (externallyLoadedRef.current) {
-          setIsInitialized(true);
-          return;
-        }
-
-        if (saved) {
-          if (saved.selectedBackground) setSelectedBackground(saved.selectedBackground);
-          if (saved.pages && saved.pages.length > 0) {
-            setPages(saved.pages);
-          }
-          if (saved.currentPage) setCurrentPage(saved.currentPage);
-          if (saved.quote) setQuote(saved.quote);
-          if (saved.bleed !== undefined) setBleed(saved.bleed);
-          if (saved.unit) setUnit(saved.unit);
-          setIsInitialized(true);
-          return;
-        }
-      } catch (e) {
-        console.warn("Failed to load from IndexedDB, trying localStorage", e);
-      }
-
-      // Re-check after catch
-      if (externallyLoadedRef.current) {
-        setIsInitialized(true);
-        return;
-      }
-
-      // Fallback to localStorage
-      const legacySaved = localStorage.getItem("editor-state");
-      if (legacySaved) {
-        try {
-          const state = JSON.parse(legacySaved);
-          if (state.selectedBackground) setSelectedBackground(state.selectedBackground);
-          if (state.pages && state.pages.length > 0) {
-            setPages(state.pages);
-          }
-          if (state.currentPage) setCurrentPage(state.currentPage);
-          if (state.quote) setQuote(state.quote);
-          if (state.bleed !== undefined) setBleed(state.bleed);
-          if (state.unit) setUnit(state.unit);
-        } catch (e) {
-          console.error("Failed to load editor state from localStorage", e);
-        }
-      } else {
-        // Initial default page
-        setPages([{
-          id: 1,
-          elements: [],
-          backgroundColor: "#ffffff",
-          width: 595.3, // A4 at 72 DPI
-          height: 841.9, // A4 at 72 DPI
-        }]);
-      }
+    // If pages were already loaded externally (e.g. from an admin template),
+    // don't overwrite them with old saved state.
+    if (externallyLoadedRef.current) {
       setIsInitialized(true);
-    };
+      return;
+    }
 
-    initialize();
+    // Initial default page
+    setPages([{
+      id: 1,
+      elements: [],
+      backgroundColor: "#ffffff",
+      width: 595.3, // A4 at 72 DPI
+      height: 841.9, // A4 at 72 DPI
+    }]);
+    
+    setIsInitialized(true);
   }, []);
 
-  // Manual Save function
+  // Manual Save function (now essentially a no-op for local storage, as we only save to cloud)
   const saveProject = async (overridePages?: any[]) => {
-    const pagesToSave = overridePages || pages;
-    if (pagesToSave.length > 0) {
-      const state = { selectedBackground, pages: pagesToSave, currentPage, quote, bleed, unit };
-      
-      try {
-        await saveToDB("editor-state", state);
-      } catch (e) {
-        console.error("Failed to save to IndexedDB", e);
-      }
-
-      try {
-        localStorage.setItem("editor-state", JSON.stringify(state));
-      } catch (e) {
-        // Ignore quota errors
-      }
-    }
+    // Since we are cloud-only, we do not save to IndexedDB or localStorage here anymore.
+    // Cloud saving is handled explicitly by the Save buttons in the Editor components.
+    return Promise.resolve();
   };
 
   return (

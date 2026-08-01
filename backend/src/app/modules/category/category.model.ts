@@ -21,12 +21,21 @@ const categorySchema = new Schema<ICategory, CategoryModel>({
     details: { type: String, required: false },
   },
   image: { type: String, required: false },
+  images: { type: [String], required: false, default: [] },
   imageAlt: { type: String, required: false },
   url: { type: String, required: false },
   fields: { type: [categoryFieldSchema], required: false, default: [] },
   pricing: {
     type: { type: String, required: false, default: 'table' },
     prices: { type: Schema.Types.Mixed, required: false, default: {} },
+  },
+  editorConfig: {
+    canvasWidth: { type: Number, required: false },
+    canvasHeight: { type: Number, required: false },
+    initialPageCount: { type: Number, required: false },
+    canAddPages: { type: Boolean, required: false },
+    canDeletePages: { type: Boolean, required: false },
+    minPages: { type: Number, required: false },
   },
   slug: { type: String, required: false },
 }, { timestamps: true });

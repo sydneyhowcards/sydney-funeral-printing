@@ -3,6 +3,8 @@
 
 import type { TemplateDesign } from "@/lib/template-storage";
 import { addOrder } from "@/lib/orders-store";
+import { uploadMedia } from "@/lib/media-client";
+import { toast } from "react-hot-toast";
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -58,7 +60,7 @@ import { ImageEditModal } from "./ImageEditModal";
 import { ImageElement, TextElement, ShapeElement, Page } from "./typs";
 import { PageCanvas } from "./PageCanvas";
 import { TextEditModal } from "./TextEditModal";
-import { CloudUploadModal } from "./CloudUploadModal";
+import { ImageGalleryModal } from "./ImageGalleryModal";
 import { ShapeEditModal } from "./ShapeEditModal";
 
 const backgrounds = [
@@ -85,7 +87,7 @@ interface InvitationEditorProps {
   /** Flag to indicate if the editor is in admin mode */
   isAdminMode?: boolean;
   /** Callback for admin to save the template */
-  onAdminSave?: (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any) => void;
+  onAdminSave?: (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any, thumbnailUrl?: string) => void;
   /** Fixed category if navigated from a category page */
   initialCategory?: string;
   /** Category ID for looking up configuration */
@@ -120,13 +122,14 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const [categoryConfig, setCategoryConfig] = useState<any>(null);
 
   useEffect(() => {
-    import("@/lib/category-config").then((mod) => {
-      const config = mod.getCategoryConfig(initialCategoryId || null);
+    import("@/lib/category-config").then(async (mod) => {
+      const config = await mod.getCategoryConfigAsync(initialCategoryId || null);
       if (config) {
         setCategoryConfig(config);
       }
     });
   }, [initialCategoryId]);
+
 
   // Track whether we loaded from a template (so sync effect can behave differently)
   const templateLoadedRef = useRef(false);
@@ -2188,18 +2191,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     });
   };
 
-  const handleAddImage = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (f) => {
-      const data = f.target?.result as string;
-      handleImageUpload(data);
-    };
-    reader.readAsDataURL(file);
-    // Reset input
-    e.target.value = "";
+  const handleAddImage = () => {
+    setIsImagePickerOpen(true);
   };
 
   const handleAlign = (
@@ -2617,10 +2610,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                             <Plus className="w-5 h-5 text-blue-500" />
                           </div>
                         </div>
-                        <CloudUploadModal
+                        <ImageGalleryModal
                           isOpen={isImagePickerOpen}
                           onClose={() => setIsImagePickerOpen(false)}
-                          onUpload={handleImageUpload}
+                          onSelectImage={handleImageUpload}
+                          designId={template?.id}
                         />
                       </div>
                     ) : (
@@ -3177,7 +3171,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                     return;
                   }
                   if (onAdminSave) {
-                    onAdminSave(adminTemplateTitle, adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, pages);
+                    const firstPageThumb = pages.length > 0 ? pageThumbnails[pages[0].id] : undefined;
+                    onAdminSave(adminTemplateTitle, adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, pages, firstPageThumb);
                   }
                 }}
                 className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold h-14 rounded-xl text-lg uppercase tracking-wider shadow-lg hover:shadow-xl transition-all active:scale-95 mt-4"
@@ -3439,10 +3434,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         />
       )}
 
-      <CloudUploadModal
+      <ImageGalleryModal
         isOpen={isImagePickerOpen}
-        onClose={handleImagePickerClose}
-        onUpload={handleImageUpload}
+        onClose={() => setIsImagePickerOpen(false)}
+        onSelectImage={handleImageUpload}
+        designId={template?.id}
       />
 
       {editingImage && elementPosition && (
