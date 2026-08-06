@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { useEditor } from "@/context/EditorContext";
 
 interface CategoryInfo {
+  id: string;
   title: string;
   subTitle: string;
   dimensions: string;
@@ -137,6 +138,7 @@ function PricingContent() {
       const defaultImg = cat.image || subImages[0] || "";
 
       const categoryInfo: CategoryInfo = {
+        id: cat.id,
         title: cat.name,
         subTitle: cat.specifications?.title || "Product Size",
         dimensions: cat.specifications?.details || "",
@@ -312,11 +314,12 @@ function PricingContent() {
                   if (price !== null) {
                     setQuote({
                       category: info.title,
+                      categoryId: info.id,
                       pages: selection.pages,
                       qty: selection.qty,
                       price: `$${price}`
                     });
-                    router.push("/select-design");
+                    router.push(`/select-design?categoryId=${info.id}`);
                   } else {
                     alert("Please select all options to get a quote.");
                   }

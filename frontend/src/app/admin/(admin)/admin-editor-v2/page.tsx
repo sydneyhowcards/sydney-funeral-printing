@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useState, Suspense, useMemo } from "react";
 import { useEditor } from "@/context/EditorContext";
 import { useSearchParams, useRouter } from "next/navigation";
 import { loadTemplate, saveTemplate, buildTemplateDesign, type TemplateDesign } from "@/lib/template-storage";
@@ -112,6 +112,8 @@ function EditorContent() {
   const initialCategoryId = searchParams.get("categoryId") || undefined;
 
   const [template, setTemplate] = useState<TemplateDesign | null>(null);
+  const draftId = useMemo(() => `template-${Date.now()}`, []);
+  const currentDesignId = designId || draftId;
   const [loadingTemplate, setLoadingTemplate] = useState(!!designId);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -209,7 +211,7 @@ function EditorContent() {
     setSaving(true);
     try {
       const designData = buildTemplateDesign({
-        id: designId || undefined,
+        id: currentDesignId,
         title,
         description,
         category,
@@ -255,6 +257,7 @@ function EditorContent() {
         onAdminSave={handleAdminSave}
         initialCategory={initialCategory}
         initialCategoryId={initialCategoryId}
+        designId={currentDesignId}
       />
       
       <SaveSuccessDialog

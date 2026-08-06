@@ -92,9 +92,11 @@ interface InvitationEditorProps {
   initialCategory?: string;
   /** Category ID for looking up configuration */
   initialCategoryId?: string;
+  /** The current design ID (even if not saved yet) */
+  designId?: string;
 }
 
-export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCategory, initialCategoryId }: InvitationEditorProps) {
+export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCategory, initialCategoryId, designId }: InvitationEditorProps) {
   const router = useRouter();
   const {
     currentStep,
@@ -2614,7 +2616,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                           isOpen={isImagePickerOpen}
                           onClose={() => setIsImagePickerOpen(false)}
                           onSelectImage={handleImageUpload}
-                          designId={template?.id}
+                          designId={designId || template?.id}
                         />
                       </div>
                     ) : (
@@ -3438,7 +3440,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         isOpen={isImagePickerOpen}
         onClose={() => setIsImagePickerOpen(false)}
         onSelectImage={handleImageUpload}
-        designId={template?.id}
+        designId={designId || template?.id}
       />
 
       {editingImage && elementPosition && (

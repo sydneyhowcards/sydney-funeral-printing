@@ -21,8 +21,8 @@ interface EditorContextType {
   markExternallyLoaded: () => void;
   unit: 'mm' | 'px' | 'pt';
   setUnit: React.Dispatch<React.SetStateAction<'mm' | 'px' | 'pt'>>;
-  quote: { category: string; pages?: string; qty: string; price: string } | null;
-  setQuote: React.Dispatch<React.SetStateAction<{ category: string; pages?: string; qty: string; price: string } | null>>;
+  quote: { category: string; categoryId?: string; pages?: string; qty: string; price: string } | null;
+  setQuote: React.Dispatch<React.SetStateAction<{ category: string; categoryId?: string; pages?: string; qty: string; price: string } | null>>;
   bleed: number;
   setBleed: React.Dispatch<React.SetStateAction<number>>;
   isInitialized: boolean;
@@ -42,7 +42,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
     index: -1,
   });
   const [unit, setUnit] = useState<'mm' | 'px' | 'pt'>('mm');
-  const [quote, setQuote] = useState<{ category: string; pages?: string; qty: string; price: string } | null>(null);
+  const [quote, setQuote] = useState<{ category: string; categoryId?: string; pages?: string; qty: string; price: string } | null>(null);
   const [bleed, setBleed] = useState(5);
   const [isInitialized, setIsInitialized] = useState(false);
 
