@@ -14,5 +14,14 @@
   },
   "devDependencies": {
     "turbo": "1.13.4"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "canvas",
+      "core-js",
+      "msw",
+      "sharp",
+      "unrs-resolver"
+    ]
   }
 }
