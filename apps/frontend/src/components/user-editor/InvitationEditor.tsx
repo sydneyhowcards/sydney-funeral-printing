@@ -3177,9 +3177,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 </Button>
                 <Button
                   onClick={() => router.push("/checkout")}
-                  className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+                  className="bg-white border-2 border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
                 >
                   Add to Cart
+                </Button>
+                <Button
+                  onClick={() => router.push("/checkout?buyNow=true")}
+                  className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+                >
+                  Buy Now
                 </Button>
               </div>
             )}
