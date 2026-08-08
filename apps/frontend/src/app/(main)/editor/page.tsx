@@ -105,7 +105,11 @@ function EditorContent() {
 
   return (
     <div className="min-h-screen bg-gray-100">
-      <InvitationEditor template={template} />
+      <InvitationEditor 
+        template={template} 
+        initialCategoryId={template?.categoryId} 
+        initialCategory={template?.category} 
+      />
     </div>
   );
 }

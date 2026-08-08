@@ -2,7 +2,7 @@
 "use client";
 
 import type { TemplateDesign } from "@/lib/template-storage";
-import { categoriesData } from "../../../public/categoriesData";
+import { categoriesData } from "@/lib/categoriesData";
 import { addOrder } from "@/lib/orders-store";
 import { uploadMedia } from "@/lib/media-client";
 import { toast } from "react-hot-toast";
@@ -1940,8 +1940,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         setCurrentPage(pages[currentIndex + 1].id);
         return;
       }
-      setCurrentStep(3);
-      router.push("/checkout");
+      setIsReviewMode(true);
       return;
     }
 
@@ -1964,6 +1963,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
     if (currentStep === 3) {
       setCurrentStep(2);
+      setIsReviewMode(true);
       router.push("/editor");
       return;
     }

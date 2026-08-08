@@ -1,6 +1,6 @@
 "use client";
 
-import { categoriesData } from "../../public/categoriesData";
+import { categoriesData } from "./categoriesData";
 import { ICategoryField, ICategoryBase } from "@sfp/shared-types";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api/v1";
