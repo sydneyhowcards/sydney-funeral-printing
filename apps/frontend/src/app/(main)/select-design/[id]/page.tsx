@@ -13,7 +13,7 @@ import { loadTemplate, TemplateDesign } from "@/lib/template-storage";
 export default function DesignOverviewPage() {
   const params = useParams();
   const router = useRouter();
-  const { quote, setQuote, setCurrentStep } = useEditor();
+  const { quote, setQuote, setCurrentStep, resetEditor } = useEditor();
   
   const id = params.id as string;
   
@@ -87,6 +87,7 @@ export default function DesignOverviewPage() {
   const handleConfirm = () => {
     if (template) {
       setCurrentStep(2); // Set to step 2 (Customize)
+      resetEditor(); // Clear previous pages to force a fresh load
       
       if (quote) {
         setQuote({

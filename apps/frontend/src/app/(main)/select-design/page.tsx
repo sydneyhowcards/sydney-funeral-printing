@@ -10,11 +10,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getTemplateIndex } from "@/lib/template-storage";
+import { useEditor } from "@/context/EditorContext";
 
 const ITEMS_PER_PAGE = 6;
 
 function SelectDesignContent() {
   const router = useRouter();
+  const { resetEditor } = useEditor();
   const searchParams = useSearchParams();
   const categoryId = searchParams.get("categoryId") || undefined;
   const urlCategoryName = searchParams.get("category") || undefined;
@@ -78,7 +80,10 @@ function SelectDesignContent() {
             <p className="text-slate-500 mb-6">There are currently no templates available for this category.</p>
             {categoryId && (
               <Button 
-                onClick={() => router.push(`/editor?categoryId=${categoryId}${categoryName ? `&category=${encodeURIComponent(categoryName)}` : ''}`)} 
+                onClick={() => {
+                  resetEditor();
+                  router.push(`/editor?categoryId=${categoryId}${categoryName ? `&category=${encodeURIComponent(categoryName)}` : ''}`);
+                }} 
                 className="bg-[#1C75BC] hover:bg-[#165a8f] text-white font-bold mb-4 mx-2"
               >
                 Create Blank Design
@@ -95,7 +100,10 @@ function SelectDesignContent() {
               {/* Create Blank Design Card */}
               {categoryId && currentPage === 1 && (
                 <div
-                  onClick={() => router.push(`/editor?categoryId=${categoryId}${categoryName ? `&category=${encodeURIComponent(categoryName)}` : ''}`)}
+                  onClick={() => {
+                    resetEditor();
+                    router.push(`/editor?categoryId=${categoryId}${categoryName ? `&category=${encodeURIComponent(categoryName)}` : ''}`);
+                  }}
                   className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border-2 border-dashed border-[#1C75BC]/40 shadow-sm hover:shadow-xl hover:border-[#1C75BC] transition-all duration-300 flex flex-col hover:-translate-y-1 items-center justify-center p-8"
                 >
                   <div className="w-16 h-16 rounded-full bg-[#E8F1F8] flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300">

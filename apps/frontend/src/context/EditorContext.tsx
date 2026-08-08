@@ -29,6 +29,7 @@ interface EditorContextType {
   setIsReviewMode: React.Dispatch<React.SetStateAction<boolean>>;
   isInitialized: boolean;
   saveProject: (overridePages?: any[]) => Promise<void>;
+  resetEditor: () => void;
 }
 
 const EditorContext = createContext<EditorContextType | undefined>(undefined);
@@ -109,6 +110,13 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
     return Promise.resolve();
   };
 
+  const resetEditor = () => {
+    setPages([]);
+    setCurrentPage(1);
+    setHistoryState({ history: [], index: -1 });
+    externallyLoadedRef.current = false;
+  };
+
   return (
     <EditorContext.Provider
       value={{
@@ -135,6 +143,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
         setIsReviewMode,
         isInitialized,
         saveProject,
+        resetEditor,
       }}
     >
       {children}
