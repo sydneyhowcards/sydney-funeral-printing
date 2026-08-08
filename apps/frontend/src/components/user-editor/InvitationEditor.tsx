@@ -3166,12 +3166,22 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 Continue to Save Template
               </Button>
             ) : (
-              <Button
-                onClick={() => router.push("/checkout")}
-                className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
-              >
-                Continue to Checkout
-              </Button>
+              <div className="flex gap-4">
+                <Button
+                  onClick={handleManualSave}
+                  disabled={saveStatus === "Saving..."}
+                  variant="outline"
+                  className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+                >
+                  {saveStatus === "Saving..." ? "Saving..." : saveStatus === "Saved" ? "Saved!" : "Save Design"}
+                </Button>
+                <Button
+                  onClick={() => router.push("/checkout")}
+                  className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+                >
+                  Add to Cart
+                </Button>
+              </div>
             )}
           </div>
         </div>
