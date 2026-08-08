@@ -676,36 +676,36 @@ export default function CategoriesPage() {
                 </h3>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   <div className="space-y-2">
-                    <Label className="text-xs font-bold text-gray-700">Canvas Width (pt)</Label>
+                    <Label className="text-xs font-bold text-gray-700">Canvas Width (mm)</Label>
                     <Input
                       type="number"
-                      placeholder="e.g. 595.3"
+                      placeholder="e.g. 148"
                       step="0.1"
-                      value={currentCategory.editorConfig?.canvasWidth || ""}
+                      value={currentCategory.editorConfig?.canvasWidth ? Math.round(currentCategory.editorConfig.canvasWidth / 2.8346456693 * 10) / 10 : ""}
                       onChange={(e) =>
                         setCurrentCategory({
                           ...currentCategory,
                           editorConfig: {
                             ...currentCategory.editorConfig,
-                            canvasWidth: parseFloat(e.target.value) || undefined,
+                            canvasWidth: parseFloat(e.target.value) ? parseFloat(e.target.value) * 2.8346456693 : undefined,
                           },
                         })
                       }
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-xs font-bold text-gray-700">Canvas Height (pt)</Label>
+                    <Label className="text-xs font-bold text-gray-700">Canvas Height (mm)</Label>
                     <Input
                       type="number"
-                      placeholder="e.g. 841.9"
+                      placeholder="e.g. 210"
                       step="0.1"
-                      value={currentCategory.editorConfig?.canvasHeight || ""}
+                      value={currentCategory.editorConfig?.canvasHeight ? Math.round(currentCategory.editorConfig.canvasHeight / 2.8346456693 * 10) / 10 : ""}
                       onChange={(e) =>
                         setCurrentCategory({
                           ...currentCategory,
                           editorConfig: {
                             ...currentCategory.editorConfig,
-                            canvasHeight: parseFloat(e.target.value) || undefined,
+                            canvasHeight: parseFloat(e.target.value) ? parseFloat(e.target.value) * 2.8346456693 : undefined,
                           },
                         })
                       }
