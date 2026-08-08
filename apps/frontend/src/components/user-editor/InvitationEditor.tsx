@@ -156,7 +156,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const handleManualSave = async () => {
     setSaveStatus("Saving...");
-    
+
     // Force sync the current canvas to ensure latest edits are captured
     let updatedPages = pages;
     const canvas = canvasInstances[currentPage];
@@ -165,7 +165,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       const newCanvasJson = (canvas as any).toJSON(["id"]);
       updatedPages = pages.map(p => {
         if (p.id === currentPage) {
-           return { ...p, canvasData: newCanvasJson };
+          return { ...p, canvasData: newCanvasJson };
         }
         return p;
       });
@@ -197,7 +197,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [hasUnsavedChanges]);
-  
+
   // Checkout & Order Placement State
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -213,7 +213,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const [adminTemplateDescription, setAdminTemplateDescription] = useState(template?.description || "");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [adminTemplateIsPublic, setAdminTemplateIsPublic] = useState((template as any)?.isPublic ?? true);
-  const adminTemplateCategory = initialCategory || template?.category || "Booklets";  const [purchaseSuccess, setPurchaseSuccess] = useState(false);
+  const adminTemplateCategory = initialCategory || template?.category || "Booklets"; const [purchaseSuccess, setPurchaseSuccess] = useState(false);
   const [placedOrderNumber, setPlacedOrderNumber] = useState("");
   const [isPurchasing, setIsPurchasing] = useState(false);
 
@@ -437,14 +437,14 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
       canvas.off("selection:created");
       canvas.off("selection:updated");
-      
+
       const enforceSingleSelection = (e: any) => {
         if (e.selected && e.selected.length > 1) {
           canvas.discardActiveObject();
           canvas.requestRenderAll();
         }
       };
-      
+
       canvas.on("selection:created", enforceSingleSelection);
       canvas.on("selection:updated", enforceSingleSelection);
 
@@ -491,33 +491,33 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                     rotation: target.angle,
                     ...(el.type === "text"
                       ? {
-                          content: target.text,
-                          color: target.fill as string,
-                          fontSize: target.fontSize,
-                          fontFamily: target.fontFamily,
-                          bold: target.fontWeight === "bold",
-                          italic: target.fontStyle === "italic",
-                          underline: target.underline,
-                          align: target.textAlign,
-                          lineHeight: target.lineHeight,
-                          charSpacing: target.charSpacing,
-                          width: target.width,
-                        }
+                        content: target.text,
+                        color: target.fill as string,
+                        fontSize: target.fontSize,
+                        fontFamily: target.fontFamily,
+                        bold: target.fontWeight === "bold",
+                        italic: target.fontStyle === "italic",
+                        underline: target.underline,
+                        align: target.textAlign,
+                        lineHeight: target.lineHeight,
+                        charSpacing: target.charSpacing,
+                        width: target.width,
+                      }
                       : el.type === "image"
                         ? {
-                            width: target.width * target.scaleX,
-                            height: target.height * target.scaleY,
-                            scaleX: target.scaleX,
-                            scaleY: target.scaleY,
-                            url:
-                              target.getSrc?.() ||
-                              target._element?.src ||
-                              el.url,
-                          }
+                          width: target.width * target.scaleX,
+                          height: target.height * target.scaleY,
+                          scaleX: target.scaleX,
+                          scaleY: target.scaleY,
+                          url:
+                            target.getSrc?.() ||
+                            target._element?.src ||
+                            el.url,
+                        }
                         : el.type === "shape"
                           ? {
-                              fill: target.fill as string,
-                            }
+                            fill: target.fill as string,
+                          }
                           : {}),
                   };
                 }),
@@ -613,7 +613,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           if (isPattern && (target.fill as fabric.Pattern).source) {
             patternSource = ((target.fill as fabric.Pattern).source as HTMLImageElement).src || "";
           }
-          
+
           const shapeElement = {
             id: target.id || `shape-${Date.now()}`,
             type: "shape",
@@ -630,7 +630,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             patternOffsetX: (target as any).patternOffsetX || 0,
             patternOffsetY: (target as any).patternOffsetY || 0,
           } as ShapeElement;
-          
+
           const rect = target.getBoundingRect(true);
           setElementPosition({
             x: rect.left,
@@ -1114,7 +1114,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             if (fonts.size > 0) {
               await Promise.all(
                 Array.from(fonts).map(f =>
-                  (document as any).fonts.load(`1em "${f}"`).catch(() => {})
+                  (document as any).fonts.load(`1em "${f}"`).catch(() => { })
                 )
               );
               await (document as any).fonts.ready;
@@ -1330,15 +1330,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           history: [JSON.stringify(initializedPages)],
           index: 0,
         });
-        
+
         // Initialize quote if it's missing (e.g. loaded directly from URL)
         if (!quote && setQuote) {
           const defaultQty = "100";
           let initialPrice = 0;
           const pagesStr = initializedPages.length.toString();
-          
+
           const catData = categoriesData.find(c => c.id === template.categoryId) || categoriesData.find(c => c.name === template.category);
-          
+
           if (catData && catData.pricing?.prices) {
             if (catData.id === "cat-001") {
               const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
@@ -1347,7 +1347,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               initialPrice = (catData.pricing.prices as Record<string, number>)[defaultQty] || 0;
             }
           }
-          
+
           setQuote({
             category: template.category || catData?.name || "Custom Design",
             categoryId: template.categoryId || catData?.id,
@@ -1368,7 +1368,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       // If they don't match (e.g. admin started a new design for a different category), overwrite.
       const mismatch = pages.length === 0 || pages.length < categoryConfig.minPages || Math.abs((pages[0]?.width || 0) - categoryConfig.canvasWidth) > 1.0;
       const isNewProject = pages.length === 0 || (pages.length === 1 && (pages[0].elements?.length || 0) === 0 && !pages[0].canvasData);
-      
+
       if (isNewProject || mismatch) {
         markExternallyLoaded();
         templateLoadedRef.current = true; // Pretend we loaded one so it doesn't try to fetch project.json
@@ -1622,8 +1622,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               ...p,
               elements: exists
                 ? elements.map((e: any) =>
-                    e.id === updatedText.id ? updatedText : e,
-                  )
+                  e.id === updatedText.id ? updatedText : e,
+                )
                 : [...elements, updatedText],
             };
           }
@@ -1664,8 +1664,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             const exists = elements.some((e: any) => e.id === updatedImage.id);
             const updatedElements = exists
               ? elements.map((e: any) =>
-                  e.id === updatedImage.id ? { ...updatedImage } : e,
-                )
+                e.id === updatedImage.id ? { ...updatedImage } : e,
+              )
               : [...elements, { ...updatedImage }];
 
             return {
@@ -1709,8 +1709,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             const exists = elements.some((e: any) => e.id === updatedShape.id);
             const updatedElements = exists
               ? elements.map((e: any) =>
-                  e.id === updatedShape.id ? { ...updatedShape } : e,
-                )
+                e.id === updatedShape.id ? { ...updatedShape } : e,
+              )
               : [...elements, { ...updatedShape }];
 
             return {
@@ -1766,7 +1766,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       width: boundingRect.width,
       height: boundingRect.height
     };
-    
+
     handleElementDoubleClick(selectedElement, position, activeObject);
   }, [selectedElement, currentPage, canvasInstances, handleElementDoubleClick]);
 
@@ -1829,7 +1829,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           // Temporarily hide bleed guides and clear selection for clean export
           const bleedGuides = activeCanvas.getObjects().filter(o => (o as any).id?.startsWith('bleed-'));
           bleedGuides.forEach(o => o.set('visible', false));
-          
+
           const activeObject = activeCanvas.getActiveObject();
           activeCanvas.discardActiveObject();
           activeCanvas.requestRenderAll();
@@ -1852,7 +1852,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           const tempCanvasEl = document.createElement("canvas");
           const ptPerMm = 72 / 25.4;
           const bleedPt = bleedMm * ptPerMm;
-          
+
           tempCanvasEl.width = (p.width + bleedPt * 2) * 2;
           tempCanvasEl.height = (p.height + bleedPt * 2) * 2;
 
@@ -1897,7 +1897,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           if (bleedMm > 0) {
             doc.setDrawColor(255, 255, 255);
             doc.setLineWidth(0.3); // Thinner line for precision (~0.85pt)
-            
+
             const markLen = 4; // 4mm mark length
             const gap = 1; // 1mm gap from trim line to mark to avoid touching the design
 
@@ -2143,7 +2143,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         const targetObj = canvas.getObjects().find((obj) => (obj as any).id === replaceImageId);
         if (targetObj && targetObj.type === "image") {
           const imgObj = targetObj as fabric.FabricImage;
-          
+
           imgObj.setSrc(data, { crossOrigin: "anonymous" }).then(() => {
             const scale = Math.min(200 / imgObj.width!, 200 / imgObj.height!);
             imgObj.set({
@@ -2157,11 +2157,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               if (p.id === currentPage) {
                 return {
                   ...p,
-                  elements: p.elements?.map((e: any) => e.id === replaceImageId ? { 
-                    ...e, 
+                  elements: p.elements?.map((e: any) => e.id === replaceImageId ? {
+                    ...e,
                     url: data,
                     width: imgObj.width! * scale,
-                    height: imgObj.height! * scale 
+                    height: imgObj.height! * scale
                   } : e) || []
                 };
               }
@@ -2427,17 +2427,17 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const steps = isAdminMode
     ? [
-        { id: 1, label: "Edit Page" },
-        { id: 2, label: "Review" },
-        { id: 3, label: "Add Content Upload Design" },
-      ]
+      { id: 1, label: "Edit Page" },
+      { id: 2, label: "Review" },
+      { id: 3, label: "Add Content Upload Design" },
+    ]
     : [
-        { id: 1, label: "Requirements" },
-        { id: 2, label: "Design" },
-        { id: 3, label: "Edit Pages" },
-        { id: 4, label: "Review" },
-        { id: 5, label: "Checkout" },
-      ];
+      { id: 1, label: "Requirements" },
+      { id: 2, label: "Design" },
+      { id: 3, label: "Edit Pages" },
+      { id: 4, label: "Review" },
+      { id: 5, label: "Checkout" },
+    ];
 
   const handleStepClick = (stepId: number) => {
     if (isAdminMode) {
@@ -2455,9 +2455,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     if (stepId === 1) {
       const categorySlug = quote?.category
         ? (quote.category.toLowerCase().includes("booklet") ? "booklets"
-           : quote.category.toLowerCase().includes("folded") ? "foldedCards"
-           : quote.category.toLowerCase().includes("flat") ? "flatCards"
-           : "bookmarks")
+          : quote.category.toLowerCase().includes("folded") ? "foldedCards"
+            : quote.category.toLowerCase().includes("flat") ? "flatCards"
+              : "bookmarks")
         : "booklets";
       router.push(`/pricing?type=${categorySlug}`);
     } else if (stepId === 2) {
@@ -2482,7 +2482,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       {/* Stepper Header */}
       <div className="w-full bg-white border-b border-blue-100 py-4 px-6 shadow-sm z-50">
         <div className="max-w-[1400px] mx-auto flex items-center justify-between">
-          
+
           {/* LEFT AREA: Previous button for Editor */}
           <div className="w-[120px] sm:w-[150px] flex-shrink-0 flex items-center">
             {currentStep === 2 && !isReviewMode && (
@@ -2508,18 +2508,16 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   <button
                     onClick={() => handleStepClick(step.id)}
                     disabled={!isCompleted && !isActive}
-                    className={`flex items-center gap-2 text-left focus:outline-none transition-all group ${
-                      isCompleted || isActive ? "cursor-pointer" : "cursor-not-allowed opacity-50"
-                    }`}
+                    className={`flex items-center gap-2 text-left focus:outline-none transition-all group ${isCompleted || isActive ? "cursor-pointer" : "cursor-not-allowed opacity-50"
+                      }`}
                   >
                     <div
-                      className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
-                        isActive
+                      className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${isActive
                           ? "bg-[#1C75BC] text-white ring-4 ring-blue-100"
                           : isCompleted
-                          ? "bg-emerald-500 text-white"
-                          : "bg-slate-100 text-slate-400"
-                      }`}
+                            ? "bg-emerald-500 text-white"
+                            : "bg-slate-100 text-slate-400"
+                        }`}
                     >
                       {isCompleted ? (
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2531,13 +2529,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                     </div>
                     <div className="hidden md:block">
                       <span
-                        className={`block text-xs font-bold uppercase tracking-wider ${
-                          isActive
+                        className={`block text-xs font-bold uppercase tracking-wider ${isActive
                             ? "text-[#1C75BC]"
                             : isCompleted
-                            ? "text-emerald-600 group-hover:text-emerald-700"
-                            : "text-slate-400"
-                        }`}
+                              ? "text-emerald-600 group-hover:text-emerald-700"
+                              : "text-slate-400"
+                          }`}
                       >
                         {step.label}
                       </span>
@@ -2546,9 +2543,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
                   {idx < steps.length - 1 && (
                     <div
-                      className={`flex-1 h-0.5 mx-4 rounded-full transition-all ${
-                        step.id < activeStep ? "bg-emerald-500" : "bg-slate-200"
-                      }`}
+                      className={`flex-1 h-0.5 mx-4 rounded-full transition-all ${step.id < activeStep ? "bg-emerald-500" : "bg-slate-200"
+                        }`}
                     />
                   )}
                 </div>
@@ -2575,7 +2571,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 </Button>
               )
             )}
-            
+
             {/* Save Button / Status Indicator */}
             <button
               onClick={handleManualSave}
@@ -2583,13 +2579,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               className="hidden sm:flex items-center gap-2 pl-2 sm:pl-4 border-l border-slate-200 hover:opacity-80 transition-opacity"
             >
               <div
-                className={`w-2 h-2 rounded-full ${
-                  saveStatus === "Saving..."
+                className={`w-2 h-2 rounded-full ${saveStatus === "Saving..."
                     ? "bg-amber-500 animate-pulse"
                     : saveStatus === "Saved" || !hasUnsavedChanges
-                    ? "bg-emerald-500"
-                    : "bg-rose-500"
-                }`}
+                      ? "bg-emerald-500"
+                      : "bg-rose-500"
+                  }`}
               />
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 {saveStatus}
@@ -2706,11 +2701,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
                   <button
                     onClick={() => setCurrentPage(p.id)}
-                    className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${
-                      currentPage === p.id
+                    className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${currentPage === p.id
                         ? "border-blue-500 ring-2 ring-blue-500/20"
                         : "border-gray-200 hover:border-blue-300"
-                    }`}
+                      }`}
                   >
                     {thumbSrc ? (
                       <img
@@ -2732,9 +2726,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                     )}
                   </button>
                   <div
-                    className={`mt-1 text-[10px] font-medium ${
-                      currentPage === p.id ? "text-blue-500" : "text-gray-400"
-                    }`}
+                    className={`mt-1 text-[10px] font-medium ${currentPage === p.id ? "text-blue-500" : "text-gray-400"
+                      }`}
                   >
                     Page {index + 1}
                   </div>
@@ -2765,7 +2758,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 {pages.map((p) => {
                   const isMounted = mountedPages.has(p.id);
                   const isCurrent = currentPage === p.id;
-                  
+
                   // Mount a page the first time it becomes current
                   if (isCurrent && !isMounted) {
                     // Use a microtask to avoid setState during render
@@ -2985,41 +2978,41 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 <span className="text-[9px] font-semibold">Photo</span>
               </button>
 
-              <button 
-                onClick={handleOpenEditModal} 
-                disabled={!selectedElement} 
+              <button
+                onClick={handleOpenEditModal}
+                disabled={!selectedElement}
                 className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-blue-600 disabled:opacity-30"
               >
                 <Settings2 className="w-5 h-5" />
                 <span className="text-[9px] font-semibold">Edit</span>
               </button>
-              <button 
-                onClick={handleAlignCenter} 
-                disabled={!selectedElement} 
+              <button
+                onClick={handleAlignCenter}
+                disabled={!selectedElement}
                 className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30"
               >
                 <CenterHorizontal className="w-5 h-5 rotate-90" />
                 <span className="text-[9px] font-semibold">Center</span>
               </button>
-              <button 
-                onClick={handleBringToFront} 
-                disabled={!selectedElement} 
+              <button
+                onClick={handleBringToFront}
+                disabled={!selectedElement}
                 className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30 min-w-10"
               >
                 <BringToFront className="w-5 h-5" />
                 <span className="text-[9px] font-semibold">Front</span>
               </button>
-              <button 
-                onClick={handleSendToBack} 
-                disabled={!selectedElement} 
+              <button
+                onClick={handleSendToBack}
+                disabled={!selectedElement}
                 className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600 disabled:opacity-30 min-w-10"
               >
                 <SendToBack className="w-5 h-5" />
                 <span className="text-[9px] font-semibold">Back</span>
               </button>
-              <button 
-                onClick={handleDelete} 
-                disabled={!selectedElement} 
+              <button
+                onClick={handleDelete}
+                disabled={!selectedElement}
                 className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-red-500 disabled:opacity-30"
               >
                 <Trash2 className="w-5 h-5" />
@@ -3087,13 +3080,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                     </div>
                   </div>
                 </div>
-                
+
                 <div>
                   <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Requirements Summary</h4>
                   <div className="bg-slate-50 p-4 rounded-xl space-y-2.5 text-sm">
                     <div className="flex items-center justify-between">
                       <span className="text-gray-500">Quantity:</span>
-                      <select 
+                      <select
                         className="bg-white border border-slate-200 text-slate-800 text-sm rounded-lg focus:ring-[#1C75BC] focus:border-[#1C75BC] block px-2 py-1 font-bold"
                         value={quote?.qty || "100"}
                         onChange={(e) => {
@@ -3102,7 +3095,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                             // Find category data to get correct pricing
                             const catData = categoriesData.find(c => c.id === quote.categoryId) || categoriesData.find(c => c.name === quote.category);
                             let newPrice = 0;
-                            
+
                             if (catData && catData.pricing?.prices) {
                               if (catData.id === "cat-001" && quote.pages) {
                                 // Booklets logic
@@ -3113,7 +3106,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                                 newPrice = (catData.pricing.prices as Record<string, number>)[newQty] || 0;
                               }
                             }
-                            
+
                             // Fallback if price calculation fails
                             if (newPrice === 0) {
                               const currentPrice = parseFloat(quote.price.replace(/[^\\d.]/g, '')) || 0;
@@ -3121,7 +3114,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                               const unitPrice = currentPrice / currentQty;
                               newPrice = (unitPrice * parseInt(newQty));
                             }
-                            
+
                             setQuote({ ...quote, qty: newQty, price: `$${newPrice.toFixed(2)}` });
                           }
                         }}
@@ -3402,7 +3395,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   <div className="flex justify-between border-t border-gray-100 pt-4 px-1">
                     <span className="text-gray-500">Price per unit:</span>
                     <span className="text-gray-900">
-                      {quote?.price && quote?.qty 
+                      {quote?.price && quote?.qty
                         ? `$${(parseFloat(quote.price.replace("$", "")) / parseInt(quote.qty)).toFixed(2)}`
                         : "$0.00"}
                     </span>
@@ -3418,7 +3411,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
           <div className="mt-8 md:mt-12 flex flex-col sm:flex-row items-center gap-4 w-full max-w-6xl">
             <div className="flex-1 hidden sm:block" />
-            <button 
+            <button
               onClick={handlePurchase}
               disabled={isPurchasing}
               className="w-full sm:w-auto px-10 md:px-16 py-3 bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold rounded shadow-lg transition-all active:scale-95 disabled:opacity-50"
@@ -3540,3 +3533,5 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     </div>
   );
 }
+
+
