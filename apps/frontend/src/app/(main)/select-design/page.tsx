@@ -80,6 +80,26 @@ function SelectDesignContent() {
           <>
             {/* Results grid layout */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-8">
+              {/* Create Blank Design Card */}
+              {categoryId && currentPage === 1 && (
+                <div
+                  onClick={() => router.push(`/editor?categoryId=${categoryId}`)}
+                  className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border-2 border-dashed border-[#1C75BC]/40 shadow-sm hover:shadow-xl hover:border-[#1C75BC] transition-all duration-300 flex flex-col hover:-translate-y-1 items-center justify-center p-8"
+                >
+                  <div className="w-16 h-16 rounded-full bg-[#E8F1F8] flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300">
+                    <svg className="w-8 h-8 text-[#1C75BC]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                  </div>
+                  <h3 className="font-black text-slate-800 text-lg group-hover:text-[#1C75BC] transition-colors uppercase leading-none text-center">
+                    Blank Canvas
+                  </h3>
+                  <p className="text-sm text-slate-500 text-center mt-2 font-medium">
+                    Start from scratch and create your own custom design
+                  </p>
+                </div>
+              )}
+
               {paginatedTemplates.map((template) => (
                 <div
                   key={template.id}
