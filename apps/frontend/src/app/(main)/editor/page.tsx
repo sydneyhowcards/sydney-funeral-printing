@@ -104,13 +104,14 @@ function EditorContent() {
   }
 
   const urlCategoryId = searchParams.get("categoryId");
+  const urlCategoryName = searchParams.get("category");
 
   return (
     <div className="min-h-screen bg-gray-100">
       <InvitationEditor 
         template={template} 
         initialCategoryId={template?.categoryId || urlCategoryId || undefined} 
-        initialCategory={template?.category} 
+        initialCategory={template?.category || urlCategoryName || undefined} 
       />
     </div>
   );
