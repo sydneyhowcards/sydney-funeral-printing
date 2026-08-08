@@ -1,9 +1,9 @@
 packages:
   - "apps/*"
   - "packages/*"
-onlyBuiltDependencies:
-  - canvas
-  - core-js
-  - msw
-  - sharp
-  - unrs-resolver
+allowBuilds:
+  canvas: true
+  core-js: true
+  msw: true
+  sharp: true
+  unrs-resolver: true
