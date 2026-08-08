@@ -820,7 +820,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   };
 
   const handleAddPage = () => {
-    if (isAdminMode && categoryConfig && !categoryConfig.canAddPages) return;
+    if (categoryConfig && !categoryConfig.canAddPages) return;
 
     const newId =
       pages.length > 0 ? Math.max(...pages.map((p) => p.id)) + 1 : 1;
@@ -829,8 +829,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       id: newId,
       elements: [],
       backgroundColor: "#ffffff",
-      width: isAdminMode && categoryConfig ? categoryConfig.canvasWidth : (firstPage.width || 595.3),
-      height: isAdminMode && categoryConfig ? categoryConfig.canvasHeight : (firstPage.height || 841.9),
+      width: categoryConfig ? categoryConfig.canvasWidth : (firstPage.width || 595.3),
+      height: categoryConfig ? categoryConfig.canvasHeight : (firstPage.height || 841.9),
     };
     const updated = [...pages, newPage];
     setPages(updated);
@@ -840,7 +840,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const handleRemovePage = (id: number) => {
     if (pages.length <= 1) return;
-    if (isAdminMode && categoryConfig) {
+    if (categoryConfig) {
       if (!categoryConfig.canDeletePages) return;
       if (pages.length <= categoryConfig.minPages) return;
     }
@@ -2681,7 +2681,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       <ChevronLeft className="w-3 h-3" />
                     </button>
                     <div className="flex gap-1">
-                      {pages.length > 1 && (!isAdminMode || !categoryConfig || (categoryConfig.canDeletePages && pages.length > categoryConfig.minPages)) && (
+                      {pages.length > 1 && (!categoryConfig || (categoryConfig.canDeletePages && pages.length > categoryConfig.minPages)) && (
                         <button
                           onClick={() => handleRemovePage(p.id)}
                           className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-red-400 hover:text-red-600"
@@ -2735,7 +2735,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               );
             })}
 
-            {(!isAdminMode || !categoryConfig || categoryConfig.canAddPages) && (
+            {(!categoryConfig || categoryConfig.canAddPages) && (
               <button
                 onClick={handleAddPage}
                 className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded hover:border-blue-400 hover:bg-blue-50 transition-all group flex-shrink-0"
