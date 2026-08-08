@@ -101,6 +101,14 @@ export default function CategoriesPage() {
       ],
       pricing: { type: "table", prices: {} },
       slug: "",
+      editorConfig: {
+        canvasWidth: 595.3,
+        canvasHeight: 841.9,
+        initialPageCount: 4,
+        canAddPages: true,
+        canDeletePages: true,
+        minPages: 2,
+      },
     });
     setIsEditing(false);
     setIsDialogOpen(true);
@@ -667,6 +675,42 @@ export default function CategoriesPage() {
                   Editor Config
                 </h3>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold text-gray-700">Canvas Width (pt)</Label>
+                    <Input
+                      type="number"
+                      placeholder="e.g. 595.3"
+                      step="0.1"
+                      value={currentCategory.editorConfig?.canvasWidth || ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          editorConfig: {
+                            ...currentCategory.editorConfig,
+                            canvasWidth: parseFloat(e.target.value) || undefined,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold text-gray-700">Canvas Height (pt)</Label>
+                    <Input
+                      type="number"
+                      placeholder="e.g. 841.9"
+                      step="0.1"
+                      value={currentCategory.editorConfig?.canvasHeight || ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          editorConfig: {
+                            ...currentCategory.editorConfig,
+                            canvasHeight: parseFloat(e.target.value) || undefined,
+                          },
+                        })
+                      }
+                    />
+                  </div>
                   <div className="space-y-2">
                     <Label className="text-xs font-bold text-gray-700">Initial Page Count</Label>
                     <Input
