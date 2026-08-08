@@ -1362,8 +1362,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       return;
     }
 
-    // Initialize empty template for Admin mode if no template exists
-    if (isAdminMode && categoryConfig) {
+    // Initialize empty template if no template exists and we have a category config
+    if (categoryConfig) {
       // If we already have pages from localStorage, check if they match the category rules.
       // If they don't match (e.g. admin started a new design for a different category), overwrite.
       const mismatch = pages.length === 0 || pages.length < categoryConfig.minPages || Math.abs((pages[0]?.width || 0) - categoryConfig.canvasWidth) > 1.0;
@@ -1479,7 +1479,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       }
     };
 
-    if (isAdminMode && initialCategoryId && !categoryConfig) {
+    if (initialCategoryId && !categoryConfig) {
       // Wait for config to load before initializing
       return;
     }
