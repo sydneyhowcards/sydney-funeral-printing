@@ -8,7 +8,8 @@ import { seedSuperAdmin } from './DB/seedAdmin';
 import { socketHelper } from './helpers/socketHelper';
 
 //uncaught exception
-process.on('uncaughtException', () => {
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught Exception:', error);
   process.exit(1);
 });
 
@@ -58,7 +59,8 @@ async function main() {
   }
 
   //handle unhandleRejection
-  process.on('unhandledRejection', () => {
+  process.on('unhandledRejection', (error) => {
+    console.error('Unhandled Rejection:', error);
     if (server) {
       server.close(() => {
         process.exit(1);

@@ -4,24 +4,15 @@
   "private": true,
   "packageManager": "pnpm@11.16.0",
   "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
-    "lint": "turbo run lint",
-    "start": "turbo run start",
-    "typecheck": "turbo run typecheck",
+    "dev": "turbo run dev --no-update-notifier",
+    "build": "turbo run build --no-update-notifier",
+    "lint": "turbo run lint --no-update-notifier",
+    "start": "turbo run start --no-update-notifier",
+    "typecheck": "turbo run typecheck --no-update-notifier",
     "docker:up": "docker-compose up --build",
     "docker:down": "docker-compose down"
   },
   "devDependencies": {
-    "turbo": "^2.0.0"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "canvas",
-      "core-js",
-      "msw",
-      "sharp",
-      "unrs-resolver"
-    ]
+    "turbo": "1.13.4"
   }
 }
