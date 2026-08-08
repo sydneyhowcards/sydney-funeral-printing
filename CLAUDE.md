@@ -6,41 +6,95 @@ A funeral invitation/template design application with two editing modes:
 - **User Editor**: Simplified editor for personalizing pre-made templates
 
 ### Tech Stack
-- **Frontend**: Next.js 13+, React, TypeScript, Fabric.js (v7+), Tailwind CSS, jsPDF
-- **Backend**: Node.js, Express, TypeScript, Mongoose, JWT, Bcrypt, Nodemailer
+- **Monorepo**: Turborepo + pnpm workspaces
+- **Frontend** (`@sfp/frontend`): Next.js 16, React, TypeScript, Fabric.js (v7+), Tailwind CSS, jsPDF
+- **Backend** (`@sfp/backend`): Node.js, Express, TypeScript, Mongoose, JWT, bcryptjs, Nodemailer
+- **Shared Types** (`@sfp/shared-types`): ICategoryBase, ICategoryField, USER_ROLES
+- **Shared Config** (`@sfp/config`): Base tsconfig.json shared across all packages
 - **Database**: MongoDB (Atlas)
 - **Client Storage**: IndexedDB (primary) + localStorage (fallback)
 
 ### Directory Structure
 ```
 /
-├── frontend/
-│   └── src/
-│       ├── components/
-│       │   ├── admin-editor/     # Canvas.tsx, PropertiesPanel.tsx, ToolPalette.tsx, etc.
-│       │   ├── user-editor/      # InvitationEditor.tsx, PageCanvas.tsx, modals
-│       │   ├── ui/               # shadcn UI components
-│       │   └── admin-sidebar/    # Admin dashboard sidebar
-│       ├── context/              # EditorContext.tsx
-│       ├── hooks/                # use-draggable.ts, use-mobile.ts
-│       └── lib/                  # storage.ts, template-storage.ts, colors.ts
-└── backend/
-    └── src/
-        ├── app/
-        │   ├── modules/          # auth, user (controllers, services, models, routes)
-        │   └── middlewares/      # auth.ts, fileUploadHandler.ts, etc.
-        ├── config/               # env config loader
-        ├── helpers/              # emailHelper.ts, jwtHelper.ts, socketHelper.ts
-        ├── errors/               # ApiError.ts, handleZodError.ts, handleValidationError.ts
-        └── shared/               # catchAsync.ts, sendResponse.ts, debug.ts
+├── apps/
+│   ├── backend/                        # @sfp/backend — Express API server
+│   │   ├── src/
+│   │   │   ├── app/
+│   │   │   │   ├── modules/            # auth, user, category, media, template, settings, resetToken
+│   │   │   │   └── middlewares/         # auth.ts, fileUploadHandler.ts, globalErrorHandler.ts
+│   │   │   ├── config/                  # env config loader
+│   │   │   ├── DB/                      # seedAdmin.ts
+│   │   │   ├── errors/                  # ApiError.ts, handleZodError.ts, handleValidationError.ts
+│   │   │   ├── helpers/                 # emailHelper.ts, jwtHelper.ts, socketHelper.ts
+│   │   │   ├── routes/                  # Route index
+│   │   │   ├── shared/                  # catchAsync.ts, sendResponse.ts, debug.ts
+│   │   │   ├── types/                   # emailTemplate.ts
+│   │   │   ├── util/                    # Utilities
+│   │   │   ├── app.ts                   # Express app setup (cors, body-parser, routes)
+│   │   │   └── server.ts               # Server entry point (MongoDB, Socket.IO)
+│   │   ├── .env                         # Backend environment variables
+│   │   ├── package.json
+│   │   └── tsconfig.json                # Extends @sfp/config
+│   │
+│   └── frontend/                        # @sfp/frontend — Next.js application
+│       ├── src/
+│       │   ├── app/
+│       │   │   ├── (auth)/              # Auth pages (login, register, forgot-password, otp, reset)
+│       │   │   ├── (main)/              # Public pages (home, pricing, editor, checkout, etc.)
+│       │   │   │   ├── categories/
+│       │   │   │   ├── checkout/
+│       │   │   │   ├── editor/
+│       │   │   │   ├── help-with-text/
+│       │   │   │   ├── instant-quote/
+│       │   │   │   ├── pricing/
+│       │   │   │   └── select-design/
+│       │   │   └── admin/               # Admin dashboard pages
+│       │   │       ├── (admin)/          # Admin CRUD pages (categories, orders, gallery, settings)
+│       │   │       └── admin-editor/     # Admin canvas editor page
+│       │   ├── components/
+│       │   │   ├── admin-editor/        # Canvas.tsx, PropertiesPanel.tsx, ToolPalette.tsx, etc.
+│       │   │   ├── admin-editor-v2/     # v2 admin editor components
+│       │   │   ├── user-editor/         # InvitationEditor.tsx, PageCanvas.tsx, modals
+│       │   │   ├── checkout/            # Checkout flow components
+│       │   │   ├── admin-sidebar/       # Admin dashboard sidebar
+│       │   │   └── ui/                  # shadcn UI components
+│       │   ├── context/                 # EditorContext.tsx
+│       │   ├── hooks/                   # use-draggable.ts, use-mobile.ts
+│       │   ├── lib/                     # categories-store, orders-store, media-client, storage, etc.
+│       │   └── utils/                   # Utility functions
+│       ├── public/                      # Static assets & categoriesData
+│       ├── .env.local                   # Frontend environment variables
+│       ├── package.json
+│       └── tsconfig.json                # Extends @sfp/config
+│
+├── packages/
+│   ├── shared-types/                    # @sfp/shared-types
+│   │   └── src/index.ts                 # ICategoryBase, ICategoryField, USER_ROLES
+│   └── config/                          # @sfp/config
+│       └── tsconfig.base.json           # Shared TypeScript compiler options
+│
+├── turbo.json                           # Turborepo pipeline (dev, build, lint, start)
+├── pnpm-workspace.yaml                  # Workspace: apps/*, packages/*
+├── package.json                         # Root scripts (turbo run dev/build/lint)
+├── docker-compose.yml                   # Docker config for frontend + backend
+└── .env                                 # Root environment variables (copied to apps/backend)
 ```
+
+### Workspace Packages
+| Package | Name | Description |
+|---------|------|-------------|
+| `apps/backend` | `@sfp/backend` | Express.js API server (port 5001) |
+| `apps/frontend` | `@sfp/frontend` | Next.js application (port 5000) |
+| `packages/shared-types` | `@sfp/shared-types` | Shared TypeScript interfaces & enums |
+| `packages/config` | `@sfp/config` | Shared tsconfig base configuration |
 
 ---
 
 ## CRITICAL BUGS
 
 ### BUG 1: Delete Key Triggers Toggle Visibility Instead of Delete (InvitationEditor)
-**File**: `frontend/src/components/user-editor/InvitationEditor.tsx`
+**File**: `apps/frontend/src/components/user-editor/InvitationEditor.tsx`
 **Line**: 859-861
 
 ```typescript
@@ -56,7 +110,7 @@ if (e.key === "Delete" || e.key === "Backspace") {
 ---
 
 ### BUG 2: No Undo History Checkpoints for Canvas Modifications (InvitationEditor)
-**File**: `frontend/src/components/user-editor/InvitationEditor.tsx`
+**File**: `apps/frontend/src/components/user-editor/InvitationEditor.tsx`
 **Lines**: 322-398 (inside `handleCanvasReady`)
 
 **Problem**: The `object:modified` canvas event handler updates `pages` state but never calls `saveToHistory()`. The code itself acknowledges this with a comment: "Note: we'll call saveToHistory in an effect or another pattern if needed". This means user drag/move/resize operations on the canvas are NOT undoable.
@@ -66,7 +120,7 @@ if (e.key === "Delete" || e.key === "Backspace") {
 ---
 
 ### BUG 3: Shadow Units Incorrectly Converted (PropertiesPanel)
-**File**: `frontend/src/components/admin-editor/PropertiesPanel.tsx`
+**File**: `apps/frontend/src/components/admin-editor/PropertiesPanel.tsx`
 **Lines**: 958-997
 
 **Problem**: Shadow `blur`, `offsetX`, and `offsetY` values are converted using the unit system (`toUser`/`fromUser`), but Fabric.js shadow properties are always in pixels (px) regardless of the application's `unit` setting. Converting them to mm produces completely wrong shadow values.
@@ -76,7 +130,7 @@ if (e.key === "Delete" || e.key === "Backspace") {
 ---
 
 ### BUG 4: Stale Closure in Bleed System Update (Canvas)
-**File**: `frontend/src/components/admin-editor/Canvas.tsx`
+**File**: `apps/frontend/src/components/admin-editor/Canvas.tsx`
 **Lines**: 346-416
 
 **Problem**: The `updateBleedSystem` function is defined inside `handleCanvasReady` and references the `pages` variable from the closure. When called via `setTimeout` (line 411) or as a saved callback `refreshBleed`, the `pages` reference may be stale, causing the bleed guides to use wrong page dimensions.
@@ -89,14 +143,14 @@ if (e.key === "Delete" || e.key === "Backspace") {
 
 ### ISSUE 5: Duplicated Pattern Transform Logic (4 Files)
 **Files**: 
-- `frontend/src/components/admin-editor/Canvas.tsx` (lines 495-529)
-- `frontend/src/components/admin-editor/PropertiesPanel.tsx` (lines 169-205)
-- `frontend/src/components/user-editor/PageCanvas.tsx` (lines 664-698)
-- `frontend/src/components/user-editor/InvitationEditor.tsx` (not directly, but via PageCanvas)
+- `apps/frontend/src/components/admin-editor/Canvas.tsx` (lines 495-529)
+- `apps/frontend/src/components/admin-editor/PropertiesPanel.tsx` (lines 169-205)
+- `apps/frontend/src/components/user-editor/PageCanvas.tsx` (lines 664-698)
+- `apps/frontend/src/components/user-editor/InvitationEditor.tsx` (not directly, but via PageCanvas)
 
 **Problem**: The exact same pattern transform calculation logic (computing `coverScale`, `patternTransform`, `psx`, `psy`, `tx`, `ty`) is duplicated across multiple files. Any fix or enhancement needs to be replicated everywhere.
 
-**Solution**: Extract to a shared utility function, e.g. `frontend/src/lib/patternUtils.ts`:
+**Solution**: Extract to a shared utility function, e.g. `apps/frontend/src/lib/patternUtils.ts`:
 ```typescript
 export function computePatternTransform(
   obj: { width?: number; height?: number; scaleX?: number; scaleY?: number },
@@ -111,17 +165,17 @@ export function computePatternTransform(
 
 ### ISSUE 6: Inconsistent Page Type Definitions
 **Files**: 
-- `frontend/src/components/admin-editor/Canvas.tsx` (lines 46-53, local interface)
-- `frontend/src/components/user-editor/typs.ts` (Page interface)
+- `apps/frontend/src/components/admin-editor/Canvas.tsx` (lines 46-53, local interface)
+- `apps/frontend/src/components/user-editor/typs.ts` (Page interface)
 
 **Problem**: The admin editor defines its own `Page` interface locally, while the user editor uses a separate `Page` type from `typs.ts`. These types define different properties and can diverge, causing type mismatches when data flows between systems (e.g., template export).
 
-**Solution**: Consolidate into a single shared type definition, ideally in a `types` directory at `frontend/src/types/`. Ensure both editors use the same type.
+**Solution**: Consolidate into a single shared type definition in `packages/shared-types`. Ensure both editors use the same type.
 
 ---
 
 ### ISSUE 7: SVG Import Overwrites Page Dimensions (Canvas)
-**File**: `frontend/src/components/admin-editor/Canvas.tsx`
+**File**: `apps/frontend/src/components/admin-editor/Canvas.tsx`
 **Lines**: 1012-1034
 
 **Problem**: When importing an SVG file, the page width/height is set to match the SVG dimensions. If a small SVG is imported, the entire page shrinks to SVG size. This also bypasses the bleed system.
@@ -131,7 +185,7 @@ export function computePatternTransform(
 ---
 
 ### ISSUE 8: Admin Alignment Functions May Stack Objects at Zero (PropertiesPanel)
-**File**: `frontend/src/components/admin-editor/PropertiesPanel.tsx`
+**File**: `apps/frontend/src/components/admin-editor/PropertiesPanel.tsx`
 **Lines**: 322-368
 
 **Problem**: The alignment functions set `left: obj.left! - bound.left` for left/top alignment. If `bound.left` equals `obj.left`, this sets the position to 0. For multi-selections, this causes all objects to collapse to the same coordinate.
@@ -141,7 +195,7 @@ export function computePatternTransform(
 ---
 
 ### ISSUE 9: No Backend Input Validation on Sensitive Routes
-**File**: `backend/src/app/modules/auth/auth.controller.ts`
+**File**: `apps/backend/src/app/modules/auth/auth.controller.ts`
 
 **Problem**: While Zod validation schemas exist (`auth.validation.ts`), the middleware `validateRequest` is not visible in some route registrations. Operations like `changePassword`, `resetPassword`, and `forgetPassword` should be verified to have proper validation middleware attached.
 
@@ -150,7 +204,7 @@ export function computePatternTransform(
 ---
 
 ### ISSUE 10: Socket.IO Implementation is a No-Op
-**File**: `backend/src/helpers/socketHelper.ts`
+**File**: `apps/backend/src/helpers/socketHelper.ts`
 
 **Problem**: The Socket.IO implementation only handles connect/disconnect events with no actual functionality. The server attaches `io` to the global scope (`global.io`), but nothing utilizes it. This is dead code with potential memory implications.
 
@@ -161,7 +215,7 @@ export function computePatternTransform(
 ## MEDIUM-PRIORITY ISSUES
 
 ### ISSUE 11: Character Spacing Unit Inconsistency
-**File**: `frontend/src/components/user-editor/PageCanvas.tsx` (via InvitationEditor property propagation)
+**File**: `apps/frontend/src/components/user-editor/PageCanvas.tsx` (via InvitationEditor property propagation)
 
 **Problem**: Fabric.js `charSpacing` is measured in tenths of em (or points depending on version), not in user-selected units (mm/px/pt). Applying unit conversion here will produce incorrect spacing values.
 
@@ -170,7 +224,7 @@ export function computePatternTransform(
 ---
 
 ### ISSUE 12: Global Object Caching Disabled
-**File**: `frontend/src/components/admin-editor/FabricCanvas.tsx`
+**File**: `apps/frontend/src/components/admin-editor/FabricCanvas.tsx`
 **Line**: 37
 
 ```typescript
@@ -184,7 +238,7 @@ fabric.Object.prototype.objectCaching = false;
 ---
 
 ### ISSUE 13: Hardcoded Page Sizes Only in Admin Editor
-**File**: `frontend/src/components/admin-editor/Canvas.tsx`
+**File**: `apps/frontend/src/components/admin-editor/Canvas.tsx`
 **Lines**: 864-874
 
 **Problem**: The `pageSizes` array is hardcoded inside the Canvas component. The user editor (InvitationEditor) doesn't have access to these presets and uses fixed A4 defaults.
@@ -194,7 +248,7 @@ fabric.Object.prototype.objectCaching = false;
 ---
 
 ### ISSUE 14: No Loading Indicator for Font Loading (PropertiesPanel)
-**File**: `frontend/src/components/admin-editor/PropertiesPanel.tsx`
+**File**: `apps/frontend/src/components/admin-editor/PropertiesPanel.tsx`
 **Lines**: 417-439
 
 **Problem**: The font loading function `loadGoogleFont` waits for `document.fonts.load()` which can take a long time. The UI shows "Preparing..." text, but the canvas doesn't reflect changes until the font is fully loaded.
@@ -204,7 +258,7 @@ fabric.Object.prototype.objectCaching = false;
 ---
 
 ### ISSUE 15: Template ID Collision Risk
-**File**: `frontend/src/lib/template-storage.ts`
+**File**: `apps/frontend/src/lib/template-storage.ts`
 **Line**: 178
 
 ```typescript
@@ -221,10 +275,6 @@ id: id || `template-${Date.now()}`
 **File**: `.env`
 **Line**: 4
 
-```
-DATABASE_URL=mongodb+srv://sydney-funeral-printing:sydney-funeral-printing@sydney-funeral-printing.p1iossz.mongodb.net/
-```
-
 **Problem**: The database URL contains a username and password embedded directly in the connection string. While .env is gitignored, this pattern makes it harder to rotate credentials and exposes them in environment variable dumps. The database name is also missing from the URL.
 
 **Solution**: Append the database name to the connection string. Consider using individual `DB_USER`, `DB_PASS`, `DB_HOST`, and `DB_NAME` environment variables that are assembled at runtime.
@@ -232,7 +282,7 @@ DATABASE_URL=mongodb+srv://sydney-funeral-printing:sydney-funeral-printing@sydne
 ---
 
 ### ISSUE 17: No Rate Limiting on Auth Routes
-**File**: `backend/src/app/modules/auth/auth.route.ts` (implied)
+**File**: `apps/backend/src/app/modules/auth/auth.route.ts` (implied)
 
 **Problem**: Login, forgot-password, and verify-email endpoints have no rate limiting. This makes them vulnerable to brute force attacks and account enumeration.
 
@@ -241,8 +291,8 @@ DATABASE_URL=mongodb+srv://sydney-funeral-printing:sydney-funeral-printing@sydne
 ---
 
 ### ISSUE 18: Unhandled Promise Rejection Handler Doesn't Log Error
-**File**: `backend/src/server.ts`
-**Line**: 46-52
+**File**: `apps/backend/src/server.ts`
+**Line**: 58-64
 
 ```typescript
 process.on('unhandledRejection', () => {
@@ -259,7 +309,7 @@ process.on('unhandledRejection', () => {
 ---
 
 ### ISSUE 19: Password Validation May Be Weak
-**File**: `frontend/src/components/register-form.tsx` (not fully reviewed)
+**File**: `apps/frontend/src/components/register-form.tsx` (not fully reviewed)
 
 **Problem**: The backend .env shows `SUPER_ADMIN_PASSWORD=Admin123!` which follows a predictable pattern. No visible password strength validation middleware exists.
 
@@ -268,7 +318,7 @@ process.on('unhandledRejection', () => {
 ---
 
 ### ISSUE 20: CORS Set to Wildcard
-**File**: `backend/src/app.ts`
+**File**: `apps/backend/src/app.ts`
 **Line**: 10
 
 ```typescript
@@ -277,14 +327,14 @@ app.use(cors());
 
 **Problem**: CORS is configured with defaults (all origins allowed). For production, this should be restricted to the specific frontend domain(s).
 
-**Solution**: Configure CORS with explicit origin allowlist: `app.use(cors({ origin: ['https://yourdomain.com', 'http://localhost:3000'] }))`.
+**Solution**: Configure CORS with explicit origin allowlist: `app.use(cors({ origin: ['https://yourdomain.com', 'http://localhost:5000'] }))`.
 
 ---
 
 ## LOW-PRIORITY ISSUES / SUGGESTIONS
 
 ### ISSUE 21: Typo in Filename
-**File**: `backend/src/types/emailTamplate.ts`
+**File**: `apps/backend/src/types/emailTamplate.ts`
 
 **Problem**: The filename has a typo ("Tamplate" instead of "Template"). While this doesn't affect functionality, it makes the codebase look unprofessional.
 
@@ -302,8 +352,8 @@ app.use(cors());
 ---
 
 ### ISSUE 23: Import Establishes Connection Without Pool Options
-**File**: `backend/src/server.ts`
-**Line**: 17
+**File**: `apps/backend/src/server.ts`
+**Line**: 18
 
 ```typescript
 mongoose.connect(config.database_url as string);
@@ -317,8 +367,8 @@ mongoose.connect(config.database_url as string);
 
 ### ISSUE 24: PDF Export Relies on toDataURL for Canvas
 **Files**: 
-- `frontend/src/components/admin-editor/Canvas.tsx` (line 812)
-- `frontend/src/components/user-editor/InvitationEditor.tsx` (line 1422)
+- `apps/frontend/src/components/admin-editor/Canvas.tsx` (line 812)
+- `apps/frontend/src/components/user-editor/InvitationEditor.tsx` (line 1422)
 
 **Problem**: PDF generation uses `canvas.toDataURL()` which creates a PNG rasterization of the canvas. This means text and vectors are no longer selectable/searchable in the PDF. For a print shop, this may be fine, but for digital distribution, it's non-ideal.
 
@@ -328,22 +378,36 @@ mongoose.connect(config.database_url as string);
 
 ## DEVELOPMENT QUICK START
 
-1. **Install dependencies**:
-   ```
-   npm run install:all
+1. **Prerequisites**:
+   - Node.js 18+
+   - pnpm (`npm install -g pnpm`)
+
+2. **Install dependencies**:
+   ```bash
+   pnpm install
    ```
 
-2. **Configure environment**:
-   - Copy `.env.example` to `.env` (root directory)
-   - Set MongoDB connection string
-   - Configure email credentials (optional for dev)
+3. **Configure environment**:
+   - Root `.env` is copied to `apps/backend/.env` for the backend
+   - `apps/frontend/.env.local` contains `NEXT_PUBLIC_API_URL`
+   - Set MongoDB connection string, email credentials (optional for dev)
 
-3. **Start development servers**:
+4. **Start development servers**:
+   ```bash
+   pnpm run dev       # or: npm run dev
    ```
-   npm run dev
-   ```
-   - Frontend: http://localhost:3000
+   - Frontend: http://localhost:5000
    - Backend: http://localhost:5001
+
+5. **Build for production**:
+   ```bash
+   pnpm run build     # Turborepo builds both apps in parallel
+   ```
+
+6. **Docker**:
+   ```bash
+   pnpm run docker:up
+   ```
 
 ---
 
@@ -368,3 +432,16 @@ Always sync both the Fabric canvas object AND the React state when modifying obj
 
 ### Template Data Flow
 Admin creates template -> stored in IndexedDB -> user loads via designId -> editor initializes from template data.
+
+### Shared Types
+Import shared interfaces and enums from the `@sfp/shared-types` package:
+```typescript
+import { ICategoryBase, ICategoryField, USER_ROLES } from '@sfp/shared-types';
+```
+Do NOT duplicate type definitions across apps. If a type is used by both frontend and backend, add it to `packages/shared-types/src/index.ts`.
+
+### Workspace Dependencies
+When adding a workspace dependency to an app:
+```bash
+pnpm --filter @sfp/backend add @sfp/shared-types@workspace:*
+```
