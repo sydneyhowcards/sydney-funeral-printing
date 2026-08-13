@@ -1,0 +1,212 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getCartItems, removeCartItem, updateCartItemQuantity, CartItemPayload } from "@/lib/cart-api";
+import { useAuth } from "@/context/AuthContext";
+import { Loader2, Trash2, Plus, Minus, ArrowRight, Edit } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { toast } from "react-hot-toast";
+import NextImage from "next/image";
+
+export default function CartPage() {
+  const { user, isLoading: isAuthLoading } = useAuth();
+  const router = useRouter();
+  const [cartItems, setCartItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAuthLoading && !user) {
+      router.push("/login?redirect=/cart");
+      return;
+    }
+    
+    if (user) {
+      fetchCart();
+    }
+  }, [user, isAuthLoading, router]);
+
+  const fetchCart = async () => {
+    try {
+      setLoading(true);
+      const data = await getCartItems();
+      setCartItems(data || []);
+    } catch (e: any) {
+      if (e?.message === "Session Expired" || e?.message === "jwt expired" || e?.message?.includes("not authorized")) {
+        toast.error("Session expired. Please log in again.");
+        localStorage.removeItem("sfp-access-token");
+        router.push("/login?redirect=/cart");
+      } else {
+        console.warn("Failed to load cart:", e.message);
+        toast.error("Failed to load cart items");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRemove = async (id: string) => {
+    try {
+      setUpdatingId(id);
+      await removeCartItem(id);
+      setCartItems((prev) => prev.filter((item) => item._id !== id));
+      toast.success("Item removed from cart");
+    } catch (e) {
+      console.error(e);
+      toast.error("Failed to remove item");
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleUpdateQuantity = async (id: string, newQuantity: number) => {
+    if (newQuantity < 1) return;
+    try {
+      setUpdatingId(id);
+      await updateCartItemQuantity(id, newQuantity);
+      setCartItems((prev) => 
+        prev.map((item) => item._id === id ? { ...item, quantity: newQuantity } : item)
+      );
+    } catch (e) {
+      console.error(e);
+      toast.error("Failed to update quantity");
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  if (isAuthLoading || loading) {
+    return (
+      <div className="flex h-[60vh] items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-[#1C75BC]" />
+      </div>
+    );
+  }
+
+  const subtotal = cartItems.reduce((acc, item) => acc + (item.price || 0) * item.quantity, 0);
+
+  return (
+    <div className="container mx-auto px-4 py-12 max-w-5xl">
+      <h1 className="text-3xl font-bold text-[#1C75BC] mb-8">Shopping Cart</h1>
+
+      {cartItems.length === 0 ? (
+        <div className="text-center py-16 bg-white rounded-2xl shadow-sm border border-gray-100">
+          <p className="text-xl text-gray-500 mb-6">Your cart is empty.</p>
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-3 gap-8">
+          <div className="md:col-span-2 space-y-6">
+            {cartItems.map((item) => (
+              <div key={item._id} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex flex-col sm:flex-row gap-6 relative">
+                <div className="w-full sm:w-32 h-32 bg-gray-50 rounded-xl flex items-center justify-center overflow-hidden border border-gray-100">
+                  {item.designId?.thumbnailUrl ? (
+                    <NextImage 
+                      src={item.designId.thumbnailUrl} 
+                      alt="Design preview" 
+                      width={128} 
+                      height={128}
+                      className="object-contain w-full h-full"
+                    />
+                  ) : (
+                    <span className="text-gray-400 text-sm">No Preview</span>
+                  )}
+                </div>
+                
+                <div className="flex-1 flex flex-col">
+                  <div className="flex justify-between items-start mb-2">
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-800">
+                        {item.designId?.title || "Custom Design"}
+                      </h3>
+                      <p className="text-sm text-gray-500">
+                        {item.designId?.category || "Unknown Category"}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => router.push(`/editor?userDesignId=${item.designId?._id}`)}
+                        className="text-gray-400 hover:text-blue-500 transition-colors p-2"
+                        title="Edit Design"
+                      >
+                        <Edit className="w-5 h-5" />
+                      </button>
+                      <button 
+                        onClick={() => handleRemove(item._id)}
+                        disabled={updatingId === item._id}
+                        className="text-gray-400 hover:text-red-500 transition-colors p-2 -mr-2"
+                        title="Remove Item"
+                      >
+                        {updatingId === item._id ? (
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-5 h-5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                  
+                  <div className="mt-auto flex items-center justify-between pt-4 border-t border-gray-100">
+                    <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-1 border border-gray-200">
+                      <button 
+                        onClick={() => handleUpdateQuantity(item._id, item.quantity - 1)}
+                        disabled={item.quantity <= 1 || updatingId === item._id}
+                        className="p-1 text-gray-500 hover:text-gray-800 disabled:opacity-50"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <span className="w-8 text-center font-medium">{item.quantity}</span>
+                      <button 
+                        onClick={() => handleUpdateQuantity(item._id, item.quantity + 1)}
+                        disabled={updatingId === item._id}
+                        className="p-1 text-gray-500 hover:text-gray-800 disabled:opacity-50"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                    
+                    <div className="text-lg font-bold text-[#1C75BC]">
+                      ${((item.price || 0) * item.quantity).toFixed(2)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="md:col-span-1">
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sticky top-6">
+              <h3 className="text-xl font-bold text-gray-800 mb-6">Order Summary</h3>
+              
+              <div className="space-y-4 mb-6">
+                <div className="flex justify-between text-gray-600">
+                  <span>Subtotal ({cartItems.length} items)</span>
+                  <span>${subtotal.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-gray-600">
+                  <span>Shipping</span>
+                  <span>Calculated at checkout</span>
+                </div>
+              </div>
+              
+              <div className="border-t border-gray-100 pt-4 mb-8">
+                <div className="flex justify-between font-bold text-lg">
+                  <span>Estimated Total</span>
+                  <span className="text-[#1C75BC]">${subtotal.toFixed(2)}</span>
+                </div>
+              </div>
+              
+              <Button 
+                onClick={() => router.push("/checkout")}
+                className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white py-6 text-lg rounded-xl flex items-center justify-center gap-2"
+              >
+                Proceed to Checkout
+                <ArrowRight className="w-5 h-5" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

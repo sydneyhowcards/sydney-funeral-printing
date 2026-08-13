@@ -5,6 +5,8 @@ import { CategoryRoutes } from '../app/modules/category/category.route';
 import { TemplateRoutes } from '../app/modules/template/template.route';
 import { SettingsRoutes } from '../app/modules/settings/settings.route';
 import { MediaRoutes } from '../app/modules/media/media.route';
+import { UserDesignRoutes } from '../app/modules/userDesign/userDesign.route';
+import { CartRoutes } from '../app/modules/cart/cart.route';
 const router = express.Router();
 
 const apiRoutes = [
@@ -31,6 +33,14 @@ const apiRoutes = [
   {
     path: '/media',
     route: MediaRoutes,
+  },
+  {
+    path: '/user-designs',
+    route: UserDesignRoutes,
+  },
+  {
+    path: '/cart',
+    route: CartRoutes,
   },
 ];
 

@@ -1,6 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
+import { useAuth } from "@/context/AuthContext";
+import { getTemplateIndex } from "@/lib/template-storage";
+import { saveUserDesign, updateUserDesign } from "@/lib/user-designs-api";
+import { addToCart } from "@/lib/cart-api";
 import type { TemplateDesign } from "@/lib/template-storage";
 import { categoriesData } from "@/lib/categoriesData";
 import { addOrder } from "@/lib/orders-store";
@@ -95,10 +99,12 @@ interface InvitationEditorProps {
   initialCategoryId?: string;
   /** The current design ID (even if not saved yet) */
   designId?: string;
+  isUserDesign?: boolean;
 }
 
-export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCategory, initialCategoryId, designId }: InvitationEditorProps) {
+export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCategory, initialCategoryId, designId, isUserDesign }: InvitationEditorProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const {
     currentStep,
     setCurrentStep,
@@ -165,9 +171,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       const newCanvasJson = (canvas as any).toJSON(["id"]);
       updatedPages = pages.map(p => {
         if (p.id === currentPage) {
-          return { ...p, canvasData: newCanvasJson };
+          return { ...p, name: p.name || `Page ${p.id}`, canvasData: newCanvasJson };
         }
-        return p;
+        return { ...p, name: p.name || `Page ${p.id}`, canvasData: p.canvasData || {} };
       });
       // also update state so next renders have it
       setPages(updatedPages);
@@ -175,15 +181,116 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     }
 
     try {
-      await saveProject(updatedPages);
-      setHasUnsavedChanges(false);
-    } catch (e) {
-      console.error(e);
+      // Ensure all pages have required fields before saving
+      const sanitizedPages = updatedPages.map((p, index) => ({
+        ...p,
+        name: p.name || `Page ${index + 1}`,
+        canvasData: p.canvasData || { version: "5.3.0", objects: [] },
+      }));
+
+      const data = {
+        title: template?.title || "My Design",
+        category: categoryConfig?.title || initialCategory || "",
+        categoryId: categoryConfig?.id || initialCategoryId || "",
+        pages: sanitizedPages,
+        canvasSize: { width: 595.28, height: 841.89 },
+        bleed: bleed,
+        finalSize: { width: 595.28, height: 841.89 }
+      };
+
+      if (isUserDesign && designId) {
+        await updateUserDesign(designId, data);
+        toast.success("Design updated successfully!");
+        router.push("/my-designs");
+        return;
+      } else {
+        await saveUserDesign(data);
+        toast.success("Design saved successfully!");
+        router.push("/my-designs");
+        return; // exit early since we are redirecting
+      }
+    } catch (e: any) {
+      console.error("Error saving user design:", e);
+      if (e.message === "Session Expired") {
+        localStorage.removeItem("sfp-access-token");
+        toast.error("Session expired. Please log in again to save your design.");
+        router.push("/login");
+      } else {
+        toast.error(e.message || "Failed to save design");
+      }
     }
     setSaveStatus("Saved");
     setTimeout(() => {
       setSaveStatus("Save");
     }, 2000);
+  };
+
+  const handleAddToCart = async (isBuyNow = false) => {
+    if (!user) return;
+    try {
+      let updatedPages = pages;
+      const canvas = canvasInstances[currentPage];
+      if (isInitialized && canvas) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const newCanvasJson = (canvas as any).toJSON(["id"]);
+        updatedPages = pages.map(p => {
+          if (p.id === currentPage) {
+            return { ...p, name: p.name || `Page ${p.id}`, canvasData: newCanvasJson };
+          }
+          return { ...p, name: p.name || `Page ${p.id}`, canvasData: p.canvasData || {} };
+        });
+      } else {
+        updatedPages = pages.map(p => ({
+          ...p,
+          name: p.name || `Page ${p.id}`,
+          canvasData: p.canvasData || {}
+        }));
+      }
+
+      const sanitizedPages = updatedPages.map((p, index) => ({
+        ...p,
+        name: p.name || `Page ${index + 1}`,
+        canvasData: p.canvasData || { version: "5.3.0", objects: [] },
+      }));
+
+      const data = {
+        title: template?.title || "My Design",
+        category: categoryConfig?.title || initialCategory || "",
+        categoryId: categoryConfig?.id || initialCategoryId || "",
+        pages: sanitizedPages,
+      };
+
+      let designResult;
+      if (isUserDesign && designId) {
+        designResult = await updateUserDesign(designId, data);
+      } else {
+        designResult = await saveUserDesign(data);
+      }
+
+      if (designResult?.data?._id) {
+        await addToCart({
+          designId: designResult.data._id,
+          quantity: 1,
+          price: 0, // Placeholder price, should come from config
+        });
+        
+        toast.success("Added to cart!");
+        if (isBuyNow) {
+          router.push("/checkout?buyNow=true");
+        } else {
+          router.push("/cart");
+        }
+      }
+    } catch (e: any) {
+      console.error("Error adding design to cart:", e);
+      if (e.message === "Session Expired") {
+        localStorage.removeItem("sfp-access-token");
+        toast.error("Session expired. Please log in again to add to cart.");
+        router.push("/login");
+      } else {
+        toast.error(e.message || "Failed to add to cart");
+      }
+    }
   };
 
   useEffect(() => {
@@ -3165,7 +3272,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               >
                 Continue to Save Template
               </Button>
-            ) : (
+            ) : user ? (
               <div className="flex gap-4">
                 <Button
                   onClick={handleManualSave}
@@ -3176,16 +3283,26 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   {saveStatus === "Saving..." ? "Saving..." : saveStatus === "Saved" ? "Saved!" : "Save Design"}
                 </Button>
                 <Button
-                  onClick={() => router.push("/checkout")}
+                  onClick={() => handleAddToCart(false)}
                   className="bg-white border-2 border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
                 >
                   Add to Cart
                 </Button>
                 <Button
-                  onClick={() => router.push("/checkout?buyNow=true")}
+                  onClick={() => handleAddToCart(true)}
                   className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
                 >
                   Buy Now
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-sm text-slate-500 font-medium">Log in to save designs and checkout.</p>
+                <Button
+                  onClick={() => router.push("/login")}
+                  className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+                >
+                  Login to Continue
                 </Button>
               </div>
             )}

@@ -1,0 +1,76 @@
+import { API_URL } from "./categories-store";
+
+export interface UserDesignPayload {
+  title: string;
+  category?: string;
+  categoryId?: string;
+  canvasSize?: { width: number; height: number };
+  bleed?: number;
+  finalSize?: { width: number; height: number };
+  pages: any[];
+  thumbnailUrl?: string;
+}
+
+const getHeaders = () => {
+  const token = typeof window !== "undefined" ? localStorage.getItem("sfp-access-token") : null;
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
+
+export const saveUserDesign = async (data: UserDesignPayload) => {
+  const res = await fetch(`${API_URL}/user-designs`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify(data),
+  });
+  const json = await res.json();
+  if (!json.success) {
+    const details = json.errorMessages ? " " + JSON.stringify(json.errorMessages) : "";
+    throw new Error(json.message + details);
+  }
+  return json;
+};
+
+export const updateUserDesign = async (id: string, data: Partial<UserDesignPayload>) => {
+  const res = await fetch(`${API_URL}/user-designs/${id}`, {
+    method: "PATCH",
+    headers: getHeaders(),
+    body: JSON.stringify(data),
+  });
+  const json = await res.json();
+  if (!json.success) {
+    const details = json.errorMessages ? " " + JSON.stringify(json.errorMessages) : "";
+    throw new Error(json.message + details);
+  }
+  return json;
+};
+
+export const getUserDesigns = async () => {
+  const res = await fetch(`${API_URL}/user-designs`, {
+    headers: getHeaders(),
+  });
+  const json = await res.json();
+  if (!json.success) throw new Error(json.message);
+  return json.data;
+};
+
+export const getUserDesign = async (id: string) => {
+  const res = await fetch(`${API_URL}/user-designs/${id}`, {
+    headers: getHeaders(),
+  });
+  const json = await res.json();
+  if (!json.success) throw new Error(json.message);
+  return json.data;
+};
+
+export const deleteUserDesign = async (id: string) => {
+  const res = await fetch(`${API_URL}/user-designs/${id}`, {
+    method: "DELETE",
+    headers: getHeaders(),
+  });
+  const json = await res.json();
+  if (!json.success) throw new Error(json.message);
+  return json;
+};
