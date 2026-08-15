@@ -72,10 +72,3 @@ async function main() {
 }
 
 main();
-
-//SIGTERM
-process.on('SIGTERM', () => {
-  if (server) {
-    server.close();
-  }
-});

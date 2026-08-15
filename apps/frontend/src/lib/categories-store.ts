@@ -50,6 +50,22 @@ export async function fetchCategories(): Promise<Category[]> {
   }
 }
 
+export async function fetchSingleCategory(id: string): Promise<Category | null> {
+  try {
+    const res = await fetch(`${API_URL}/categories/${id}`, {
+      cache: "no-store",
+    });
+    const result = await res.json();
+    if (result.success && result.data) {
+      return result.data as Category;
+    }
+    return null;
+  } catch (error) {
+    console.error("Error fetching single category:", error);
+    return null;
+  }
+}
+
 export async function createCategory(category: Category): Promise<boolean> {
   try {
     const res = await fetch(`${API_URL}/categories`, {

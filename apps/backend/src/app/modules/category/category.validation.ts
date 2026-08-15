@@ -25,10 +25,7 @@ const createCategoryZodSchema = z.object({
         required: z.boolean().optional(),
       })
     ).optional(),
-    pricing: z.object({
-      type: z.string().optional(),
-      prices: z.any().optional(),
-    }).optional(),
+    pricing: z.any().optional(),
     editorConfig: z.object({
       canvasWidth: z.number().optional(),
       canvasHeight: z.number().optional(),
@@ -65,10 +62,7 @@ const updateCategoryZodSchema = z.object({
         required: z.boolean().optional(),
       })
     ).optional(),
-    pricing: z.object({
-      type: z.string().optional(),
-      prices: z.any().optional(),
-    }).optional(),
+    pricing: z.any().optional(),
     editorConfig: z.object({
       canvasWidth: z.number().optional(),
       canvasHeight: z.number().optional(),

@@ -9,6 +9,21 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(process.cwd(), '../..'),
   },
+  images: {
+    dangerouslyAllowLocalIP: true,
+    remotePatterns: [
+      {
+        protocol: "http",
+        hostname: "localhost",
+        port: "5001",
+        pathname: "/uploads/**",
+      },
+      {
+        protocol: "https",
+        hostname: "placehold.co",
+      }
+    ],
+  },
 };
 
 export default nextConfig;

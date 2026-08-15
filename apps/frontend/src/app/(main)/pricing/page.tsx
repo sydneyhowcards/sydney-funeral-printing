@@ -96,7 +96,7 @@ const categoriesInfo: Record<string, CategoryInfo> = {
   }
 };
 
-import { fetchCategories, Category } from "@/lib/categories-store";
+import { fetchCategories, fetchSingleCategory, Category } from "@/lib/categories-store";
 
 function PricingContent() {
   const searchParams = useSearchParams();
@@ -113,6 +113,8 @@ function PricingContent() {
   const [price, setPrice] = useState<number | null>(null);
   const [displayImage, setDisplayImage] = useState("");
 
+  const isBooklet = info ? (info.id === "cat-001" || info.id === "cat-174" || info.title.toLowerCase().includes("booklet")) : false;
+
   useEffect(() => {
     const loadData = async () => {
       const data = await fetchCategories();
@@ -128,57 +130,73 @@ function PricingContent() {
                 categories.find(c => c.slug === "booklets" || c.id === "cat-001");
 
     if (cat) {
-      const pageField = cat.fields?.find(f => f.key === "pages" || f.key === "page");
-      const qtyField = cat.fields?.find(f => f.key === "quantity" || f.key === "qty");
+      const loadSingle = async () => {
+        const fullCat = await fetchSingleCategory(cat.id);
+        const targetCat = fullCat || cat;
 
-      const subImages = cat.images && cat.images.length > 0 
-        ? [cat.image, ...cat.images].filter(Boolean) as string[]
-        : [cat.image, "/home/floral-booklet.png", "/home/folded-memorial.png"].filter(Boolean) as string[];
+        const pageField = targetCat.fields?.find(f => f.key === "pages" || f.key === "page");
+        const qtyField = targetCat.fields?.find(f => f.key === "quantity" || f.key === "qty");
 
-      const defaultImg = cat.image || subImages[0] || "";
+        const subImages = targetCat.images && targetCat.images.length > 0 
+          ? [targetCat.image, ...targetCat.images].filter(Boolean) as string[]
+          : [targetCat.image, "/home/floral-booklet.png", "/home/folded-memorial.png"].filter(Boolean) as string[];
 
-      const categoryInfo: CategoryInfo = {
-        id: cat.id,
-        title: cat.name,
-        subTitle: cat.specifications?.title || "Product Size",
-        dimensions: cat.specifications?.details || "",
-        paper: cat.name.toLowerCase().includes("booklet") ? "Printed on 150gsm paper" : 
-               cat.name.toLowerCase().includes("folded") ? "Printed on premium 300gsm cardstock" :
-               cat.name.toLowerCase().includes("flat") ? "Printed on high-quality 300gsm silk card" : 
-               "Printed on 350gsm card and laminated",
-        requirements: cat.features?.[0] || "Select options to preview price.",
-        sideText: cat.longDescription || cat.description || "",
-        image: defaultImg,
-        subImages,
-        options: {
-          pages: pageField ? pageField.values : undefined,
-          quantities: qtyField ? qtyField.values : ["50", "100", "200", "500", "1000"]
-        },
-        pricing: cat.pricing?.prices || {}
+        const defaultImg = targetCat.image || subImages[0] || "";
+
+        // Resolve pricing matrix from the populated 'pricing' subdocument
+        const categoryPricing = targetCat.pricing && typeof targetCat.pricing === 'object'
+          ? (targetCat.pricing as any).prices || {}
+          : {};
+
+        const categoryInfo: CategoryInfo = {
+          id: targetCat.id,
+          title: targetCat.name,
+          subTitle: targetCat.specifications?.title || "Product Size",
+          dimensions: targetCat.specifications?.details || "",
+          paper: targetCat.name.toLowerCase().includes("booklet") ? "Printed on 150gsm paper" : 
+                 targetCat.name.toLowerCase().includes("folded") ? "Printed on premium 300gsm cardstock" :
+                 targetCat.name.toLowerCase().includes("flat") ? "Printed on high-quality 300gsm silk card" : 
+                 "Printed on 350gsm card and laminated",
+          requirements: targetCat.features?.[0] || "Select options to preview price.",
+          sideText: targetCat.longDescription || targetCat.description || "",
+          image: defaultImg,
+          subImages,
+          options: {
+            pages: pageField ? pageField.values : undefined,
+            quantities: qtyField ? qtyField.values : ["50", "100", "200", "500", "1000"]
+          },
+          pricing: categoryPricing
+        };
+
+        setInfo(categoryInfo);
+        setDisplayImage(defaultImg);
+        setSelection({ pages: "", qty: "" });
+        setPrice(null);
       };
-
-      setInfo(categoryInfo);
-      setDisplayImage(defaultImg);
-      setSelection({ pages: "", qty: "" });
-      setPrice(null);
+      loadSingle();
     }
   }, [categories, typeParam]);
 
   useEffect(() => {
     if (!info) return;
-    if (selection.qty && (typeParam !== "booklets" || selection.pages)) {
+    if (selection.qty && (!isBooklet || selection.pages)) {
       let calculatedPrice = 0;
-      if (typeParam === "booklets") {
-        const data = info.pricing[selection.pages];
-        calculatedPrice = data ? data[selection.qty] || 0 : 0;
+      if (isBooklet) {
+        const outerPages = info.pricing[selection.pages];
+        const outerQty = info.pricing[selection.qty];
+        if (outerPages && typeof outerPages === "object") {
+          calculatedPrice = Number(outerPages[selection.qty]) || 0;
+        } else if (outerQty && typeof outerQty === "object") {
+          calculatedPrice = Number(outerQty[selection.pages]) || 0;
+        }
       } else {
-        calculatedPrice = info.pricing[selection.qty] || 0;
+        calculatedPrice = Number(info.pricing[selection.qty]) || 0;
       }
       setPrice(calculatedPrice);
     } else {
       setPrice(null);
     }
-  }, [selection, typeParam, info]);
+  }, [selection, isBooklet, info]);
 
   if (!info) {
     return (
@@ -264,7 +282,7 @@ function PricingContent() {
 
           {/* Selection Controls */}
           <div className="space-y-10 max-w-xl bg-white/40 backdrop-blur-md p-8 rounded-[40px] border border-white/60 shadow-xl shadow-blue-900/5">
-            {typeParam === 'booklets' && (
+            {isBooklet && (
               <div className="flex flex-col gap-3">
                 <Label className="text-[#1C75BC] text-sm font-black uppercase tracking-widest ml-1">Number of pages</Label>
                 <div className="flex items-center gap-6">

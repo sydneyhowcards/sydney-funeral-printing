@@ -7,6 +7,33 @@ import { saveUserDesign, updateUserDesign } from "@/lib/user-designs-api";
 import { addToCart } from "@/lib/cart-api";
 import type { TemplateDesign } from "@/lib/template-storage";
 import { categoriesData } from "@/lib/categoriesData";
+
+const getCategoryData = (categoryId?: string, categoryName?: string) => {
+  if (!categoryId && !categoryName) return undefined;
+  
+  let cat = categoriesData.find(c => c.id === categoryId) || 
+            categoriesData.find(c => c.name === categoryName);
+            
+  if (cat) return cat;
+  
+  const id = categoryId || "";
+  const name = (categoryName || "").toLowerCase();
+  
+  if (id === "cat-174" || name.includes("booklet")) {
+    return categoriesData.find(c => c.id === "cat-001");
+  }
+  if (id === "cat-916" || name.includes("folded")) {
+    return categoriesData.find(c => c.id === "cat-002");
+  }
+  if (id === "cat-357" || name.includes("flat")) {
+    return categoriesData.find(c => c.id === "cat-003");
+  }
+  if (id === "cat-375" || name.includes("bookmark")) {
+    return categoriesData.find(c => c.id === "cat-004");
+  }
+  
+  return undefined;
+};
 import { addOrder } from "@/lib/orders-store";
 import { uploadMedia } from "@/lib/media-client";
 import { toast } from "react-hot-toast";
@@ -1444,7 +1471,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           let initialPrice = 0;
           const pagesStr = initializedPages.length.toString();
 
-          const catData = categoriesData.find(c => c.id === template.categoryId) || categoriesData.find(c => c.name === template.category);
+          const catData = getCategoryData(template.categoryId, template.category);
 
           if (catData && catData.pricing?.prices) {
             if (catData.id === "cat-001") {
@@ -1480,7 +1507,25 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         markExternallyLoaded();
         templateLoadedRef.current = true; // Pretend we loaded one so it doesn't try to fetch project.json
 
-        const newPages = Array.from({ length: categoryConfig.initialPageCount }).map((_, i) => ({
+        let initialPages = categoryConfig.initialPageCount;
+        
+        if (quote && quote.pages) {
+          const parsedPages = parseInt(quote.pages, 10);
+          if (!isNaN(parsedPages) && parsedPages > 0) {
+            initialPages = parsedPages;
+          }
+        } else if (typeof window !== "undefined") {
+          const urlParams = new URLSearchParams(window.location.search);
+          const pagesParam = urlParams.get("pages");
+          if (pagesParam) {
+            const parsedPages = parseInt(pagesParam, 10);
+            if (!isNaN(parsedPages) && parsedPages > 0) {
+              initialPages = parsedPages;
+            }
+          }
+        }
+
+        const newPages = Array.from({ length: initialPages }).map((_, i) => ({
           id: i + 1,
           elements: [],
           backgroundColor: "#ffffff",
@@ -2585,7 +2630,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const currentPageIndex = Math.max(0, pages.findIndex((p) => p.id === currentPage));
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#E8F1F8]">
+    <div className="min-h-screen w-full max-w-full min-w-0 flex flex-col bg-[#E8F1F8] overflow-x-hidden">
       {/* Stepper Header */}
       <div className="w-full bg-white border-b border-blue-100 py-4 px-6 shadow-sm z-50">
         <div className="max-w-[1400px] mx-auto flex items-center justify-between">
@@ -2769,91 +2814,93 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         <div style={{ display: isReviewMode ? 'none' : 'contents' }}>
 
           {/* Page Thumbnails */}
-          <div className="flex justify-center items-center gap-4 pt-4 pb-0 px-4 overflow-x-auto custom-scrollbar">
-            {pages.map((p, index) => {
-              const thumbSrc = pageThumbnails[p.id];
-              const isPageCompleted = (p.elements?.length || 0) > 0;
+          <div className="w-full min-w-0 overflow-x-auto custom-scrollbar">
+            <div className="flex items-center gap-4 pt-4 pb-2 px-4 w-fit mx-auto">
+              {pages.map((p, index) => {
+                const thumbSrc = pageThumbnails[p.id];
+                const isPageCompleted = (p.elements?.length || 0) > 0;
 
-              return (
-                <div
-                  key={p.id}
-                  className="text-center flex-shrink-0 group relative"
-                >
-                  <div className="absolute -top-2 left-0 right-0 flex justify-between px-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                    <button
-                      disabled={index === 0}
-                      onClick={() => handleMovePage(p.id, "left")}
-                      className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
-                    >
-                      <ChevronLeft className="w-3 h-3" />
-                    </button>
-                    <div className="flex gap-1">
-                      {pages.length > 1 && (!categoryConfig || (categoryConfig.canDeletePages && pages.length > categoryConfig.minPages)) && (
-                        <button
-                          onClick={() => handleRemovePage(p.id)}
-                          className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-red-400 hover:text-red-600"
-                        >
-                          <X className="w-2.5 h-2.5" />
-                        </button>
-                      )}
+                return (
+                  <div
+                    key={p.id}
+                    className="text-center flex-shrink-0 group relative"
+                  >
+                    <div className="absolute -top-2 left-0 right-0 flex justify-between px-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
                       <button
-                        disabled={index === pages.length - 1}
-                        onClick={() => handleMovePage(p.id, "right")}
+                        disabled={index === 0}
+                        onClick={() => handleMovePage(p.id, "left")}
                         className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
                       >
-                        <ChevronRight className="w-3 h-3" />
+                        <ChevronLeft className="w-3 h-3" />
                       </button>
+                      <div className="flex gap-1">
+                        {pages.length > 1 && (!categoryConfig || (categoryConfig.canDeletePages && pages.length > categoryConfig.minPages)) && (
+                          <button
+                            onClick={() => handleRemovePage(p.id)}
+                            className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-red-400 hover:text-red-600"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                        <button
+                          disabled={index === pages.length - 1}
+                          onClick={() => handleMovePage(p.id, "right")}
+                          className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
+                        >
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => setCurrentPage(p.id)}
+                      className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${currentPage === p.id
+                          ? "border-blue-500 ring-2 ring-blue-500/20"
+                          : "border-gray-200 hover:border-blue-300"
+                        }`}
+                    >
+                      {thumbSrc ? (
+                        <img
+                          src={thumbSrc}
+                          alt={`Page ${p.id} preview`}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-slate-100 flex items-center justify-center">
+                          <div className="w-4 h-4 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+                        </div>
+                      )}
+                      {isPageCompleted && (
+                        <div className="absolute bottom-1 right-1 bg-emerald-500 text-white rounded-full p-0.5 shadow-sm z-20">
+                          <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                          </svg>
+                        </div>
+                      )}
+                    </button>
+                    <div
+                      className={`mt-1 text-[10px] font-medium ${currentPage === p.id ? "text-blue-500" : "text-gray-400"
+                        }`}
+                    >
+                      Page {index + 1}
                     </div>
                   </div>
+                );
+              })}
 
-                  <button
-                    onClick={() => setCurrentPage(p.id)}
-                    className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${currentPage === p.id
-                        ? "border-blue-500 ring-2 ring-blue-500/20"
-                        : "border-gray-200 hover:border-blue-300"
-                      }`}
-                  >
-                    {thumbSrc ? (
-                      <img
-                        src={thumbSrc}
-                        alt={`Page ${p.id} preview`}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-slate-100 flex items-center justify-center">
-                        <div className="w-4 h-4 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
-                      </div>
-                    )}
-                    {isPageCompleted && (
-                      <div className="absolute bottom-1 right-1 bg-emerald-500 text-white rounded-full p-0.5 shadow-sm z-20">
-                        <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
-                        </svg>
-                      </div>
-                    )}
-                  </button>
-                  <div
-                    className={`mt-1 text-[10px] font-medium ${currentPage === p.id ? "text-blue-500" : "text-gray-400"
-                      }`}
-                  >
-                    Page {index + 1}
-                  </div>
-                </div>
-              );
-            })}
-
-            {(!categoryConfig || categoryConfig.canAddPages) && (
-              <button
-                onClick={handleAddPage}
-                className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded hover:border-blue-400 hover:bg-blue-50 transition-all group flex-shrink-0"
-                title="Add New Page"
-              >
-                <Plus className="w-6 h-6 text-gray-400 group-hover:text-blue-500" />
-                <span className="text-[10px] mt-1 text-gray-400 group-hover:text-blue-500 font-medium">
-                  Add Page
-                </span>
-              </button>
-            )}
+              {(!categoryConfig || categoryConfig.canAddPages) && (
+                <button
+                  onClick={handleAddPage}
+                  className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded hover:border-blue-400 hover:bg-blue-50 transition-all group flex-shrink-0"
+                  title="Add New Page"
+                >
+                  <Plus className="w-6 h-6 text-gray-400 group-hover:text-blue-500" />
+                  <span className="text-[10px] mt-1 text-gray-400 group-hover:text-blue-500 font-medium">
+                    Add Page
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Main Editor Area */}
@@ -3200,7 +3247,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                           const newQty = e.target.value;
                           if (quote && setQuote) {
                             // Find category data to get correct pricing
-                            const catData = categoriesData.find(c => c.id === quote.categoryId) || categoriesData.find(c => c.name === quote.category);
+                             const catData = getCategoryData(quote.categoryId, quote.category);
                             let newPrice = 0;
 
                             if (catData && catData.pricing?.prices) {

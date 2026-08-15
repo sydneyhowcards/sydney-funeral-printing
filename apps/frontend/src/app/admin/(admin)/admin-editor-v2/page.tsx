@@ -5,6 +5,7 @@ import { useEffect, useState, Suspense, useMemo } from "react";
 import { useEditor } from "@/context/EditorContext";
 import { useSearchParams, useRouter } from "next/navigation";
 import { loadTemplate, saveTemplate, buildTemplateDesign, type TemplateDesign } from "@/lib/template-storage";
+import { getCategoryConfigAsync } from "@/lib/category-config";
 import {
   Dialog,
   DialogContent,
@@ -131,7 +132,46 @@ function EditorContent() {
   // Load template design if designId is provided
   useEffect(() => {
     if (!designId) {
-      setLoadingTemplate(false);
+      const pagesParam = searchParams.get("pages");
+      
+      const initializePages = async () => {
+        let width = 595.3;
+        let height = 841.9;
+        
+        if (initialCategoryId) {
+          const config = await getCategoryConfigAsync(initialCategoryId);
+          if (config) {
+            width = config.canvasWidth;
+            height = config.canvasHeight;
+          }
+        }
+        
+        if (pagesParam) {
+          const numPages = parseInt(pagesParam, 10);
+          if (!isNaN(numPages) && numPages > 0) {
+            const fakePages = Array.from({ length: numPages }).map((_, i) => ({
+              id: i + 1,
+              name: `Page ${i + 1}`,
+              width,
+              height,
+              elements: [],
+              backgroundColor: "#ffffff",
+            }));
+            setTemplate({
+              id: currentDesignId,
+              title: "New Template",
+              category: initialCategory,
+              categoryId: initialCategoryId,
+              isPublic: true,
+              pages: fakePages,
+              bleedMm: 5,
+            } as TemplateDesign);
+          }
+        }
+        setLoadingTemplate(false);
+      };
+      
+      initializePages();
       return;
     }
 
@@ -239,7 +279,7 @@ function EditorContent() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 relative">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-gray-100 relative">
       {saving && (
         <div className="absolute inset-0 z-[100] bg-white/80 flex items-center justify-center backdrop-blur-sm">
           <div className="flex flex-col items-center gap-4 bg-white p-6 rounded-2xl shadow-xl border border-blue-100">

@@ -26,8 +26,9 @@ const categorySchema = new Schema<ICategory, CategoryModel>({
   url: { type: String, required: false },
   fields: { type: [categoryFieldSchema], required: false, default: [] },
   pricing: {
-    type: { type: String, required: false, default: 'table' },
-    prices: { type: Schema.Types.Mixed, required: false, default: {} },
+    type: Schema.Types.ObjectId,
+    ref: 'Pricing',
+    required: false,
   },
   editorConfig: {
     canvasWidth: { type: Number, required: false },
@@ -38,6 +39,7 @@ const categorySchema = new Schema<ICategory, CategoryModel>({
     minPages: { type: Number, required: false },
   },
   slug: { type: String, required: false },
-}, { timestamps: true });
+  position: { type: Number, required: false, default: 0 },
+}, { timestamps: true, id: false });
 
 export const Category = model<ICategory, CategoryModel>('Category', categorySchema);
