@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getCartItems, removeCartItem } from "@/lib/cart-api";
+import { getUserProfile } from "@/lib/profile-api";
+import { createCheckoutSession } from "@/lib/orders-api";
 import { useAuth } from "@/context/AuthContext";
 import { Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,24 +26,80 @@ export default function CheckoutPage() {
   const [lastName, setLastName] = useState(user?.name?.split(' ').slice(1).join(' ') || "");
   const [email, setEmail] = useState(user?.email || "");
   const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
+  const [street, setStreet] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
+  const [zipCode, setZipCode] = useState("");
+  const [country, setCountry] = useState("Australia");
 
   useEffect(() => {
+    // Check URL parameters for Stripe success/failure redirect
+    const searchParams = new URLSearchParams(window.location.search);
+    const isSuccess = searchParams.get("success") === "true";
+    const isFailure = searchParams.get("success") === "false";
+
+    if (isSuccess) {
+      setSuccess(true);
+      toast.success("Payment succeeded! Order confirmed.");
+    } else if (isFailure) {
+      toast.error("Payment failed. Please try again.");
+    }
+
     if (!isAuthLoading && !user) {
       router.push("/login?redirect=/checkout");
       return;
     }
-    if (user) {
+    if (user && !isSuccess) {
       fetchCart();
+      fetchProfileData();
+    } else if (isSuccess) {
+      setLoading(false);
     }
   }, [user, isAuthLoading, router]);
+
+  const fetchProfileData = async () => {
+    try {
+      const data = await getUserProfile();
+      if (data) {
+        if (data.name) {
+          setFirstName(data.name.split(' ')[0] || "");
+          setLastName(data.name.split(' ').slice(1).join(' ') || "");
+        }
+        if (data.phone) setPhone(data.phone);
+        if (data.shippingAddress) {
+          const { street, city, state, zipCode, country } = data.shippingAddress;
+          if (street) setStreet(street);
+          if (city) setCity(city);
+          if (state) setState(state);
+          if (zipCode) setZipCode(zipCode);
+          if (country) setCountry(country);
+        }
+      }
+    } catch (e) {
+      console.error("Failed to load profile for checkout", e);
+    }
+  };
 
   const fetchCart = async () => {
     try {
       setLoading(true);
       const data = await getCartItems();
       if (data && data.length > 0) {
-        setCartItems(data);
+        // Filter items based on selected IDs passed from Cart
+        const searchParams = new URLSearchParams(window.location.search);
+        const itemIdsStr = searchParams.get("items");
+        if (itemIdsStr) {
+          const selectedItemIds = itemIdsStr.split(",");
+          const filtered = data.filter((item: any) => selectedItemIds.includes(item._id));
+          if (filtered.length === 0) {
+            toast.error("No selected items found to checkout");
+            router.push("/cart");
+          } else {
+            setCartItems(filtered);
+          }
+        } else {
+          setCartItems(data);
+        }
       } else {
         toast.error("Your cart is empty");
         router.push("/cart");
@@ -55,35 +113,40 @@ export default function CheckoutPage() {
   };
 
   const handleCheckout = async () => {
-    if (!firstName || !lastName || !email || !phone || !address) {
+    if (!firstName || !lastName || !email || !phone || !street || !city || !state || !zipCode || !country) {
       toast.error("Please fill in all contact and shipping details.");
       return;
     }
     
     setSubmitting(true);
     try {
-      // Process orders for each cart item
-      for (const item of cartItems) {
-        addOrder({
-          customerName: `${firstName} ${lastName}`,
-          email,
-          phone,
-          category: item.designId?.category || "Custom Design",
-          qty: item.quantity,
-          price: `$${((item.price || 0) * item.quantity).toFixed(2)}`,
-          status: "Pending",
-          designData: item.designId?.pages || [],
-        });
-        
-        // Remove from cart
-        await removeCartItem(item._id);
+      const cartItemIds = cartItems.map((item) => item._id);
+      const originUrl = typeof window !== "undefined" ? window.location.origin : "http://localhost:5000";
+
+      const sessionUrl = await createCheckoutSession({
+        customerName: `${firstName} ${lastName}`,
+        email,
+        phone,
+        shippingAddress: {
+          street,
+          city,
+          state,
+          zipCode,
+          country,
+        },
+        cartItemIds,
+        originUrl,
+      });
+
+      // Redirect user to Stripe payment gateway
+      if (sessionUrl) {
+        window.location.href = sessionUrl;
+      } else {
+        throw new Error("Stripe redirect URL not received");
       }
-      
-      setSuccess(true);
-      toast.success("Order placed successfully!");
-    } catch (error) {
+    } catch (error: any) {
       console.error(error);
-      toast.error("Failed to place order.");
+      toast.error(error?.message || "Failed to initiate payment. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -149,8 +212,48 @@ export default function CheckoutPage() {
                   <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone Number" />
                 </div>
                 <div className="space-y-2 sm:col-span-2">
-                  <label className="text-sm font-bold text-gray-700">Shipping Address</label>
-                  <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Full shipping address" />
+                  <label className="text-sm font-bold text-gray-700">Street Address</label>
+                  <Input value={street} onChange={(e) => setStreet(e.target.value)} placeholder="123 Example St" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-bold text-gray-700">Suburb / City</label>
+                  <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Sydney" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-bold text-gray-700">State / Territory</label>
+                  <select
+                    className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    value={state}
+                    onChange={(e) => setState(e.target.value)}
+                  >
+                    <option value="" disabled>Select state</option>
+                    <option value="NSW">New South Wales (NSW)</option>
+                    <option value="VIC">Victoria (VIC)</option>
+                    <option value="QLD">Queensland (QLD)</option>
+                    <option value="WA">Western Australia (WA)</option>
+                    <option value="SA">South Australia (SA)</option>
+                    <option value="TAS">Tasmania (TAS)</option>
+                    <option value="ACT">Australian Capital Territory (ACT)</option>
+                    <option value="NT">Northern Territory (NT)</option>
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-bold text-gray-700">Postcode</label>
+                  <Input value={zipCode} onChange={(e) => setZipCode(e.target.value)} placeholder="2000" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-bold text-gray-700">Country</label>
+                  <select
+                    className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                  >
+                    <option value="Australia">Australia</option>
+                    <option value="New Zealand">New Zealand</option>
+                    <option value="United States">United States</option>
+                    <option value="United Kingdom">United Kingdom</option>
+                    <option value="Canada">Canada</option>
+                  </select>
                 </div>
               </div>
             </div>

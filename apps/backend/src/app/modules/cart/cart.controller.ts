@@ -40,9 +40,10 @@ const removeCartItem = catchAsync(async (req: Request, res: Response) => {
 
 const updateCartItemQuantity = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { quantity } = req.body;
+  const { quantity, price } = req.body;
   const userId = req.user.id;
-  const result = await CartService.updateCartItemQuantity(id, userId, quantity);
+  const result = await CartService.updateCartItemQuantity(id, userId, quantity, price);
+
   sendResponse(res, {
     statusCode: StatusCodes.OK,
     success: true,

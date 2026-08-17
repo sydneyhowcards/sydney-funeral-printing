@@ -104,7 +104,7 @@ const InvitationEditor = dynamic(
 );
 
 function EditorContent() {
-  const { setCurrentStep, bleed } = useEditor();
+  const { setCurrentStep, resetEditor, bleed } = useEditor();
   const searchParams = useSearchParams();
   const router = useRouter();
   const designId = searchParams.get("designId");
@@ -123,11 +123,12 @@ function EditorContent() {
   const [savedDesignId, setSavedDesignId] = useState<string | null>(null);
 
   useEffect(() => {
+    resetEditor();
     // If we're loading a template, wait until it's loaded to set the step.
     if (!loadingTemplate) {
       setCurrentStep(2);
     }
-  }, [setCurrentStep, loadingTemplate]);
+  }, [setCurrentStep, loadingTemplate, resetEditor]);
 
   // Load template design if designId is provided
   useEffect(() => {
@@ -165,7 +166,7 @@ function EditorContent() {
               isPublic: true,
               pages: fakePages,
               bleedMm: 5,
-            } as TemplateDesign);
+            } as unknown as TemplateDesign);
           }
         }
         setLoadingTemplate(false);

@@ -15,6 +15,8 @@ export interface IUserDesign {
     width: number;
     height: number;
   };
-  pages: ITemplatePage[];
+  pages?: ITemplatePage[];
+  pageCount?: number;
   thumbnailUrl?: string;
+  cloudJsonUrl?: string;
 }

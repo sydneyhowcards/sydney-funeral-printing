@@ -269,6 +269,9 @@ export const Canvas = forwardRef<
           if (canvas && pageData.canvasData) {
             await preloadFonts(pageData.canvasData);
             await canvas.loadFromJSON(pageData.canvasData);
+            if (!canvas.backgroundColor || canvas.backgroundColor === "transparent") {
+              canvas.backgroundColor = pageData.backgroundColor || "#ffffff";
+            }
             refreshTextAfterLoad(canvas);
             canvas.requestRenderAll();
           }
@@ -294,6 +297,9 @@ export const Canvas = forwardRef<
           if (canvas && pageData.canvasData) {
             await preloadFonts(pageData.canvasData);
             await canvas.loadFromJSON(pageData.canvasData);
+            if (!canvas.backgroundColor || canvas.backgroundColor === "transparent") {
+              canvas.backgroundColor = pageData.backgroundColor || "#ffffff";
+            }
             refreshTextAfterLoad(canvas);
             canvas.requestRenderAll();
           }
@@ -482,6 +488,9 @@ export const Canvas = forwardRef<
             preloadFonts(pageData.canvasData).then(() => {
               canvas.loadFromJSON(pageData.canvasData).then(() => {
                 if (!(canvas as any)._isDisposed) {
+                  if (!canvas.backgroundColor || canvas.backgroundColor === "transparent") {
+                    canvas.backgroundColor = pageData.backgroundColor || "#ffffff";
+                  }
                   refreshTextAfterLoad(canvas);
                   canvas.requestRenderAll();
                 }
@@ -913,6 +922,9 @@ export const Canvas = forwardRef<
                 try {
                   await preloadFonts(pageData.canvasData);
                   await canvas.loadFromJSON(pageData.canvasData);
+                  if (!canvas.backgroundColor || canvas.backgroundColor === "transparent") {
+                    canvas.backgroundColor = pageData.backgroundColor || "#ffffff";
+                  }
                   refreshTextAfterLoad(canvas);
                   canvas.requestRenderAll();
                 } catch (err) {
@@ -1078,6 +1090,7 @@ export const Canvas = forwardRef<
       height: selectedSize.height,
       backgroundImage: null,
       hasContent: false,
+      backgroundColor: "#ffffff",
     };
     setPages([...pages, newPage]);
     setActivePageId(newPage.id);
@@ -1096,6 +1109,7 @@ export const Canvas = forwardRef<
       height: height,
       backgroundImage: null,
       hasContent: false,
+      backgroundColor: "#ffffff",
     };
 
     setPages([...pages, newPage]);

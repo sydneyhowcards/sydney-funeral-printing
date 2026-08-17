@@ -9,11 +9,13 @@ import { Loader2, Trash2, ShoppingCart, LayoutTemplate, Edit } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { toast } from "react-hot-toast";
 import NextImage from "next/image";
+import { fetchCategories, fetchSingleCategory } from "@/lib/categories-store";
 
 export default function MyDesignsPage() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
   const [designs, setDesigns] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -22,9 +24,18 @@ export default function MyDesignsPage() {
       return;
     }
     if (user) {
-      fetchDesigns();
+      Promise.all([fetchDesigns(), loadCategories()]);
     }
   }, [user, isAuthLoading, router]);
+
+  const loadCategories = async () => {
+    try {
+      const data = await fetchCategories();
+      setCategories(data || []);
+    } catch (e) {
+      console.warn("Failed to load categories:", e);
+    }
+  };
 
   const fetchDesigns = async () => {
     try {
@@ -57,12 +68,41 @@ export default function MyDesignsPage() {
     }
   };
 
-  const handleAddToCart = async (id: string) => {
+  const handleAddToCart = async (design: any) => {
     try {
+      let price = 0;
+      const qty = 100;
+      
+      // Import categoriesData to find the correct pricing
+      const { categoriesData } = await import("@/lib/categoriesData");
+      
+      // Find category by ID or name
+      const catData = categoriesData.find(c => c.id === design.categoryId) || 
+                      categoriesData.find(c => c.name === design.category) ||
+                      // Fallback for known categories
+                      (design.categoryId === "cat-174" || (design.category || "").toLowerCase().includes("booklet") ? categoriesData.find(c => c.id === "cat-001") :
+                       design.categoryId === "cat-916" || (design.category || "").toLowerCase().includes("folded") ? categoriesData.find(c => c.id === "cat-002") :
+                       design.categoryId === "cat-357" || (design.category || "").toLowerCase().includes("flat") ? categoriesData.find(c => c.id === "cat-003") :
+                       design.categoryId === "cat-375" || (design.category || "").toLowerCase().includes("bookmark") ? categoriesData.find(c => c.id === "cat-004") : undefined);
+
+      if (catData && catData.pricing?.prices) {
+        if (catData.id === "cat-001") {
+          // Booklets logic
+          const pagesStr = (design.pages?.length || 4).toString();
+          const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
+          if (pagePrices) price = pagePrices[qty.toString()] || 0;
+        } else {
+          // Other products
+          price = (catData.pricing.prices as Record<string, number>)[qty.toString()] || 0;
+        }
+      }
+
+      const unitPrice = qty > 0 ? price / qty : price;
+
       await addToCart({
-        designId: id,
-        quantity: 1,
-        price: 0,
+        designId: design._id,
+        quantity: qty,
+        price: unitPrice,
       });
       toast.success("Added to cart!");
       router.push("/cart");
@@ -122,7 +162,7 @@ export default function MyDesignsPage() {
                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
                     <Button 
                       size="sm"
-                      onClick={() => handleAddToCart(design._id)}
+                      onClick={() => handleAddToCart(design)}
                       className="bg-[#1C75BC] hover:bg-[#15609c] text-white"
                     >
                       <ShoppingCart className="w-4 h-4 mr-2" />

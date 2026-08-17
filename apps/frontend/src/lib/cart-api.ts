@@ -44,11 +44,15 @@ export const removeCartItem = async (id: string) => {
   return json;
 };
 
-export const updateCartItemQuantity = async (id: string, quantity: number) => {
+export const updateCartItemQuantity = async (id: string, quantity: number, price?: number) => {
+  const payload: any = { quantity };
+  if (price !== undefined) {
+    payload.price = price;
+  }
   const res = await fetch(`${API_URL}/cart/${id}`, {
     method: "PATCH",
     headers: getHeaders(),
-    body: JSON.stringify({ quantity }),
+    body: JSON.stringify(payload),
   });
   const json = await res.json();
   if (!json.success) throw new Error(json.message);

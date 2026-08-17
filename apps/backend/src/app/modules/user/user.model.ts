@@ -42,6 +42,16 @@ const userSchema = new Schema<IUser, UserModal>(
       type: Boolean,
       default: false,
     },
+    phone: {
+      type: String,
+    },
+    shippingAddress: {
+      street: { type: String },
+      city: { type: String },
+      state: { type: String },
+      zipCode: { type: String },
+      country: { type: String },
+    },
     authentication: {
       type: {
         isResetPassword: {

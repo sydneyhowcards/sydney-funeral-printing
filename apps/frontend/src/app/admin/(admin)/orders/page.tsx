@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { 
-  getOrders, 
-  updateOrderStatus, 
-  deleteOrder, 
-  type Order 
-} from "@/lib/orders-store";
+  adminGetAllOrders, 
+  adminUpdateOrderStatus, 
+  adminDeleteOrder,
+  adminTogglePrintingStatus
+} from "@/lib/orders-api";
+import { getUserDesign } from "@/lib/user-designs-api";
+import { toast } from "react-hot-toast";
 import { 
   IconShoppingCart, 
   IconHourglass, 
@@ -28,56 +30,107 @@ import { Input } from "@/components/ui/input";
 
 export default function OrdersPage() {
   const router = useRouter();
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
 
   // Load orders on mount
   useEffect(() => {
-    setOrders(getOrders());
+    refreshOrders();
   }, []);
 
-  const refreshOrders = () => {
-    setOrders(getOrders());
-  };
-
-  const handleStatusChange = (orderId: string, status: Order["status"]) => {
-    updateOrderStatus(orderId, status);
-    refreshOrders();
-    if (selectedOrder?.id === orderId) {
-      setSelectedOrder(prev => prev ? { ...prev, status } : null);
+  const refreshOrders = async () => {
+    try {
+      const data = await adminGetAllOrders();
+      setOrders(data || []);
+    } catch (err) {
+      console.error("Failed to load orders", err);
     }
   };
 
-  const handleDelete = (orderId: string) => {
-    if (confirm("Are you sure you want to delete this order? This cannot be undone.")) {
-      deleteOrder(orderId);
+  const handleStatusChange = async (orderId: string, status: any) => {
+    try {
+      await adminUpdateOrderStatus(orderId, status);
       refreshOrders();
-      if (selectedOrder?.id === orderId) {
-        setSelectedOrder(null);
+      if (selectedOrder?._id === orderId) {
+        setSelectedOrder((prev: any) => prev ? { ...prev, status } : null);
+      }
+      toast.success("Order status updated");
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to update status");
+    }
+  };
+
+  const handleDelete = async (orderId: string) => {
+    if (confirm("Are you sure you want to delete this order? This cannot be undone.")) {
+      try {
+        await adminDeleteOrder(orderId);
+        refreshOrders();
+        if (selectedOrder?._id === orderId) {
+          setSelectedOrder(null);
+        }
+        toast.success("Order deleted");
+      } catch (err) {
+        console.error(err);
+        toast.error("Failed to delete order");
       }
     }
   };
 
-  const handleViewDesign = (order: Order) => {
+  const handleViewDesign = async (order: any, item: any) => {
     if (typeof window !== "undefined") {
-      // Set the design in localStorage
-      localStorage.setItem("admin_editor_design", JSON.stringify(order.designData));
-      // Store the active editing order ID
-      localStorage.setItem("admin_editing_order_id", order.id);
-      
-      // Pass bleed and unit settings so the editor loads them correctly
-      if (order.bleed != null) {
-        localStorage.setItem("admin_editor_bleed", order.bleed.toString());
-      }
-      if (order.unit) {
-        localStorage.setItem("admin_editor_unit", order.unit);
-      }
-      localStorage.setItem("admin_editor_show_bleed_guides", "true");
+      try {
+        const loadToast = toast.loading("Loading design into editor...");
+        const designData = await getUserDesign(item.designId);
+        toast.dismiss(loadToast);
+        
+        if (!designData) {
+          toast.error("Design data not found");
+          return;
+        }
 
-      // Redirect to admin editor
-      router.push("/admin/admin-editor-v2");
+        // Set the design in localStorage
+        localStorage.setItem("admin_editor_design", JSON.stringify(designData.pages || []));
+        // Store the active editing order ID & design ID
+        localStorage.setItem("admin_editing_order_id", order._id);
+        localStorage.setItem("admin_editing_order_number", order.orderNumber);
+        localStorage.setItem("admin_editing_design_id", item.designId);
+        
+        // Pass bleed and unit settings so the editor loads them correctly
+        localStorage.setItem("admin_editor_bleed", (designData.bleed || 5).toString());
+        localStorage.setItem("admin_editor_unit", "mm");
+        localStorage.setItem("admin_editor_show_bleed_guides", "true");
+
+        // Redirect to admin editor
+        router.push("/admin/admin-editor");
+      } catch (err) {
+        toast.dismiss();
+        console.error("Failed to load design", err);
+        toast.error("Failed to open design in editor");
+      }
+    }
+  };
+
+  const handleTogglePrintingStatus = async (orderId: string, designId: string, currentStatus: string) => {
+    try {
+      const nextStatus = currentStatus === "Done" ? "Pending" : "Done";
+      await adminTogglePrintingStatus(orderId, designId, nextStatus);
+      refreshOrders();
+      if (selectedOrder?._id === orderId) {
+        setSelectedOrder((prev: any) => {
+          if (!prev) return null;
+          const updatedItems = prev.items.map((i: any) => 
+            i.designId === designId ? { ...i, printingStatus: nextStatus } : i
+          );
+          return { ...prev, items: updatedItems };
+        });
+      }
+      toast.success(`Printing status set to ${nextStatus}`);
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to update printing status");
     }
   };
 
@@ -114,7 +167,7 @@ export default function OrdersPage() {
     }
   };
 
-  const getStatusBadgeClass = (status: Order["status"]) => {
+  const getStatusBadgeClass = (status: 'Pending' | 'Processing' | 'Dispatched' | 'Cancelled') => {
     switch (status) {
       case "Pending":
         return "bg-amber-50 text-amber-700 border border-amber-200 shadow-sm";
@@ -235,12 +288,12 @@ export default function OrdersPage() {
             <tbody className="divide-y divide-slate-50">
               {filteredOrders.length > 0 ? (
                 filteredOrders.map((order) => (
-                  <tr key={order.id} className="hover:bg-slate-50/50 transition-colors">
+                  <tr key={order._id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="px-6 py-4 font-black text-slate-800 text-xs">
                       {order.orderNumber}
                     </td>
                     <td className="px-6 py-4 text-xs font-semibold text-slate-500">
-                      {formatDate(order.date)}
+                      {formatDate(order.createdAt)}
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex flex-col">
@@ -249,19 +302,22 @@ export default function OrdersPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex flex-col">
-                        <span className="font-bold text-slate-800 text-xs">{order.category}</span>
-                        <span className="text-[10px] font-semibold text-slate-400 mt-0.5">{order.qty} units</span>
+                      <div className="flex flex-col gap-1 max-h-[100px] overflow-y-auto">
+                        {order.items?.map((item: any, idx: number) => (
+                          <span key={idx} className="font-bold text-slate-800 text-xs block">
+                            {item.title} <span className="text-[10px] text-slate-400 font-medium">({item.quantity} x {item.category})</span>
+                          </span>
+                        ))}
                       </div>
                     </td>
                     <td className="px-6 py-4 text-xs font-black text-[#1C75BC]">
-                      {order.price}
+                      ${(order.totalPrice || 0).toFixed(2)}
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
                         <select
                           value={order.status}
-                          onChange={(e) => handleStatusChange(order.id, e.target.value as any)}
+                          onChange={(e) => handleStatusChange(order._id, e.target.value as any)}
                           className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg border outline-none cursor-pointer uppercase ${getStatusBadgeClass(order.status)}`}
                         >
                           <option value="Pending">Pending</option>
@@ -281,15 +337,7 @@ export default function OrdersPage() {
                           <IconEye className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => handleViewDesign(order)}
-                          className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded-lg text-[10px] font-bold uppercase transition-all shadow-sm active:scale-95"
-                          title="Open Design Editor"
-                        >
-                          <IconBrush className="w-3.5 h-3.5" />
-                          <span>View Design</span>
-                        </button>
-                        <button
-                          onClick={() => handleDelete(order.id)}
+                          onClick={() => handleDelete(order._id)}
                           className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
                           title="Delete Order"
                         >
@@ -354,45 +402,52 @@ export default function OrdersPage() {
 
               {/* Product details */}
               <div className="space-y-3">
-                <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Product Summary</h4>
-                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 grid grid-cols-2 gap-4">
-                  <div>
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Category</div>
-                    <div className="text-xs font-black text-slate-800 mt-1">{selectedOrder.category}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Quantity</div>
-                    <div className="text-xs font-black text-slate-800 mt-1">{selectedOrder.qty} copies</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</div>
-                    <div className="text-xs font-black text-slate-800 mt-1 uppercase tracking-wide">{selectedOrder.status}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Price</div>
-                    <div className="text-xs font-black text-[#1C75BC] mt-1">{selectedOrder.price}</div>
-                  </div>
+                <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Ordered Designs</h4>
+                <div className="space-y-3 max-h-[220px] overflow-y-auto pr-1">
+                  {selectedOrder.items?.map((item: any, idx: number) => (
+                    <div key={idx} className="bg-slate-50 border border-slate-100 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex flex-col">
+                        <span className="font-bold text-slate-900 text-xs">{item.title}</span>
+                        <span className="text-[10px] font-semibold text-slate-400 mt-0.5">
+                          {item.category} - {item.quantity} units (${(item.price * item.quantity).toFixed(2)})
+                        </span>
+                        <div className="flex items-center gap-1.5 mt-2">
+                          <span className="text-[9px] font-bold uppercase text-slate-400">Print Status:</span>
+                          <button
+                            onClick={() => handleTogglePrintingStatus(selectedOrder._id, item.designId, item.printingStatus)}
+                            className={`px-2 py-0.5 text-[9px] font-black uppercase rounded transition-all active:scale-95 ${
+                              item.printingStatus === "Done"
+                                ? "bg-green-100 text-green-700 border border-green-200"
+                                : "bg-amber-100 text-amber-700 border border-amber-200"
+                            }`}
+                          >
+                            {item.printingStatus || "Pending"}
+                          </button>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => {
+                          handleViewDesign(selectedOrder, item);
+                          setSelectedOrder(null);
+                        }}
+                        className="self-start sm:self-center flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded-lg text-[9px] font-bold uppercase transition-all shadow-sm active:scale-95"
+                      >
+                        <IconBrush className="w-3 h-3" />
+                        <span>Edit Design</span>
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
 
-            <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end gap-3">
+            <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end">
               <Button 
                 variant="outline" 
                 onClick={() => setSelectedOrder(null)}
                 className="text-xs font-bold uppercase tracking-wider rounded-xl py-5 border-slate-200"
               >
                 Close
-              </Button>
-              <Button 
-                onClick={() => {
-                  handleViewDesign(selectedOrder);
-                  setSelectedOrder(null);
-                }}
-                className="bg-[#1C75BC] hover:bg-[#1664a0] text-xs font-bold uppercase tracking-wider rounded-xl py-5 shadow-md flex items-center gap-2"
-              >
-                <IconBrush className="w-4 h-4" />
-                <span>Edit Design</span>
               </Button>
             </div>
           </div>

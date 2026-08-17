@@ -22,12 +22,16 @@ const removeCartItem = async (id: string, userId: string) => {
   return result;
 };
 
-const updateCartItemQuantity = async (id: string, userId: string, quantity: number) => {
+const updateCartItemQuantity = async (id: string, userId: string, quantity: number, price?: number) => {
   const item = await CartItem.findOne({ _id: id, userId });
   if (!item) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Cart item not found');
   }
-  const result = await CartItem.findByIdAndUpdate(id, { quantity }, { new: true });
+  const updateData: any = { quantity };
+  if (price !== undefined) {
+    updateData.price = price;
+  }
+  const result = await CartItem.findByIdAndUpdate(id, updateData, { new: true });
   return result;
 };
 

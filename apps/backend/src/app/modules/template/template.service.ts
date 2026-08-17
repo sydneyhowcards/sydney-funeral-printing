@@ -15,16 +15,13 @@ const saveJsonToCloud = async (id: string, pagesData: any): Promise<string> => {
 
   if (provider === 'local' || provider === 'imgbb') {
     // ImgBB doesn't support JSON files, fallback to local
-    const uploadsDir = path.join(process.cwd(), 'uploads');
+    const uploadsDir = path.join(process.cwd(), 'uploads', 'admin');
     if (!fs.existsSync(uploadsDir)) {
       fs.mkdirSync(uploadsDir, { recursive: true });
     }
     const filePath = path.join(uploadsDir, fileName);
     fs.writeFileSync(filePath, jsonString);
-    // Note: requires backend server to know its host to return full URL, 
-    // but we can return relative and let frontend handle it or store absolute.
-    // We will store relative for local
-    return `/uploads/${fileName}`;
+    return `/uploads/admin/${fileName}`;
   } 
   else if (provider === 's3' || provider === 'r2') {
     const config: any = provider === 's3' ? settings?.s3Config : settings?.r2Config;
@@ -153,6 +150,18 @@ const updateTemplate = async (
 
 const deleteTemplate = async (id: string): Promise<ITemplate | null> => {
   const result = await Template.findOneAndDelete({ id });
+  if (result && result.cloudJsonUrl) {
+    try {
+      if (result.cloudJsonUrl.startsWith('/uploads/')) {
+        const filePath = path.join(process.cwd(), result.cloudJsonUrl);
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to delete template file:', err);
+    }
+  }
   return result;
 };
 

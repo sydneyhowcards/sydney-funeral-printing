@@ -26,8 +26,10 @@ const userDesignSchema = new Schema<IUserDesign>({
     width: { type: Number, required: false },
     height: { type: Number, required: false },
   },
-  pages: { type: [TemplatePageSchema], required: true },
+  pages: { type: [TemplatePageSchema], required: false, default: [] },
+  pageCount: { type: Number, required: false },
   thumbnailUrl: { type: String, required: false },
+  cloudJsonUrl: { type: String, required: false },
 }, { timestamps: true });
 
 export const UserDesign = model<IUserDesign>('UserDesign', userDesignSchema);

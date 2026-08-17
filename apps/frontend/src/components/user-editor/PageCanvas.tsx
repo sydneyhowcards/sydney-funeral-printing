@@ -294,11 +294,16 @@ export function PageCanvas({
           };
           refreshTextMetrics(canvasObjects);
           
-          // Ensure dimensions are correct after load
+          // Restore canvas dimensions in case loadFromJSON overwrote them
           canvas.setDimensions({
             width: (page.width || 595.3) + (bleedPt * 2),
             height: (page.height || 841.9) + (bleedPt * 2)
           });
+
+          // Ensure background color is maintained even if JSON lacks it
+          if (!canvas.backgroundColor || canvas.backgroundColor === "transparent") {
+            canvas.backgroundColor = page.backgroundColor || "#ffffff";
+          }
 
           // Fabric.js bleed guides removed in favor of DOM overlay
           canvas.calcOffset();

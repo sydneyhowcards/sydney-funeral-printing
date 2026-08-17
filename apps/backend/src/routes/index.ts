@@ -7,6 +7,7 @@ import { SettingsRoutes } from '../app/modules/settings/settings.route';
 import { MediaRoutes } from '../app/modules/media/media.route';
 import { UserDesignRoutes } from '../app/modules/userDesign/userDesign.route';
 import { CartRoutes } from '../app/modules/cart/cart.route';
+import { OrderRoutes } from '../app/modules/order/order.route';
 const router = express.Router();
 
 const apiRoutes = [
@@ -41,6 +42,10 @@ const apiRoutes = [
   {
     path: '/cart',
     route: CartRoutes,
+  },
+  {
+    path: '/orders',
+    route: OrderRoutes,
   },
 ];
 

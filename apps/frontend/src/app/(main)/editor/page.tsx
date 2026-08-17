@@ -12,7 +12,7 @@ const InvitationEditor = dynamic(
 );
 
 function EditorContent() {
-  const { setCurrentStep } = useEditor();
+  const { setCurrentStep, resetEditor } = useEditor();
   const searchParams = useSearchParams();
   const designId = searchParams.get("designId");
   const userDesignId = searchParams.get("userDesignId");
@@ -22,8 +22,9 @@ function EditorContent() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
+    resetEditor();
     setCurrentStep(2);
-  }, [setCurrentStep]);
+  }, [setCurrentStep, resetEditor]);
 
   // Load template design if designId is provided
   useEffect(() => {
@@ -47,10 +48,12 @@ function EditorContent() {
             data = {
               title: userDesign.title,
               category: userDesign.category,
+              categoryId: userDesign.categoryId,
               pages: userDesign.pages,
               canvasSize: userDesign.canvasSize,
               bleed: userDesign.bleed,
-              finalSize: userDesign.finalSize
+              finalSize: userDesign.finalSize,
+              isUserDesign: true
             };
           }
         } else if (designId) {

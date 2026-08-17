@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useRef } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from "react";
 import { saveToDB, getFromDB } from "@/lib/storage";
 
 interface EditorContextType {
@@ -45,26 +45,31 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
     index: -1,
   });
   const [unit, setUnit] = useState<'mm' | 'px' | 'pt'>('mm');
-  const [quote, setQuote] = useState<{ category: string; categoryId?: string; pages?: string; qty: string; price: string } | null>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = sessionStorage.getItem("sfp-quote");
-        if (stored) return JSON.parse(stored);
-      } catch (e) {}
-    }
-    return null;
-  });
   const [bleed, setBleed] = useState(0);
-  const [isReviewMode, setIsReviewMode] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return sessionStorage.getItem("sfp-review-mode") === "true";
-    }
-    return false;
-  });
+  const [isReviewMode, setIsReviewMode] = useState(false);
+  const [quote, setQuote] = useState<any>(null);
   const [isInitialized, setIsInitialized] = useState(false);
 
-  // Sync state to sessionStorage
+  // Hydrate from sessionStorage on mount
   useEffect(() => {
+    const savedQuote = sessionStorage.getItem("sfp-quote");
+    if (savedQuote) {
+      try { setQuote(JSON.parse(savedQuote)); } catch (e) {}
+    }
+    const savedReviewMode = sessionStorage.getItem("sfp-review-mode");
+    if (savedReviewMode === "true") {
+      setIsReviewMode(true);
+    }
+  }, []);
+
+  // Sync state to sessionStorage (only when it's explicitly set by user, don't wipe on mount)
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    if (!isMountedRef.current) {
+      isMountedRef.current = true;
+      return;
+    }
+    
     if (quote) {
       sessionStorage.setItem("sfp-quote", JSON.stringify(quote));
     } else {
@@ -73,7 +78,9 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
   }, [quote]);
 
   useEffect(() => {
-    sessionStorage.setItem("sfp-review-mode", String(isReviewMode));
+    if (isMountedRef.current) {
+      sessionStorage.setItem("sfp-review-mode", String(isReviewMode));
+    }
   }, [isReviewMode]);
 
   // When an external source (template) has loaded pages, skip the async init
@@ -110,12 +117,12 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
     return Promise.resolve();
   };
 
-  const resetEditor = () => {
+  const resetEditor = useCallback(() => {
     setPages([]);
     setCurrentPage(1);
     setHistoryState({ history: [], index: -1 });
     externallyLoadedRef.current = false;
-  };
+  }, []);
 
   return (
     <EditorContext.Provider

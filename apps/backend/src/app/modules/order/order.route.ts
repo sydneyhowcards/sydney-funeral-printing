@@ -1,0 +1,47 @@
+import express from 'express';
+import { OrderController } from './order.controller';
+import auth from '../../middlewares/auth';
+import { USER_ROLES } from '@sfp/shared-types';
+
+const router = express.Router();
+
+// Webhook is public and handles verification itself
+router.post('/webhook', OrderController.handleWebhook);
+
+router.post(
+  '/create-checkout-session',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.USER),
+  OrderController.createCheckoutSession
+);
+
+router.get(
+  '/my-orders',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.USER),
+  OrderController.getMyOrders
+);
+
+router.get(
+  '/admin/all-orders',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  OrderController.getAllOrders
+);
+
+router.patch(
+  '/admin/:id/status',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  OrderController.updateOrderStatus
+);
+
+router.patch(
+  '/admin/:orderId/item/:designId/printing-status',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  OrderController.togglePrintingStatus
+);
+
+router.delete(
+  '/admin/:id',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  OrderController.deleteOrder
+);
+
+export const OrderRoutes = router;
