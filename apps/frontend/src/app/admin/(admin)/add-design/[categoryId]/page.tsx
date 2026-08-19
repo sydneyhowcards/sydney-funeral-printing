@@ -134,7 +134,7 @@ export default function CategoryTemplatesPage() {
                     <div className="col-span-full flex flex-col items-center justify-center h-64 text-muted-foreground border-2 border-dashed rounded-lg">
                         <p>No templates found for this category.</p>
                         <Button variant="link" asChild>
-                            <Link href={`/admin/admin-editor-v2?category=${encodeURIComponent(selectedCategoryData?.name || '')}&categoryId=${categoryId}`}>Add your first template</Link>
+                            <Link href={`/admin/admin-editor-v2?category=${encodeURIComponent(selectedCategoryData?.name || '')}&categoryId=${categoryId}${selectedPages ? `&pages=${selectedPages}` : ''}`}>Add your first template</Link>
                         </Button>
                     </div>
                 )}

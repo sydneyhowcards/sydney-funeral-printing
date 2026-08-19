@@ -37,16 +37,27 @@ export default function DesignOverviewPage() {
         pricing[cat.slug || ID_TO_SLUG[cat.id] || cat.id] = cat.pricing?.prices;
       });
       setPricingData(pricing);
+      
+      if (data) {
+        const catStr = (data.category || "").toLowerCase();
+        const defaultPages = catStr.includes("flat") || catStr.includes("folded") ? "2" : "4";
+        if (!quote?.pages) {
+          setPages(defaultPages);
+        }
+      }
+      
       setLoading(false);
     };
     init();
-  }, [id]);
+  }, [id, quote]);
 
   useEffect(() => {
     if (quote) {
       setQty(quote.qty);
       setPrice(quote.price);
-      setPages(quote.pages || "4");
+      const catStr = (quote.category || "").toLowerCase();
+      const defaultPages = catStr.includes("flat") || catStr.includes("folded") ? "2" : "4";
+      setPages(quote.pages || defaultPages);
     }
   }, [quote]);
 

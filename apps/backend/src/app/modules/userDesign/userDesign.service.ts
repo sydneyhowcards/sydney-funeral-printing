@@ -6,6 +6,7 @@ import { Media } from '../media/media.model';
 import { SettingsService } from '../settings/settings.service';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { CartItem } from '../cart/cart.model';
+import { Order } from '../order/order.model';
 import fs from 'fs';
 import path from 'path';
 
@@ -94,8 +95,17 @@ const createUserDesign = async (payload: IUserDesign & { tempDesignId?: string }
 };
 
 const getUserDesigns = async (userId: string) => {
-  const result = await UserDesign.find({ userId }).select('-pages.canvasData').sort({ createdAt: -1 });
-  return result;
+  const result = await UserDesign.find({ userId }).select('-pages.canvasData').sort({ createdAt: -1 }).lean();
+  
+  const orderedDesignIds = await Order.distinct('items.designId', { userId });
+  const orderedSet = new Set(orderedDesignIds.map(id => id.toString()));
+
+  const mappedResult = result.map((design: any) => ({
+    ...design,
+    isOrdered: orderedSet.has(design._id.toString()),
+  }));
+
+  return mappedResult;
 };
 
 const getUserDesignById = async (id: string, userId: string) => {
@@ -135,6 +145,14 @@ const updateUserDesign = async (id: string, userId: string, payload: Partial<IUs
     throw new ApiError(StatusCodes.NOT_FOUND, 'Design not found');
   }
 
+  const isOrdered = await Order.findOne({ 'items.designId': id });
+  if (isOrdered) {
+    throw new ApiError(
+      StatusCodes.CONFLICT,
+      'This design has already been ordered and cannot be edited.'
+    );
+  }
+
   if (payload.pages && payload.pages.length > 0) {
     const cloudUrl = await saveJsonToCloud(id, payload.pages, userId);
     payload.cloudJsonUrl = cloudUrl;
@@ -161,6 +179,15 @@ const deleteUserDesign = async (id: string, userId: string) => {
     );
   }
 
+  // Check if design is ordered
+  const isOrdered = await Order.findOne({ 'items.designId': id });
+  if (isOrdered) {
+    throw new ApiError(
+      StatusCodes.CONFLICT,
+      'This design has already been ordered and cannot be deleted.'
+    );
+  }
+
   const result = await UserDesign.findByIdAndDelete(id);
 
   if (result && result.cloudJsonUrl) {
@@ -179,10 +206,31 @@ const deleteUserDesign = async (id: string, userId: string) => {
   return result;
 };
 
+const duplicateUserDesign = async (id: string, userId: string) => {
+  const design = await UserDesign.findOne({ _id: id, userId }).lean();
+  if (!design) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Design not found');
+  }
+
+  const designData = { ...design } as any;
+  delete designData._id;
+  delete designData.createdAt;
+  delete designData.updatedAt;
+  
+  const duplicatedData = {
+    ...designData,
+    title: `${designData.title || 'Untitled'} (Copy)`,
+  };
+
+  const newDesign = await UserDesign.create(duplicatedData);
+  return newDesign;
+};
+
 export const UserDesignService = {
   createUserDesign,
   getUserDesigns,
   getUserDesignById,
   updateUserDesign,
   deleteUserDesign,
+  duplicateUserDesign,
 };

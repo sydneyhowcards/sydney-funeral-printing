@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { getUserDesigns, deleteUserDesign } from "@/lib/user-designs-api";
-import { addToCart } from "@/lib/cart-api";
+import { getUserDesigns, deleteUserDesign, duplicateUserDesign } from "@/lib/user-designs-api";
+import { addToCart, getCartItems } from "@/lib/cart-api";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
-import { Loader2, Trash2, ShoppingCart, LayoutTemplate, Edit } from "lucide-react";
+import { Loader2, Trash2, ShoppingCart, LayoutTemplate, Edit, Copy, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "react-hot-toast";
 import NextImage from "next/image";
@@ -16,6 +16,7 @@ export default function MyDesignsPage() {
   const router = useRouter();
   const [designs, setDesigns] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
+  const [cartDesignIds, setCartDesignIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -24,7 +25,7 @@ export default function MyDesignsPage() {
       return;
     }
     if (user) {
-      Promise.all([fetchDesigns(), loadCategories()]);
+      Promise.all([fetchDesigns(), loadCategories(), loadCart()]);
     }
   }, [user, isAuthLoading, router]);
 
@@ -34,6 +35,21 @@ export default function MyDesignsPage() {
       setCategories(data || []);
     } catch (e) {
       console.warn("Failed to load categories:", e);
+    }
+  };
+
+  const loadCart = async () => {
+    try {
+      const items = await getCartItems();
+      if (items && Array.isArray(items)) {
+        const ids = new Set<string>();
+        items.forEach((item: any) => {
+          if (item.designId) ids.add(item.designId._id || item.designId);
+        });
+        setCartDesignIds(ids);
+      }
+    } catch (e) {
+      console.warn("Failed to load cart:", e);
     }
   };
 
@@ -62,9 +78,20 @@ export default function MyDesignsPage() {
       await deleteUserDesign(id);
       setDesigns((prev) => prev.filter((d) => d._id !== id));
       toast.success("Design deleted.");
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
-      toast.error("Failed to delete design.");
+      toast.error(e?.message || "Failed to delete design.");
+    }
+  };
+
+  const handleDuplicate = async (id: string) => {
+    try {
+      const duplicatedDesign = await duplicateUserDesign(id);
+      setDesigns((prev) => [duplicatedDesign, ...prev]);
+      toast.success("Design duplicated successfully.");
+    } catch (e: any) {
+      console.error(e);
+      toast.error(e?.message || "Failed to duplicate design.");
     }
   };
 
@@ -147,6 +174,18 @@ export default function MyDesignsPage() {
             {designs.map((design) => (
               <div key={design._id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow group">
                 <div className="aspect-[4/3] bg-gray-50 relative border-b border-gray-100 flex items-center justify-center">
+                  {design.isOrdered && (
+                    <div className="absolute top-3 left-3 bg-purple-500 text-white text-xs font-bold px-2 py-1 rounded-md shadow-sm z-10 flex items-center">
+                      <CheckCircle className="w-3 h-3 mr-1" />
+                      Ordered
+                    </div>
+                  )}
+                  {cartDesignIds.has(design._id) && !design.isOrdered && (
+                    <div className="absolute top-3 right-3 bg-green-500 text-white text-xs font-bold px-2 py-1 rounded-md shadow-sm z-10 flex items-center">
+                      <ShoppingCart className="w-3 h-3 mr-1" />
+                      In Cart
+                    </div>
+                  )}
                   {design.thumbnailUrl ? (
                     <NextImage 
                       src={design.thumbnailUrl} 
@@ -160,28 +199,49 @@ export default function MyDesignsPage() {
                   
                   {/* Hover Overlay Actions */}
                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
-                    <Button 
-                      size="sm"
-                      onClick={() => handleAddToCart(design)}
-                      className="bg-[#1C75BC] hover:bg-[#15609c] text-white"
-                    >
-                      <ShoppingCart className="w-4 h-4 mr-2" />
-                      Order
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => router.push(`/editor?userDesignId=${design._id}`)}
-                    >
-                      <Edit className="w-4 h-4" />
-                    </Button>
-                    <Button 
-                      size="sm"
-                      variant="destructive"
-                      onClick={() => handleDelete(design._id)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                    {design.isOrdered ? (
+                      <Button
+                        size="sm"
+                        onClick={() => handleDuplicate(design._id)}
+                        className="bg-white hover:bg-gray-100 text-gray-800"
+                      >
+                        <Copy className="w-4 h-4 mr-2" />
+                        Duplicate
+                      </Button>
+                    ) : (
+                      <>
+                        <Button 
+                          size="sm"
+                          onClick={() => handleAddToCart(design)}
+                          className="bg-[#1C75BC] hover:bg-[#15609c] text-white"
+                        >
+                          <ShoppingCart className="w-4 h-4 mr-2" />
+                          Order
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => router.push(`/editor?userDesignId=${design._id}`)}
+                        >
+                          <Edit className="w-4 h-4" />
+                        </Button>
+                        <Button 
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handleDuplicate(design._id)}
+                          title="Duplicate"
+                        >
+                          <Copy className="w-4 h-4" />
+                        </Button>
+                        <Button 
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => handleDelete(design._id)}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
                 

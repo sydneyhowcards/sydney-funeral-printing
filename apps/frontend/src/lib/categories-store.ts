@@ -1,4 +1,5 @@
 "use client";
+import { handleApiResponse } from './api-client';
 
 import { categoriesData } from "./categoriesData";
 import { ICategoryField, ICategoryBase } from "@sfp/shared-types";
@@ -39,7 +40,7 @@ export async function fetchCategories(): Promise<Category[]> {
     const res = await fetch(`${API_URL}/categories`, {
       cache: "no-store",
     });
-    const result = await res.json();
+    const result = await handleApiResponse(res);
     if (result.success && result.data && result.data.length > 0) {
       return result.data as Category[];
     }
@@ -55,7 +56,7 @@ export async function fetchSingleCategory(id: string): Promise<Category | null> 
     const res = await fetch(`${API_URL}/categories/${id}`, {
       cache: "no-store",
     });
-    const result = await res.json();
+    const result = await handleApiResponse(res);
     if (result.success && result.data) {
       return result.data as Category;
     }
@@ -73,7 +74,7 @@ export async function createCategory(category: Category): Promise<boolean> {
       headers: getAuthHeaders(),
       body: JSON.stringify(category),
     });
-    const result = await res.json();
+    const result = await handleApiResponse(res);
     return result.success;
   } catch (error) {
     console.error("Error creating category:", error);
@@ -88,7 +89,7 @@ export async function updateCategory(id: string, category: Partial<Category>): P
       headers: getAuthHeaders(),
       body: JSON.stringify(category),
     });
-    const result = await res.json();
+    const result = await handleApiResponse(res);
     return result.success;
   } catch (error) {
     console.error("Error updating category:", error);
@@ -102,7 +103,7 @@ export async function deleteCategory(id: string): Promise<boolean> {
       method: "DELETE",
       headers: getAuthHeaders(),
     });
-    const result = await res.json();
+    const result = await handleApiResponse(res);
     return result.success;
   } catch (error) {
     console.error("Error deleting category:", error);

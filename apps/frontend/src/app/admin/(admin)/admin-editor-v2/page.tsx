@@ -6,6 +6,7 @@ import { useEditor } from "@/context/EditorContext";
 import { useSearchParams, useRouter } from "next/navigation";
 import { loadTemplate, saveTemplate, buildTemplateDesign, type TemplateDesign } from "@/lib/template-storage";
 import { getCategoryConfigAsync } from "@/lib/category-config";
+import { getUserDesign } from "@/lib/user-designs-api";
 import {
   Dialog,
   DialogContent,
@@ -108,6 +109,7 @@ function EditorContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const designId = searchParams.get("designId");
+  const userDesignId = searchParams.get("userDesignId");
   const initialCategory = searchParams.get("category") || "Booklets";
 
   const initialCategoryId = searchParams.get("categoryId") || undefined;
@@ -130,9 +132,9 @@ function EditorContent() {
     }
   }, [setCurrentStep, loadingTemplate, resetEditor]);
 
-  // Load template design if designId is provided
+  // Load template design if designId or userDesignId is provided
   useEffect(() => {
-    if (!designId) {
+    if (!designId && !userDesignId) {
       const pagesParam = searchParams.get("pages");
       
       const initializePages = async () => {
@@ -147,28 +149,37 @@ function EditorContent() {
           }
         }
         
+        let numPages = 2; // Default fallback
         if (pagesParam) {
-          const numPages = parseInt(pagesParam, 10);
-          if (!isNaN(numPages) && numPages > 0) {
-            const fakePages = Array.from({ length: numPages }).map((_, i) => ({
-              id: i + 1,
-              name: `Page ${i + 1}`,
-              width,
-              height,
-              elements: [],
-              backgroundColor: "#ffffff",
-            }));
-            setTemplate({
-              id: currentDesignId,
-              title: "New Template",
-              category: initialCategory,
-              categoryId: initialCategoryId,
-              isPublic: true,
-              pages: fakePages,
-              bleedMm: 5,
-            } as unknown as TemplateDesign);
+          const parsed = parseInt(pagesParam, 10);
+          if (!isNaN(parsed) && parsed > 0) {
+            numPages = parsed;
+          }
+        } else if (initialCategoryId) {
+          const config = await getCategoryConfigAsync(initialCategoryId);
+          if (config) {
+            numPages = config.initialPageCount || config.minPages || 2;
           }
         }
+
+        const fakePages = Array.from({ length: numPages }).map((_, i) => ({
+          id: i + 1,
+          name: `Page ${i + 1}`,
+          width,
+          height,
+          elements: [],
+          backgroundColor: "#ffffff",
+        }));
+        
+        setTemplate({
+          id: currentDesignId,
+          title: "New Template",
+          category: initialCategory,
+          categoryId: initialCategoryId,
+          isPublic: true,
+          pages: fakePages,
+          bleedMm: 5,
+        } as unknown as TemplateDesign);
         setLoadingTemplate(false);
       };
       
@@ -180,11 +191,41 @@ function EditorContent() {
 
     const load = async () => {
       try {
-        const data = await loadTemplate(designId);
+        let data: TemplateDesign | null = null;
+        
+        if (userDesignId) {
+          const userDesign = await getUserDesign(userDesignId);
+          if (cancelled) return;
+          
+          if (userDesign) {
+             const width = userDesign.pages?.[0]?.width || 595.3;
+             const height = userDesign.pages?.[0]?.height || 841.9;
+             const bleed = userDesign.bleed || 5;
+             
+             data = {
+                 id: userDesignId,
+                 title: "User Design",
+                 category: "Uncategorized", 
+                 canvasSize: { width, height },
+                 bleed: bleed,
+                 finalSize: { width: 0, height: 0 },
+                 pages: userDesign.pages.map((p: any, i: number) => ({
+                    ...p,
+                    id: p.id || p._id || (i + 1),
+                 })),
+                 version: "1.0.0",
+                 createdAt: Date.now(),
+                 updatedAt: Date.now(),
+             } as TemplateDesign;
+          }
+        } else if (designId) {
+          data = await loadTemplate(designId);
+        }
+        
         if (cancelled) return;
 
         if (!data) {
-          setLoadError(`Template "${designId}" not found. It may have been deleted or the link is invalid.`);
+          setLoadError(`Design "${designId || userDesignId}" not found. It may have been deleted or the link is invalid.`);
           setLoadingTemplate(false);
           return;
         }

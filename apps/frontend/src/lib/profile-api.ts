@@ -1,3 +1,4 @@
+import { handleApiResponse } from './api-client';
 import { API_URL } from "./categories-store";
 
 const getHeaders = () => {
@@ -12,7 +13,7 @@ export const getUserProfile = async () => {
   const res = await fetch(`${API_URL}/user/profile`, {
     headers: getHeaders(),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
@@ -30,7 +31,7 @@ export const updateUserProfile = async (data: any) => {
     },
     body: formData,
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };

@@ -122,6 +122,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
     setCurrentPage(1);
     setHistoryState({ history: [], index: -1 });
     externallyLoadedRef.current = false;
+    setIsReviewMode(false);
   }, []);
 
   return (

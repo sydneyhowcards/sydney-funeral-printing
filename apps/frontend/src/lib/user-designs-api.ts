@@ -1,3 +1,4 @@
+import { handleApiResponse } from './api-client';
 import { API_URL } from "./categories-store";
 
 export interface UserDesignPayload {
@@ -25,7 +26,7 @@ export const saveUserDesign = async (data: UserDesignPayload) => {
     headers: getHeaders(),
     body: JSON.stringify(data),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) {
     const details = json.errorMessages ? " " + JSON.stringify(json.errorMessages) : "";
     throw new Error(json.message + details);
@@ -39,7 +40,7 @@ export const updateUserDesign = async (id: string, data: Partial<UserDesignPaylo
     headers: getHeaders(),
     body: JSON.stringify(data),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) {
     const details = json.errorMessages ? " " + JSON.stringify(json.errorMessages) : "";
     throw new Error(json.message + details);
@@ -51,7 +52,7 @@ export const getUserDesigns = async () => {
   const res = await fetch(`${API_URL}/user-designs`, {
     headers: getHeaders(),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
@@ -60,7 +61,7 @@ export const getUserDesign = async (id: string) => {
   const res = await fetch(`${API_URL}/user-designs/${id}`, {
     headers: getHeaders(),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
@@ -70,7 +71,17 @@ export const deleteUserDesign = async (id: string) => {
     method: "DELETE",
     headers: getHeaders(),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json;
+};
+
+export const duplicateUserDesign = async (id: string) => {
+  const res = await fetch(`${API_URL}/user-designs/${id}/duplicate`, {
+    method: "POST",
+    headers: getHeaders(),
+  });
+  const json = await handleApiResponse(res);
+  if (!json.success) throw new Error(json.message);
+  return json.data;
 };

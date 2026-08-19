@@ -1,3 +1,4 @@
+import { handleApiResponse } from './api-client';
 import { API_URL } from "./categories-store"; // Reusing API_URL constant
 
 export interface Media {
@@ -30,7 +31,7 @@ export const uploadMedia = async (file: File, templateId?: string): Promise<Medi
     body: formData,
   });
 
-  const data = await res.json();
+  const data = await handleApiResponse(res);
   if (!data.success) {
     throw new Error(data.message || 'Failed to upload media');
   }
@@ -40,20 +41,20 @@ export const uploadMedia = async (file: File, templateId?: string): Promise<Medi
 export const getMedia = async (templateId?: string): Promise<Media[]> => {
   const url = templateId ? `${API_URL}/media?templateId=${templateId}` : `${API_URL}/media`;
   const res = await fetch(url);
-  const data = await res.json();
+  const data = await handleApiResponse(res);
   if (!data.success) throw new Error(data.message);
   return data.data;
 };
 
 export const deleteMedia = async (id: string): Promise<void> => {
   const res = await fetch(`${API_URL}/media/${id}`, { method: 'DELETE' });
-  const data = await res.json();
+  const data = await handleApiResponse(res);
   if (!data.success) throw new Error(data.message);
 };
 
 export const getSettings = async (): Promise<StorageSettings> => {
   const res = await fetch(`${API_URL}/settings`);
-  const data = await res.json();
+  const data = await handleApiResponse(res);
   if (!data.success) throw new Error(data.message);
   return data.data;
 };
@@ -64,7 +65,7 @@ export const updateSettings = async (settings: Partial<StorageSettings>): Promis
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(settings),
   });
-  const data = await res.json();
+  const data = await handleApiResponse(res);
   if (!data.success) throw new Error(data.message);
   return data.data;
 };

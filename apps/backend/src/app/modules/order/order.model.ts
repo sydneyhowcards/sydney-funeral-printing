@@ -15,6 +15,7 @@ const OrderItemSchema = new Schema<IOrderItem>({
   category: { type: String, required: true },
   quantity: { type: Number, required: true },
   price: { type: Number, required: true },
+  pageCount: { type: Number, required: false },
   printingStatus: { type: String, enum: ['Pending', 'Done'], default: 'Pending' },
 }, { _id: false });
 
@@ -28,7 +29,7 @@ const orderSchema = new Schema<IOrder>({
   items: { type: [OrderItemSchema], required: true },
   totalPrice: { type: Number, required: true },
   paymentStatus: { type: String, enum: ['Pending', 'Paid', 'Failed'], default: 'Pending' },
-  status: { type: String, enum: ['Pending', 'Processing', 'Dispatched', 'Cancelled'], default: 'Pending' },
+  status: { type: String, enum: ['Pending', 'Processing', 'Dispatched', 'Cancelled', 'Refunded'], default: 'Pending' },
   stripeSessionId: { type: String, required: false },
 }, { timestamps: true });
 

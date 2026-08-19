@@ -15,6 +15,12 @@ router.post(
 );
 
 router.get(
+  '/verify-session/:sessionId',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.USER),
+  OrderController.verifySession
+);
+
+router.get(
   '/my-orders',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.USER),
   OrderController.getMyOrders
@@ -42,6 +48,12 @@ router.delete(
   '/admin/:id',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
   OrderController.deleteOrder
+);
+
+router.post(
+  '/admin/:id/refund',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  OrderController.refundOrder
 );
 
 export const OrderRoutes = router;

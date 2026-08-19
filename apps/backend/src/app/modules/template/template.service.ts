@@ -90,6 +90,14 @@ const getAllTemplates = async (query: Record<string, unknown>): Promise<ITemplat
     filter.category = query.category;
   }
   
+  // If the query asks for light version, only return fields needed for the index
+  if (query.light === 'true') {
+    const result = await Template.find(filter)
+      .select('id title category categoryId updatedAt thumbnailUrl')
+      .sort({ createdAt: -1 });
+    return result;
+  }
+
   // We don't need to select '-pages.canvasData' anymore if pages are empty, 
   // but keeping it doesn't hurt for backwards compatibility with old templates.
   const result = await Template.find(filter).select('-pages.canvasData').sort({ createdAt: -1 });

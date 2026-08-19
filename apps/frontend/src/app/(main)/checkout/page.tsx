@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getCartItems, removeCartItem } from "@/lib/cart-api";
 import { getUserProfile } from "@/lib/profile-api";
-import { createCheckoutSession } from "@/lib/orders-api";
+import { createCheckoutSession, verifyStripeSession } from "@/lib/orders-api";
 import { useAuth } from "@/context/AuthContext";
 import { Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,23 +37,39 @@ export default function CheckoutPage() {
     const searchParams = new URLSearchParams(window.location.search);
     const isSuccess = searchParams.get("success") === "true";
     const isFailure = searchParams.get("success") === "false";
+    const sessionId = searchParams.get("session_id");
 
-    if (isSuccess) {
-      setSuccess(true);
-      toast.success("Payment succeeded! Order confirmed.");
-    } else if (isFailure) {
-      toast.error("Payment failed. Please try again.");
-    }
+    const verifyOrder = async () => {
+      if (isSuccess && sessionId) {
+        try {
+          await verifyStripeSession(sessionId);
+          setSuccess(true);
+          toast.success("Payment succeeded! Order confirmed.");
+        } catch (error) {
+          console.error("Failed to verify session:", error);
+          toast.error("Order verification pending. Check your orders shortly.");
+        } finally {
+          setLoading(false);
+        }
+      } else if (isSuccess) {
+        setSuccess(true);
+        toast.success("Payment succeeded! Order confirmed.");
+        setLoading(false);
+      } else if (isFailure) {
+        toast.error("Payment failed. Please try again.");
+      }
+    };
 
     if (!isAuthLoading && !user) {
       router.push("/login?redirect=/checkout");
       return;
     }
+    
     if (user && !isSuccess) {
       fetchCart();
       fetchProfileData();
     } else if (isSuccess) {
-      setLoading(false);
+      verifyOrder();
     }
   }, [user, isAuthLoading, router]);
 
@@ -123,7 +139,7 @@ export default function CheckoutPage() {
       const cartItemIds = cartItems.map((item) => item._id);
       const originUrl = typeof window !== "undefined" ? window.location.origin : "http://localhost:5000";
 
-      const sessionUrl = await createCheckoutSession({
+      const payload = {
         customerName: `${firstName} ${lastName}`,
         email,
         phone,
@@ -132,11 +148,16 @@ export default function CheckoutPage() {
           city,
           state,
           zipCode,
-          country,
+          country: "AU", // Assuming Australia
         },
         cartItemIds,
         originUrl,
-      });
+      };
+      
+      console.log("[Checkout] Sending payload to createCheckoutSession:", payload);
+
+      const sessionUrl = await createCheckoutSession(payload);
+      console.log("[Checkout] createCheckoutSession response:", sessionUrl);
 
       // Redirect user to Stripe payment gateway
       if (sessionUrl) {
@@ -145,7 +166,7 @@ export default function CheckoutPage() {
         throw new Error("Stripe redirect URL not received");
       }
     } catch (error: any) {
-      console.error(error);
+      console.error("[Checkout] Error during handleCheckout:", error);
       toast.error(error?.message || "Failed to initiate payment. Please try again.");
     } finally {
       setSubmitting(false);
@@ -289,7 +310,10 @@ export default function CheckoutPage() {
                     </div>
                     <div className="flex-1">
                       <p className="font-bold text-sm text-gray-800 line-clamp-1">{item.designId?.title}</p>
-                      <p className="text-xs text-gray-500">Qty: {item.quantity}</p>
+                      <p className="text-xs text-gray-500 mt-1">
+                        {item.quantity} copies &middot; {item.designId?.category || 'Custom Design'}
+                        {item.designId?.pages?.length ? ` · ${item.designId.pages.length} Pages` : (item.designId?.pageCount ? ` · ${item.designId.pageCount} Pages` : '')}
+                      </p>
                       <p className="text-sm font-bold text-[#1C75BC] mt-1">${((item.price || 0) * item.quantity).toFixed(2)}</p>
                     </div>
                   </div>

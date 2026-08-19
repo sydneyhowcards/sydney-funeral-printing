@@ -1,6 +1,7 @@
 import express from 'express';
 import { AuthRoutes } from '../app/modules/auth/auth.route';
 import { UserRoutes } from '../app/modules/user/user.route';
+import { AdminRoutes } from '../app/modules/admin/admin.route';
 import { CategoryRoutes } from '../app/modules/category/category.route';
 import { TemplateRoutes } from '../app/modules/template/template.route';
 import { SettingsRoutes } from '../app/modules/settings/settings.route';
@@ -11,6 +12,10 @@ import { OrderRoutes } from '../app/modules/order/order.route';
 const router = express.Router();
 
 const apiRoutes = [
+  {
+    path: '/admins',
+    route: AdminRoutes,
+  },
   {
     path: '/user',
     route: UserRoutes,

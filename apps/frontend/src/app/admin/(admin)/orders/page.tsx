@@ -6,7 +6,8 @@ import {
   adminGetAllOrders, 
   adminUpdateOrderStatus, 
   adminDeleteOrder,
-  adminTogglePrintingStatus
+  adminTogglePrintingStatus,
+  adminRefundOrder
 } from "@/lib/orders-api";
 import { getUserDesign } from "@/lib/user-designs-api";
 import { toast } from "react-hot-toast";
@@ -23,7 +24,8 @@ import {
   IconUser,
   IconMail,
   IconPhone,
-  IconX
+  IconX,
+  IconReceiptRefund
 } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,6 +81,22 @@ export default function OrdersPage() {
     }
   };
 
+  const handleRefund = async (orderId: string) => {
+    if (confirm("Are you sure you want to refund this order via Stripe? This action cannot be undone.")) {
+      try {
+        await adminRefundOrder(orderId);
+        refreshOrders();
+        if (selectedOrder?._id === orderId) {
+          setSelectedOrder((prev: any) => prev ? { ...prev, status: 'Refunded' } : null);
+        }
+        toast.success("Order refunded successfully");
+      } catch (err: any) {
+        console.error(err);
+        toast.error(err.message || "Failed to refund order");
+      }
+    }
+  };
+
   const handleViewDesign = async (order: any, item: any) => {
     if (typeof window !== "undefined") {
       try {
@@ -104,7 +122,7 @@ export default function OrdersPage() {
         localStorage.setItem("admin_editor_show_bleed_guides", "true");
 
         // Redirect to admin editor
-        router.push("/admin/admin-editor");
+        router.push(`/admin/admin-editor-v2?userDesignId=${item.designId}`);
       } catch (err) {
         toast.dismiss();
         console.error("Failed to load design", err);
@@ -167,7 +185,7 @@ export default function OrdersPage() {
     }
   };
 
-  const getStatusBadgeClass = (status: 'Pending' | 'Processing' | 'Dispatched' | 'Cancelled') => {
+  const getStatusBadgeClass = (status: 'Pending' | 'Processing' | 'Dispatched' | 'Cancelled' | 'Refunded') => {
     switch (status) {
       case "Pending":
         return "bg-amber-50 text-amber-700 border border-amber-200 shadow-sm";
@@ -177,6 +195,8 @@ export default function OrdersPage() {
         return "bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm";
       case "Cancelled":
         return "bg-rose-50 text-rose-700 border border-rose-200 shadow-sm";
+      case "Refunded":
+        return "bg-purple-50 text-purple-700 border border-purple-200 shadow-sm";
       default:
         return "bg-slate-50 text-slate-700 border border-slate-200 shadow-sm";
     }
@@ -254,7 +274,7 @@ export default function OrdersPage() {
 
         {/* Status Filter Tabs */}
         <div className="flex gap-1.5 bg-slate-100/80 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
-          {["All", "Pending", "Processing", "Dispatched", "Cancelled"].map((tab) => (
+          {["All", "Pending", "Processing", "Dispatched", "Cancelled", "Refunded"].map((tab) => (
             <button
               key={tab}
               onClick={() => setStatusFilter(tab)}
@@ -305,7 +325,7 @@ export default function OrdersPage() {
                       <div className="flex flex-col gap-1 max-h-[100px] overflow-y-auto">
                         {order.items?.map((item: any, idx: number) => (
                           <span key={idx} className="font-bold text-slate-800 text-xs block">
-                            {item.title} <span className="text-[10px] text-slate-400 font-medium">({item.quantity} x {item.category})</span>
+                            {item.title} <span className="text-[10px] text-slate-400 font-medium">({item.quantity} copies &middot; {item.category}{item.pageCount ? ` &middot; ${item.pageCount} Pages` : ''})</span>
                           </span>
                         ))}
                       </div>
@@ -315,16 +335,22 @@ export default function OrdersPage() {
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
-                        <select
-                          value={order.status}
-                          onChange={(e) => handleStatusChange(order._id, e.target.value as any)}
-                          className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg border outline-none cursor-pointer uppercase ${getStatusBadgeClass(order.status)}`}
-                        >
-                          <option value="Pending">Pending</option>
-                          <option value="Processing">Processing</option>
-                          <option value="Dispatched">Dispatched</option>
-                          <option value="Cancelled">Cancelled</option>
-                        </select>
+                        {order.status === "Refunded" ? (
+                          <span className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg border uppercase ${getStatusBadgeClass(order.status)}`}>
+                            Refunded
+                          </span>
+                        ) : (
+                          <select
+                            value={order.status}
+                            onChange={(e) => handleStatusChange(order._id, e.target.value as any)}
+                            className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg border outline-none cursor-pointer uppercase ${getStatusBadgeClass(order.status)}`}
+                          >
+                            <option value="Pending">Pending</option>
+                            <option value="Processing">Processing</option>
+                            <option value="Dispatched">Dispatched</option>
+                            <option value="Cancelled">Cancelled</option>
+                          </select>
+                        )}
                       </div>
                     </td>
                     <td className="px-6 py-4">
@@ -336,6 +362,15 @@ export default function OrdersPage() {
                         >
                           <IconEye className="w-4 h-4" />
                         </button>
+                        {order.status === 'Pending' && (
+                          <button
+                            onClick={() => handleRefund(order._id)}
+                            className="p-2 text-purple-500 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition-colors"
+                            title="Refund Order"
+                          >
+                            <IconReceiptRefund className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           onClick={() => handleDelete(order._id)}
                           className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
@@ -409,7 +444,7 @@ export default function OrdersPage() {
                       <div className="flex flex-col">
                         <span className="font-bold text-slate-900 text-xs">{item.title}</span>
                         <span className="text-[10px] font-semibold text-slate-400 mt-0.5">
-                          {item.category} - {item.quantity} units (${(item.price * item.quantity).toFixed(2)})
+                          {item.quantity} copies &middot; {item.category}{item.pageCount ? ` &middot; ${item.pageCount} Pages` : ''} &middot; (${(item.price * item.quantity).toFixed(2)})
                         </span>
                         <div className="flex items-center gap-1.5 mt-2">
                           <span className="text-[9px] font-bold uppercase text-slate-400">Print Status:</span>

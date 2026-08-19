@@ -35,6 +35,18 @@ const handleWebhook = catchAsync(async (req: Request, res: Response) => {
   res.status(StatusCodes.OK).json(result);
 });
 
+const verifySession = catchAsync(async (req: Request, res: Response) => {
+  const { sessionId } = req.params;
+  const result = await OrderService.verifyCheckoutSession(sessionId);
+
+  sendResponse(res, {
+    statusCode: StatusCodes.OK,
+    success: true,
+    message: 'Stripe session verified successfully',
+    data: result,
+  });
+});
+
 const getMyOrders = catchAsync(async (req: Request, res: Response) => {
   const userId = req.user.id;
   const result = await OrderService.getMyOrders(userId);
@@ -97,12 +109,26 @@ const deleteOrder = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const refundOrder = catchAsync(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const result = await OrderService.refundOrder(id);
+
+  sendResponse(res, {
+    statusCode: StatusCodes.OK,
+    success: true,
+    message: 'Order refunded successfully',
+    data: result,
+  });
+});
+
 export const OrderController = {
   createCheckoutSession,
+  verifySession,
   handleWebhook,
   getMyOrders,
   getAllOrders,
   updateOrderStatus,
   togglePrintingStatus,
   deleteOrder,
+  refundOrder,
 };

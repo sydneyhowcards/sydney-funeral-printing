@@ -20,11 +20,16 @@ const createCheckoutSession = async (
   cartItemIds: string[],
   originUrl: string
 ) => {
+  console.log(`[Backend OrderService] createCheckoutSession called for user ${userId}`);
+  console.log(`[Backend OrderService] cartItemIds:`, cartItemIds);
+
   // 1. Fetch Selected Cart Items
   const cartItems = await CartItem.find({
     _id: { $in: cartItemIds.map(id => new Types.ObjectId(id)) },
     userId: new Types.ObjectId(userId),
   }).populate('designId');
+
+  console.log(`[Backend OrderService] Found ${cartItems.length} cart items in DB`);
 
   if (!cartItems || cartItems.length === 0) {
     throw new ApiError(StatusCodes.BAD_REQUEST, 'No matching items found in your cart.');
@@ -42,12 +47,15 @@ const createCheckoutSession = async (
     const itemTotalPrice = cartItem.price * cartItem.quantity;
     totalPrice += itemTotalPrice;
 
+    const pageCount = design.pageCount || design.pages?.length || 0;
+
     orderItems.push({
       designId: design._id,
       title: design.title || 'Custom Design',
       category: design.category || 'Custom Design',
       quantity: cartItem.quantity,
       price: cartItem.price,
+      pageCount: pageCount,
       printingStatus: 'Pending',
     });
 
@@ -94,7 +102,7 @@ const createCheckoutSession = async (
     items: orderItems,
     totalPrice,
     paymentStatus: 'Pending',
-    status: 'Pending',
+    status: 'Processing',
     stripeSessionId: session.id,
   });
 
@@ -119,7 +127,7 @@ const handleWebhook = async (sig: string, rawBody: Buffer) => {
     const order = await Order.findOne({ stripeSessionId });
     if (order) {
       order.paymentStatus = 'Paid';
-      order.status = 'Processing';
+      // status is already 'Processing'
       await order.save();
 
       // Clear checked-out items from cart
@@ -134,12 +142,45 @@ const handleWebhook = async (sig: string, rawBody: Buffer) => {
   return { received: true };
 };
 
+const verifyCheckoutSession = async (stripeSessionId: string) => {
+  try {
+    const session = await stripe.checkout.sessions.retrieve(stripeSessionId);
+    
+    if (session.payment_status === 'paid') {
+      const order = await Order.findOne({ stripeSessionId });
+      
+      if (order && order.paymentStatus !== 'Paid') {
+        order.paymentStatus = 'Paid';
+        await order.save();
+
+        // Clear checked-out items from cart
+        const cartItemIdsStr = session.metadata?.cartItemIds;
+        if (cartItemIdsStr) {
+          const cartItemIds = cartItemIdsStr.split(',').map(id => new Types.ObjectId(id));
+          await CartItem.deleteMany({ _id: { $in: cartItemIds } });
+        }
+      }
+      
+      return { success: true, paymentStatus: 'Paid' };
+    }
+    
+    return { success: true, paymentStatus: session.payment_status };
+  } catch (err: any) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, `Error verifying session: ${err.message}`);
+  }
+};
+
 const getMyOrders = async (userId: string) => {
-  return await Order.find({ userId: new Types.ObjectId(userId) }).sort({ createdAt: -1 });
+  return await Order.find({ 
+    userId: new Types.ObjectId(userId),
+    paymentStatus: { $ne: 'Pending' }
+  }).sort({ createdAt: -1 });
 };
 
 const getAllOrders = async () => {
-  return await Order.find({}).sort({ createdAt: -1 });
+  return await Order.find({
+    paymentStatus: { $ne: 'Pending' }
+  }).sort({ createdAt: -1 });
 };
 
 const updateOrderStatus = async (orderId: string, status: string) => {
@@ -172,12 +213,48 @@ const deleteOrder = async (orderId: string) => {
   return await Order.findByIdAndDelete(orderId);
 };
 
+const refundOrder = async (orderId: string) => {
+  const order = await Order.findById(orderId);
+  if (!order) {
+    throw new ApiError(StatusCodes.NOT_FOUND, 'Order not found');
+  }
+
+  if (order.status !== 'Pending') {
+    throw new ApiError(StatusCodes.BAD_REQUEST, 'Cannot refund an order that has already started processing. You can only cancel it.');
+  }
+
+  if (order.paymentStatus !== 'Paid' || !order.stripeSessionId) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, 'Order is not eligible for refund');
+  }
+
+  // Retrieve the session from Stripe to get the payment_intent
+  const session = await stripe.checkout.sessions.retrieve(order.stripeSessionId);
+  if (!session.payment_intent) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, 'No payment intent found for this order.');
+  }
+
+  // Issue the refund
+  const refund = await stripe.refunds.create({
+    payment_intent: session.payment_intent as string,
+  });
+
+  if (refund.status === 'succeeded' || refund.status === 'pending') {
+    order.status = 'Refunded' as any;
+    await order.save();
+    return order;
+  } else {
+    throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Stripe refund failed.');
+  }
+};
+
 export const OrderService = {
   createCheckoutSession,
+  verifyCheckoutSession,
   handleWebhook,
   getMyOrders,
   getAllOrders,
   updateOrderStatus,
   togglePrintingStatus,
   deleteOrder,
+  refundOrder,
 };

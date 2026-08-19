@@ -62,10 +62,23 @@ const deleteUserDesign = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const duplicateUserDesign = catchAsync(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const userId = req.user.id;
+  const result = await UserDesignService.duplicateUserDesign(id, userId);
+  sendResponse(res, {
+    statusCode: StatusCodes.OK,
+    success: true,
+    message: 'User design duplicated successfully',
+    data: result,
+  });
+});
+
 export const UserDesignController = {
   createUserDesign,
   getUserDesigns,
   getUserDesignById,
   updateUserDesign,
   deleteUserDesign,
+  duplicateUserDesign,
 };

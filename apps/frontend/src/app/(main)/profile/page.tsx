@@ -293,7 +293,7 @@ export default function ProfilePage() {
                           <div className="space-y-1">
                             {order.items?.map((item: any, idx: number) => (
                               <div key={idx}>
-                                {item.title} <span className="text-gray-400">({item.quantity} x {item.category})</span>
+                                {item.title} <span className="text-gray-400">({item.quantity} copies &middot; {item.category}{item.pageCount ? ` &middot; ${item.pageCount} Pages` : ''})</span>
                               </div>
                             ))}
                           </div>

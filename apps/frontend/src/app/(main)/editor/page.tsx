@@ -49,7 +49,10 @@ function EditorContent() {
               title: userDesign.title,
               category: userDesign.category,
               categoryId: userDesign.categoryId,
-              pages: userDesign.pages,
+              pages: userDesign.pages.map((p: any, i: number) => ({ 
+                ...p, 
+                id: p.id || p._id || (i + 1) 
+              })),
               canvasSize: userDesign.canvasSize,
               bleed: userDesign.bleed,
               finalSize: userDesign.finalSize,

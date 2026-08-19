@@ -1,3 +1,4 @@
+import { handleApiResponse } from './api-client';
 import { API_URL } from "./categories-store";
 
 export interface CartItemPayload {
@@ -20,7 +21,7 @@ export const addToCart = async (data: CartItemPayload) => {
     headers: getHeaders(),
     body: JSON.stringify(data),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json;
 };
@@ -29,7 +30,7 @@ export const getCartItems = async () => {
   const res = await fetch(`${API_URL}/cart`, {
     headers: getHeaders(),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
@@ -39,7 +40,7 @@ export const removeCartItem = async (id: string) => {
     method: "DELETE",
     headers: getHeaders(),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json;
 };
@@ -54,7 +55,7 @@ export const updateCartItemQuantity = async (id: string, quantity: number, price
     headers: getHeaders(),
     body: JSON.stringify(payload),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json;
 };

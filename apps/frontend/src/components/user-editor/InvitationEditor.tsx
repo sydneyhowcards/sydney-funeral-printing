@@ -34,6 +34,7 @@ const getCategoryData = (categoryId?: string, categoryName?: string) => {
   
   return undefined;
 };
+
 import { addOrder } from "@/lib/orders-store";
 import { uploadMedia } from "@/lib/media-client";
 import { toast } from "react-hot-toast";
@@ -179,6 +180,24 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const templateLoadedRef = useRef(false);
 
   const [loading, setLoading] = useState(true);
+
+  const handlePageChange = (newId: number) => {
+    if (currentPage && canvasInstances[currentPage]) {
+      const activeCanvas = canvasInstances[currentPage];
+      const json = (activeCanvas as any).toJSON([
+        "id", "name", "selectable", "lockMovementX", "lockMovementY",
+        "lockRotation", "lockScalingX", "lockScalingY", "lockUniScaling",
+        "hasControls", "hasBorders", "hoverCursor", "moveCursor",
+        "fontFamily", "fontWeight", "fontSize", "textAlign",
+        "textDecoration", "fontStyle", "fill", "stroke", "strokeWidth",
+        "shadow", "opacity", "clipPath", "absolutePositioned",
+        "customType", "src", "filters",
+      ]);
+      setPages((prev) => prev.map((p) => (p.id === currentPage ? { ...p, canvasData: json } : p)));
+    }
+    setCurrentPage(newId);
+  };
+
   const [activeDesignId, setActiveDesignId] = useState<string | undefined>(designId);
   const [activeIsUserDesign, setActiveIsUserDesign] = useState<boolean>(!!isUserDesign);
   const [saveStatus, setSaveStatus] = useState<"Save" | "Saving..." | "Saved" | "Auto-saving..." | "Saved ✓">("Save");
@@ -326,18 +345,24 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   // Auto-update price when pages change for Booklets
   useEffect(() => {
     if (template?.categoryId === "cat-174" || template?.category?.toLowerCase().includes("booklet") || initialCategory?.toLowerCase().includes("booklet")) {
-      if (quote && setQuote) {
-        const catData = getCategoryData(template?.categoryId || initialCategoryId, template?.category || initialCategory);
-        if (catData && ((catData as any)?.id === "cat-001" || (catData as any)?.id === "cat-174" || (catData as any)?.slug === "booklets") && catData.pricing?.prices) {
-          const pagesStr = pages.length.toString();
-          const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
-          if (pagePrices) {
-            const currentQty = quote.qty || "100";
-            const newPrice = pagePrices[currentQty] || 0;
-            const newPriceStr = `$${newPrice.toFixed(2)}`;
-            if (quote.price !== newPriceStr || quote.pages !== pagesStr) {
-              setQuote(prev => prev ? { ...prev, pages: pagesStr, price: newPriceStr } : prev);
-            }
+      const catData = getCategoryData(template?.categoryId || initialCategoryId, template?.category || initialCategory);
+      if (catData && ((catData as any)?.id === "cat-001" || (catData as any)?.id === "cat-174" || (catData as any)?.slug === "booklets") && catData.pricing?.prices) {
+        const pagesStr = pages.length.toString();
+        const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
+        if (pagePrices) {
+          const currentQty = quote?.qty || "100";
+          const newPrice = pagePrices[currentQty] || 0;
+          const newPriceStr = `$${newPrice.toFixed(2)}`;
+          if (!quote || quote.price !== newPriceStr || quote.pages !== pagesStr) {
+            setQuote(prev => ({
+              ...(prev || {
+                category: template?.category || initialCategory || "Booklets",
+                categoryId: template?.categoryId || initialCategoryId || "cat-001",
+                qty: currentQty
+              }),
+              pages: pagesStr, 
+              price: newPriceStr 
+            }));
           }
         }
       }
@@ -385,86 +410,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     return updated;
   }, [pages, canvasInstances]);
 
-  // Auto-Save Effect
-  useEffect(() => {
-    if (isAdminMode || loading || initialLoadRef.current) return;
-    if (!user) return; // Only logged in users
-
-    const delayDebounce = setTimeout(async () => {
-      setSaveStatus("Auto-saving...");
-      try {
-        const syncedPages = syncAllPagesData();
-        const sanitizedPages = syncedPages.map((p, index) => ({
-          ...p,
-          name: p.name || `Page ${index + 1}`,
-          canvasData: p.canvasData || { version: "5.3.0", objects: [] },
-        }));
-
-        // Generate & Upload Thumbnail
-        const firstPageThumb = pages.length > 0 ? pageThumbnails[pages[0].id] : undefined;
-        let uploadedThumbnailUrl = template?.thumbnailUrl || "";
-        if (firstPageThumb) {
-          try {
-            const base64ToBlob = (base64Data: string, contentType = "image/png") => {
-              const sliceSize = 1024;
-              const byteCharacters = atob(base64Data.split(",")[1]);
-              const byteArrays = [];
-              for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
-                const slice = byteCharacters.slice(offset, offset + sliceSize);
-                const byteNumbers = new Array(slice.length);
-                for (let i = 0; i < slice.length; i++) {
-                  byteNumbers[i] = slice.charCodeAt(i);
-                }
-                const byteArray = new Uint8Array(byteNumbers);
-                byteArrays.push(byteArray);
-              }
-              return new Blob(byteArrays, { type: contentType });
-            };
-            const blob = base64ToBlob(firstPageThumb);
-            const file = new File([blob], `design-thumb-${Date.now()}.png`, { type: "image/png" });
-            const uploadRes = await uploadMedia(file);
-            if (uploadRes?.url) {
-              uploadedThumbnailUrl = uploadRes.url;
-            }
-          } catch (err) {
-            console.error("Failed to generate/upload thumbnail for auto-save:", err);
-          }
-        }
-
-        const data = {
-          title: userDesignTitle,
-          category: categoryConfig?.name || initialCategory || "",
-          categoryId: categoryConfig?.id || initialCategoryId || "",
-          pages: sanitizedPages,
-          canvasSize: { width: 595.28, height: 841.89 },
-          bleed: bleed,
-          finalSize: { width: 595.28, height: 841.89 },
-          thumbnailUrl: uploadedThumbnailUrl,
-          tempDesignId: tempDesignIdRef.current,
-        };
-
-        if (activeIsUserDesign && activeDesignId) {
-          await updateUserDesign(activeDesignId, data);
-        } else {
-          const result = await saveUserDesign(data);
-          if (result?.data?._id) {
-            const newId = result.data._id;
-            setActiveDesignId(newId);
-            setActiveIsUserDesign(true);
-            const newUrl = `${window.location.pathname}?userDesignId=${newId}`;
-            window.history.replaceState(null, "", newUrl);
-          }
-        }
-        setSaveStatus("Saved ✓");
-        setHasUnsavedChanges(false);
-      } catch (err) {
-        console.error("Auto-save failed:", err);
-        setSaveStatus("Save");
-      }
-    }, 5000); // 5 seconds debounce
-
-    return () => clearTimeout(delayDebounce);
-  }, [pages, selectedBackground, bleed, unit, user, isAdminMode, loading]);
+  // Auto-Save Effect (Removed per request)
+  // useEffect(() => {
+  //   // auto save logic was here
+  // }, [pages, selectedBackground, bleed, unit, user, isAdminMode, loading]);
 
   const handleManualSave = async () => {
     setSaveStatus("Saving...");
@@ -1131,19 +1080,23 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const handleAddPage = () => {
     if (categoryConfig && !categoryConfig.canAddPages) return;
 
-    const newId =
-      pages.length > 0 ? Math.max(...pages.map((p) => p.id)) + 1 : 1;
+    const increment = categoryConfig?.pageIncrement || 1;
+    const baseId = Date.now();
     const firstPage = pages[0] || {};
-    const newPage = {
-      id: newId,
+    const width = categoryConfig ? categoryConfig.canvasWidth : (firstPage.width || 595.3);
+    const height = categoryConfig ? categoryConfig.canvasHeight : (firstPage.height || 841.9);
+
+    const newPages = Array.from({ length: increment }).map((_, i) => ({
+      id: baseId + i,
       elements: [],
       backgroundColor: "#ffffff",
-      width: categoryConfig ? categoryConfig.canvasWidth : (firstPage.width || 595.3),
-      height: categoryConfig ? categoryConfig.canvasHeight : (firstPage.height || 841.9),
-    };
-    const updated = [...pages, newPage];
+      width,
+      height,
+    }));
+
+    const updated = [...pages, ...newPages];
     setPages(updated);
-    setCurrentPage(newId);
+    setCurrentPage(newPages[0].id);
     saveToHistory(updated);
   };
 
@@ -1154,11 +1107,26 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       if (pages.length <= categoryConfig.minPages) return;
     }
 
-    const updated = pages.filter((p) => p.id !== id);
+    const index = pages.findIndex((p) => p.id === id);
+    if (index === -1) return;
+
+    const increment = categoryConfig?.pageIncrement || 1;
+    
+    if (pages.length - increment < (categoryConfig?.minPages || 1)) return;
+
+    // Find the start index of the chunk this page belongs to
+    const chunkStart = Math.floor(index / increment) * increment;
+    
+    const updated = [...pages];
+    updated.splice(chunkStart, increment);
+    
     setPages(updated);
-    if (currentPage === id) {
+    
+    // If the currently viewed page was in the deleted chunk, switch to page 1
+    if (updated.length > 0 && !updated.some(p => p.id === currentPage)) {
       setCurrentPage(updated[0].id);
     }
+    
     saveToHistory(updated);
   };
 
@@ -1631,7 +1599,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       let finalPages = [...initializedPages];
 
       // If loading an admin template (not a saved user design) and we have a quote specifying pages
-      if (!(template as any).isUserDesign && quote && quote.pages) {
+      // Admin should not be restricted by quote when creating a template.
+      if (!isAdminMode && !(template as any).isUserDesign && quote && quote.pages && categoryConfig?.canAddPages !== false) {
         const parsedPages = parseInt(quote.pages, 10);
         if (!isNaN(parsedPages) && parsedPages > 0 && parsedPages !== finalPages.length) {
           if (parsedPages > finalPages.length) {
@@ -1657,9 +1626,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       }
 
       if (finalPages.length > 0) {
-        // Prevent EditorContext's async init from overwriting our pages
         markExternallyLoaded();
         templateLoadedRef.current = true;
+        if (!isAdminMode) {
+          setCurrentStep(2);
+        }
 
         setPages(finalPages);
         setCurrentPage(finalPages[0].id);
@@ -1692,6 +1663,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             qty: defaultQty,
             price: `$${initialPrice.toFixed(2)}`
           });
+        } else if (quote && setQuote && parseInt(quote.pages || "0", 10) !== finalPages.length) {
+          // Sync quote pages with actual template pages if category doesn't allow adding pages
+          // or if they somehow fell out of sync
+          setQuote({
+            ...quote,
+            pages: finalPages.length.toString()
+          });
         }
       }
 
@@ -1700,7 +1678,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     }
 
     // Initialize empty template if no template exists and we have a category config
-    if (categoryConfig) {
+    if (categoryConfig && !templateLoadedRef.current) {
       // If we already have pages from localStorage, check if they match the category rules.
       // If they don't match (e.g. admin started a new design for a different category), overwrite.
       const mismatch = pages.length === 0 || pages.length < categoryConfig.minPages || Math.abs((pages[0]?.width || 0) - categoryConfig.canvasWidth) > 1.0;
@@ -1709,21 +1687,27 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       if (isNewProject || mismatch) {
         markExternallyLoaded();
         templateLoadedRef.current = true; // Pretend we loaded one so it doesn't try to fetch project.json
+        if (!isAdminMode) {
+          setCurrentStep(2);
+        }
 
         let initialPages = categoryConfig.initialPageCount;
         
-        if (quote && quote.pages) {
-          const parsedPages = parseInt(quote.pages, 10);
-          if (!isNaN(parsedPages) && parsedPages > 0) {
-            initialPages = Math.max(categoryConfig.minPages, parsedPages);
-          }
-        } else if (typeof window !== "undefined") {
-          const urlParams = new URLSearchParams(window.location.search);
-          const pagesParam = urlParams.get("pages");
-          if (pagesParam) {
-            const parsedPages = parseInt(pagesParam, 10);
+        // Only allow overriding pages if the category allows adding/removing pages
+        if (categoryConfig.canAddPages !== false) {
+          if (quote && quote.pages) {
+            const parsedPages = parseInt(quote.pages, 10);
             if (!isNaN(parsedPages) && parsedPages > 0) {
               initialPages = Math.max(categoryConfig.minPages, parsedPages);
+            }
+          } else if (typeof window !== "undefined") {
+            const urlParams = new URLSearchParams(window.location.search);
+            const pagesParam = urlParams.get("pages");
+            if (pagesParam) {
+              const parsedPages = parseInt(pagesParam, 10);
+              if (!isNaN(parsedPages) && parsedPages > 0) {
+                initialPages = Math.max(categoryConfig.minPages, parsedPages);
+              }
             }
           }
         }
@@ -2292,7 +2276,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     if (currentStep === 2) {
       const currentIndex = pages.findIndex((p) => p.id === currentPage);
       if (currentIndex < pages.length - 1) {
-        setCurrentPage(pages[currentIndex + 1].id);
+        handlePageChange(pages[currentIndex + 1].id);
         return;
       }
       setIsReviewMode(true);
@@ -2308,9 +2292,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     if (currentStep === 2) {
       const currentIndex = pages.findIndex((p) => p.id === currentPage);
       if (currentIndex > 0) {
-        setCurrentPage(pages[currentIndex - 1].id);
+        handlePageChange(pages[currentIndex - 1].id);
         return;
       }
+      
+      if (isUserDesign) {
+        router.push("/user-dashboard");
+        return;
+      }
+
       setCurrentStep(1);
       router.push("/select-design");
       return;
@@ -2787,8 +2777,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       { id: 3, label: "Add Content Upload Design" },
     ]
     : [
-      { id: 1, label: "Requirements" },
-      { id: 2, label: "Design" },
       { id: 3, label: "Edit Pages" },
       { id: 4, label: "Review" },
       { id: 5, label: "Checkout" },
@@ -2843,7 +2831,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             {currentStep === 2 && !isReviewMode && (
               <Button
                 disabled={currentPageIndex <= 0}
-                onClick={() => setCurrentPage(pages[currentPageIndex - 1].id)}
+                onClick={() => handlePageChange(pages[currentPageIndex - 1].id)}
                 variant="outline"
                 className="border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
               >
@@ -2900,7 +2888,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
                         </svg>
                       ) : (
-                        step.id
+                        idx + 1
                       )}
                     </div>
                     <div className="hidden md:block">
@@ -2933,7 +2921,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             {currentStep === 2 && !isReviewMode && (
               currentPageIndex < pages.length - 1 ? (
                 <Button
-                  onClick={() => setCurrentPage(pages[currentPageIndex + 1].id)}
+                  onClick={() => handlePageChange(pages[currentPageIndex + 1].id)}
                   className="bg-[#1C75BC] hover:bg-[#15609c] text-white flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
                 >
                   <span className="hidden sm:inline">Next</span> <ChevronRight className="w-4 h-4" />
@@ -3078,7 +3066,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                     </div>
 
                     <button
-                      onClick={() => setCurrentPage(p.id)}
+                      onClick={() => handlePageChange(p.id)}
                       className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${currentPage === p.id
                           ? "border-blue-500 ring-2 ring-blue-500/20"
                           : "border-gray-200 hover:border-blue-300"
@@ -3425,7 +3413,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                         <Button
                           onClick={() => {
-                            setCurrentPage(p.id);
+                            handlePageChange(p.id);
                             setIsReviewMode(false);
                           }}
                           size="sm"
@@ -3457,6 +3445,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       <span className="text-slate-500">Category:</span>
                       <span className="font-bold text-slate-800">{quote?.category || "Folded Card"}</span>
                     </div>
+                    {quote?.pages && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Pages:</span>
+                        <span className="font-bold text-slate-800">{quote.pages} Pages</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

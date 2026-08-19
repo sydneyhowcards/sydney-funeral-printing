@@ -1,4 +1,5 @@
 "use client";
+import { handleApiResponse } from './api-client';
 
 import { saveToDB, getFromDB } from "./storage";
 
@@ -100,8 +101,15 @@ export async function loadTemplate(designId: string): Promise<TemplateDesign | n
   try {
     const res = await fetch(`${API_URL}/templates/${designId}`);
     if (!res.ok) return null;
-    const json = await res.json();
-    return json.data as TemplateDesign;
+    const json = await handleApiResponse(res);
+    const data = json.data;
+    if (data && Array.isArray(data.pages)) {
+      data.pages = data.pages.map((p: any, i: number) => ({
+        ...p,
+        id: p.id || p._id || (i + 1)
+      }));
+    }
+    return data as TemplateDesign;
   } catch (e) {
     console.error("Failed to load template from API", e);
     return null;
@@ -114,11 +122,11 @@ export async function getTemplateIndex(categoryId?: string): Promise<
 > {
   try {
     const url = categoryId 
-      ? `${API_URL}/templates?categoryId=${categoryId}`
-      : `${API_URL}/templates`;
+      ? `${API_URL}/templates?light=true&categoryId=${categoryId}`
+      : `${API_URL}/templates?light=true`;
     const res = await fetch(url);
     if (!res.ok) return [];
-    const json = await res.json();
+    const json = await handleApiResponse(res);
     return json.data.map((t: any) => ({
       id: t.id,
       title: t.title,

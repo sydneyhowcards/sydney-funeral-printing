@@ -49,11 +49,13 @@ export default function AddAdminPage() {
 
   // Load admins on mount
   useEffect(() => {
-    setAdmins(getAdmins());
+    refreshAdmins();
   }, []);
 
-  const refreshAdmins = () => {
-    setAdmins(getAdmins());
+  const refreshAdmins = async () => {
+    const data = await getAdmins();
+    // Do not show Super Admins in the dashboard
+    setAdmins(data.filter(admin => admin.role !== 'Super Admin' && admin.role !== 'SUPER_ADMIN'));
   };
 
   const handleOpenAddDialog = () => {
@@ -83,16 +85,16 @@ export default function AddAdminPage() {
     setEditingAdmin(null);
   };
 
-  const handleStatusToggle = (admin: AdminUser) => {
+  const handleStatusToggle = async (admin: AdminUser) => {
     const newStatus = admin.status === "Active" ? "Inactive" : "Active";
-    updateAdmin(admin.id, { status: newStatus });
+    await updateAdmin(admin.id as string, { status: newStatus });
     showNotification(`Status updated for ${admin.name}`);
     refreshAdmins();
   };
 
-  const handleDelete = (id: string, name: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (confirm(`Are you sure you want to delete admin "${name}"? This cannot be undone.`)) {
-      const deleted = deleteAdmin(id);
+      const deleted = await deleteAdmin(id);
       if (deleted) {
         showNotification(`Admin "${name}" deleted successfully.`);
         refreshAdmins();
@@ -105,7 +107,7 @@ export default function AddAdminPage() {
     setTimeout(() => setSuccessMessage(""), 4000);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
 
@@ -125,11 +127,12 @@ export default function AddAdminPage() {
 
     if (editingAdmin) {
       // Update
-      const updated = updateAdmin(editingAdmin.id, {
+      const updated = await updateAdmin(editingAdmin.id as string, {
         name: formName.trim(),
         email: formEmail.trim(),
         role: formRole,
         status: formStatus,
+        ...(formPassword ? { password: formPassword } : {})
       });
       if (updated) {
         showNotification(`Admin "${formName}" updated successfully.`);
@@ -147,11 +150,12 @@ export default function AddAdminPage() {
         return;
       }
 
-      const created = addAdmin({
+      const created = await addAdmin({
         name: formName.trim(),
         email: formEmail.trim(),
         role: formRole,
         status: formStatus,
+        password: formPassword,
       });
       if (created) {
         showNotification(`Admin "${formName}" created successfully.`);
@@ -178,7 +182,6 @@ export default function AddAdminPage() {
   // Stats calculation
   const totalCount = admins.length;
   const activeCount = admins.filter((a) => a.status === "Active").length;
-  const superAdminCount = admins.filter((a) => a.role === "Super Admin").length;
   const editorCount = admins.filter((a) => a.role === "Editor").length;
 
   const formatDate = (dateString: string) => {
@@ -262,7 +265,7 @@ export default function AddAdminPage() {
       )}
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
         <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
           <div className="w-12 h-12 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-600 border border-indigo-100">
             <IconUsers className="w-6 h-6" />
@@ -280,16 +283,6 @@ export default function AddAdminPage() {
           <div>
             <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Admins</div>
             <div className="text-2xl font-black text-slate-900 leading-none mt-1">{activeCount}</div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
-          <div className="w-12 h-12 bg-purple-50 rounded-xl flex items-center justify-center text-purple-600 border border-purple-100">
-            <IconShield className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Super Admins</div>
-            <div className="text-2xl font-black text-slate-900 leading-none mt-1">{superAdminCount}</div>
           </div>
         </div>
 
@@ -330,7 +323,6 @@ export default function AddAdminPage() {
                 className="h-10 px-3 border border-slate-200 bg-white rounded-xl text-xs font-bold text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option value="All">All Roles</option>
-                <option value="Super Admin">Super Admin</option>
                 <option value="Admin">Admin</option>
                 <option value="Editor">Editor</option>
               </select>
@@ -430,7 +422,7 @@ export default function AddAdminPage() {
                           <IconEdit className="w-4.5 h-4.5" />
                         </button>
                         <button 
-                          onClick={() => handleDelete(admin.id, admin.name)}
+                          onClick={() => handleDelete(admin.id as string, admin.name)}
                           title="Delete Admin"
                           className="p-2 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded-xl transition-all"
                         >
@@ -540,7 +532,6 @@ export default function AddAdminPage() {
                       onChange={(e) => setFormRole(e.target.value as any)}
                       className="w-full h-11 px-3 border border-slate-200 bg-slate-50/50 rounded-xl text-sm font-bold text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     >
-                      <option value="Super Admin">Super Admin</option>
                       <option value="Admin">Admin</option>
                       <option value="Editor">Editor</option>
                     </select>

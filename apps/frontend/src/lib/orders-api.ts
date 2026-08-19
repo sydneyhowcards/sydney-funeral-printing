@@ -1,3 +1,4 @@
+import { handleApiResponse } from './api-client';
 import { API_URL } from "./categories-store";
 
 const getHeaders = () => {
@@ -27,7 +28,17 @@ export const createCheckoutSession = async (payload: {
     headers: getHeaders(),
     body: JSON.stringify(payload),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
+  if (!json.success) throw new Error(json.message);
+  return json.data;
+};
+
+export const verifyStripeSession = async (sessionId: string) => {
+  const res = await fetch(`${API_URL}/orders/verify-session/${sessionId}`, {
+    method: "GET",
+    headers: getHeaders(),
+  });
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
@@ -36,7 +47,7 @@ export const getMyOrders = async () => {
   const res = await fetch(`${API_URL}/orders/my-orders`, {
     headers: getHeaders(),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
@@ -45,7 +56,7 @@ export const adminGetAllOrders = async () => {
   const res = await fetch(`${API_URL}/orders/admin/all-orders`, {
     headers: getHeaders(),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
@@ -56,7 +67,7 @@ export const adminUpdateOrderStatus = async (id: string, status: string) => {
     headers: getHeaders(),
     body: JSON.stringify({ status }),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
@@ -67,7 +78,7 @@ export const adminTogglePrintingStatus = async (orderId: string, designId: strin
     headers: getHeaders(),
     body: JSON.stringify({ printingStatus }),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
@@ -77,7 +88,17 @@ export const adminDeleteOrder = async (id: string) => {
     method: "DELETE",
     headers: getHeaders(),
   });
-  const json = await res.json();
+  const json = await handleApiResponse(res);
+  if (!json.success) throw new Error(json.message);
+  return json.data;
+};
+
+export const adminRefundOrder = async (id: string) => {
+  const res = await fetch(`${API_URL}/orders/admin/${id}/refund`, {
+    method: "POST",
+    headers: getHeaders(),
+  });
+  const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
