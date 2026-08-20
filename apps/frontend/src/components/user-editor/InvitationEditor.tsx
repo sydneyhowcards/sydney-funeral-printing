@@ -332,6 +332,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
 
   const [adminTemplateTitle, setAdminTemplateTitle] = useState(template?.title || "Untitled Template");
+  const [adminTemplateCustomThumbnail, setAdminTemplateCustomThumbnail] = useState<string | undefined>(undefined);
   const [userDesignTitle, setUserDesignTitle] = useState(template?.title || "My Design");
   const [adminTemplateDescription, setAdminTemplateDescription] = useState(template?.description || "");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -3628,6 +3629,32 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 </label>
               </div>
 
+              <div className="space-y-2">
+                <label className="text-sm font-bold text-slate-700 uppercase tracking-wider">Custom Thumbnail (Optional)</label>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-slate-50 border border-slate-200 p-4 rounded-xl">
+                  {adminTemplateCustomThumbnail && (
+                    <img src={adminTemplateCustomThumbnail} alt="Thumbnail preview" className="w-16 h-16 object-cover rounded-lg shadow-sm border border-slate-200" />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        const reader = new FileReader();
+                        reader.onloadend = () => {
+                          setAdminTemplateCustomThumbnail(reader.result as string);
+                        };
+                        reader.readAsDataURL(file);
+                      } else {
+                        setAdminTemplateCustomThumbnail(undefined);
+                      }
+                    }}
+                    className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-[#1C75BC] hover:file:bg-blue-100 transition-colors cursor-pointer"
+                  />
+                </div>
+              </div>
+
               <Button
                 onClick={() => {
                   if (!adminTemplateTitle.trim()) {
@@ -3637,7 +3664,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   if (onAdminSave) {
                     const syncedPages = syncAllPagesData();
                     const firstPageThumb = syncedPages.length > 0 ? pageThumbnails[syncedPages[0].id] : undefined;
-                    onAdminSave(adminTemplateTitle, adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, firstPageThumb);
+                    const finalThumb = adminTemplateCustomThumbnail || firstPageThumb;
+                    onAdminSave(adminTemplateTitle, adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, finalThumb);
                   }
                 }}
                 className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold h-14 rounded-xl text-lg uppercase tracking-wider shadow-lg hover:shadow-xl transition-all active:scale-95 mt-4"
