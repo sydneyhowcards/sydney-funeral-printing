@@ -24,7 +24,7 @@ async function main() {
 
     const port =
       typeof config.port === 'number' ? config.port : Number(config.port);
-    const host = (config.ip_address as string) || 'localhost';
+    const host = (config.ip_address as string) || '0.0.0.0';
 
     server = app.listen(port, host, () => {
       const interfaces = os.networkInterfaces();
@@ -38,9 +38,19 @@ async function main() {
       }
 
       console.log(`
-  ▲ Backend Service (Express)
-  - Local:         http://localhost:${port}
-  - Network:       http://${networkIp}:${port}
++---------------------------------------------------------------+
+|                  SYDNEY FUNERAL PRINTING                      |
++---------------------------------------------------------------+
+|  Frontend (:5000):                                            |
+|   - Local:    http://localhost:5000                           |
+|   - Network:  http://${networkIp}:5000                         |
+|   - Online:   https://adnan5000.binarybards.online/           |
+|                                                               |
+|  Backend  (:${port}):                                         |
+|   - Local:    http://localhost:${port}                         |
+|   - Network:  http://${networkIp}:${port}                       |
+|   - Online:   https://adnan5001.binarybards.online/           |
++---------------------------------------------------------------+
 `);
     });
 

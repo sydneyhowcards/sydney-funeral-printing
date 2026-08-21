@@ -7,7 +7,27 @@ import { debug } from './shared/debug';
 const app = express();
 
 //body parser
-app.use(cors());
+const allowedOrigins = [
+  'http://localhost:5000',
+  'http://localhost:5001',
+  'http://10.10.26.177:5000',
+  'http://10.10.26.177:5001',
+  'https://adnan5000.binarybards.online',
+  'https://adnan5001.binarybards.online',
+];
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV === 'development') {
+      callback(null, true);
+    } else {
+      callback(null, true);
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
+}));
 app.use(express.json({ 
   limit: '50mb',
   verify: (req: any, res, buf) => {

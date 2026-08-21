@@ -28,8 +28,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  const getApiUrl = () => {
-    return process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api/v1";
+    const getApiUrl = () => {
+    if (typeof window !== "undefined") {
+      const hostname = window.location.hostname;
+      const protocol = window.location.protocol;
+      if (hostname === 'adnan5000.binarybards.online') {
+        return 'https://adnan5001.binarybards.online/api/v1';
+      }
+      if (hostname === '10.10.26.177') {
+        return `${protocol}//10.10.26.177:5001/api/v1`;
+      }
+      if (hostname === 'localhost' || hostname === '127.0.0.1') {
+        return `${protocol}//${hostname}:5001/api/v1`;
+      }
+    }
+    if (process.env.NEXT_PUBLIC_API_URL && !process.env.NEXT_PUBLIC_API_URL.includes('trycloudflare.com')) {
+      return process.env.NEXT_PUBLIC_API_URL;
+    }
+    return "http://localhost:5001/api/v1";
   };
 
   const parseJwt = (token: string) => {
