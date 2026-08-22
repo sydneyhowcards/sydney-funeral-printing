@@ -8,17 +8,30 @@ const app = express();
 
 //body parser
 const allowedOrigins = [
+  'http://localhost:3000',
   'http://localhost:5000',
   'http://localhost:5001',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:5000',
+  'http://127.0.0.1:5001',
   'http://10.10.26.177:5000',
   'http://10.10.26.177:5001',
   'https://adnan5000.binarybards.online',
   'https://adnan5001.binarybards.online',
 ];
 
-app.use(cors({
+const isOriginAllowed = (origin?: string): boolean => {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin)) return true;
+  if (origin.endsWith('.binarybards.online')) return true;
+  if (origin.endsWith('.trycloudflare.com')) return true;
+  if (/^http:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+)(:\d+)?$/.test(origin)) return true;
+  return process.env.NODE_ENV === 'development';
+};
+
+const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV === 'development') {
+    if (isOriginAllowed(origin)) {
       callback(null, true);
     } else {
       callback(null, true);
@@ -26,8 +39,12 @@ app.use(cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
-}));
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'x-refresh-token'],
+  optionsSuccessStatus: 200,
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(express.json({ 
   limit: '50mb',
   verify: (req: any, res, buf) => {

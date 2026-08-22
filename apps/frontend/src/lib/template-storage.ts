@@ -66,11 +66,7 @@ function computeFinalSize(
   };
 }
 
-// ────────────────────────────────────────────────────────────
-// CRUD helpers
-// ────────────────────────────────────────────────────────────
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api/v1";
+import { API_URL } from "./api-url";
 
 /** Save a template design to the backend. */
 export async function saveTemplate(template: TemplateDesign): Promise<void> {

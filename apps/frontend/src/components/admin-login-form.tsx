@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { updateCurrentAdmin } from "@/lib/admins-store"
+import { getApiUrl } from "@/lib/api-url"
+import { useAuth } from "@/context/AuthContext"
 
 const parseJwt = (token: string) => {
   try {
@@ -26,6 +28,7 @@ export function AdminLoginForm({
   ...props
 }: React.ComponentProps<"form">) {
   const router = useRouter()
+  const { login: authLogin } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
@@ -37,7 +40,7 @@ export function AdminLoginForm({
     setLoading(true)
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api/v1"
+      const apiUrl = getApiUrl()
       const res = await fetch(`${apiUrl}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -60,11 +63,8 @@ export function AdminLoginForm({
         // Map backend role to frontend role
         const frontendRole = decoded.role === "SUPER_ADMIN" ? "Super Admin" : "Admin"
         
-        // Save tokens
-        localStorage.setItem("sfp-access-token", token)
-        if (data.data.refreshToken) {
-          localStorage.setItem("sfp-refresh-token", data.data.refreshToken)
-        }
+        // Save tokens and update auth context
+        authLogin(token, data.data.refreshToken)
 
         // Update the mocked store so the rest of the frontend knows who is logged in
         updateCurrentAdmin({
