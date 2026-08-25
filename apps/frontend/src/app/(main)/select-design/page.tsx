@@ -10,17 +10,23 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getTemplateIndex } from "@/lib/template-storage";
+import { useEditor } from "@/context/EditorContext";
 
 const ITEMS_PER_PAGE = 6;
 
 function SelectDesignContent() {
   const router = useRouter();
+  const { resetEditor } = useEditor();
   const searchParams = useSearchParams();
   const categoryId = searchParams.get("categoryId") || undefined;
+  const urlCategoryName = searchParams.get("category") || undefined;
   
   const [templates, setTemplates] = useState<{ id: string; title: string; category: string; thumbnailUrl?: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Determine the best category name to use (from URL or first template)
+  const categoryName = urlCategoryName || (templates.length > 0 ? templates[0].category : undefined);
 
   useEffect(() => {
     const fetchTemplates = async () => {
@@ -72,6 +78,17 @@ function SelectDesignContent() {
           <div className="text-center py-20 bg-white rounded-3xl border border-slate-100 shadow-sm">
             <h3 className="text-xl font-bold text-slate-700 mb-2">No templates found</h3>
             <p className="text-slate-500 mb-6">There are currently no templates available for this category.</p>
+            {categoryId && (
+              <Button 
+                onClick={() => {
+                  resetEditor();
+                  router.push(`/editor?categoryId=${categoryId}${categoryName ? `&category=${encodeURIComponent(categoryName)}` : ''}`);
+                }} 
+                className="bg-[#1C75BC] hover:bg-[#165a8f] text-white font-bold mb-4 mx-2"
+              >
+                Create Blank Design
+              </Button>
+            )}
             <Button onClick={() => router.push("/pricing")} variant="outline" className="text-[#1C75BC] border-[#1C75BC]/20">
               Browse other categories
             </Button>
@@ -80,6 +97,29 @@ function SelectDesignContent() {
           <>
             {/* Results grid layout */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-8">
+              {/* Create Blank Design Card */}
+              {categoryId && currentPage === 1 && (
+                <div
+                  onClick={() => {
+                    resetEditor();
+                    router.push(`/editor?categoryId=${categoryId}${categoryName ? `&category=${encodeURIComponent(categoryName)}` : ''}`);
+                  }}
+                  className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border-2 border-dashed border-[#1C75BC]/40 shadow-sm hover:shadow-xl hover:border-[#1C75BC] transition-all duration-300 flex flex-col hover:-translate-y-1 items-center justify-center p-8"
+                >
+                  <div className="w-16 h-16 rounded-full bg-[#E8F1F8] flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300">
+                    <svg className="w-8 h-8 text-[#1C75BC]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                  </div>
+                  <h3 className="font-black text-slate-800 text-lg group-hover:text-[#1C75BC] transition-colors uppercase leading-none text-center">
+                    Blank Canvas
+                  </h3>
+                  <p className="text-sm text-slate-500 text-center mt-2 font-medium">
+                    Start from scratch and create your own custom design
+                  </p>
+                </div>
+              )}
+
               {paginatedTemplates.map((template) => (
                 <div
                   key={template.id}

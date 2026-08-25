@@ -29,4 +29,6 @@ export default {
     email: process.env.SUPER_ADMIN_EMAIL,
     password: process.env.SUPER_ADMIN_PASSWORD,
   },
+  stripe_secret_key: process.env.STRIPE_SECRET_KEY || 'sk_test_51U22uyHqReVoJ2faXUjzR77TY48b8dbReUmM0l22ZsGnxxYrB197GHPRZjfduNaXDPs0i8y0P8FATcFjQJKNoQ5M003j7e6idq',
+  stripe_webhook_secret: process.env.STRIPE_WEBHOOK_SECRET || '',
 };

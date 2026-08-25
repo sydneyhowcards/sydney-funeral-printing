@@ -9,6 +9,14 @@ export type IUser = {
   image?: string;
   status: 'active' | 'delete';
   verified: boolean;
+  phone?: string;
+  shippingAddress?: {
+    street: string;
+    city: string;
+    state: string;
+    zipCode: string;
+    country: string;
+  };
   authentication?: {
     isResetPassword: boolean;
     oneTimeCode: number;

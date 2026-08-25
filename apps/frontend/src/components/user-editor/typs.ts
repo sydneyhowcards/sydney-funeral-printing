@@ -66,6 +66,7 @@ export type PageElement = TextElement | ImageElement | ShapeElement | any;
 
 export interface Page {
   id: number;
+  name?: string;
   elements: PageElement[];
   backgroundColor?: string;
   width?: number;

@@ -9,7 +9,14 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
         <div className="flex justify-center gap-2 md:justify-start">
           <Link href="/" className="flex items-center gap-2 font-medium text-[#1C75BC]">
             <div className="flex items-center justify-center rounded-md bg-white p-0.5 shadow-sm border border-blue-100">
-              <Image src="/vercel.png" alt="Icon" width={24} height={24} className="rounded-md" />
+              <Image 
+                src="/logo.png" 
+                alt="Sydney Funeral Printing" 
+                width={24} 
+                height={24} 
+                style={{ width: "auto", height: "auto" }}
+                className="rounded-md object-contain" 
+              />
             </div>
             <span className="font-black tracking-tight text-xl">Sydney Funeral Printing</span>
           </Link>

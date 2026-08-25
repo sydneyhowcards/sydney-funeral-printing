@@ -12,21 +12,23 @@ const InvitationEditor = dynamic(
 );
 
 function EditorContent() {
-  const { setCurrentStep } = useEditor();
+  const { setCurrentStep, resetEditor } = useEditor();
   const searchParams = useSearchParams();
   const designId = searchParams.get("designId");
+  const userDesignId = searchParams.get("userDesignId");
 
   const [template, setTemplate] = useState<TemplateDesign | null>(null);
-  const [loadingTemplate, setLoadingTemplate] = useState(!!designId);
+  const [loadingTemplate, setLoadingTemplate] = useState(!!designId || !!userDesignId);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
+    resetEditor();
     setCurrentStep(2);
-  }, [setCurrentStep]);
+  }, [setCurrentStep, resetEditor]);
 
   // Load template design if designId is provided
   useEffect(() => {
-    if (!designId) {
+    if (!designId && !userDesignId) {
       setLoadingTemplate(false);
       return;
     }
@@ -35,28 +37,53 @@ function EditorContent() {
 
     const load = async () => {
       try {
-        const data = await loadTemplate(designId);
+        let data: any = null;
+        
+        if (userDesignId) {
+          // Import here to avoid client-side compilation issues if not used
+          const { getUserDesign } = await import("@/lib/user-designs-api");
+          const userDesign = await getUserDesign(userDesignId);
+          if (userDesign) {
+            // Map user design to TemplateDesign format
+            data = {
+              title: userDesign.title,
+              category: userDesign.category,
+              categoryId: userDesign.categoryId,
+              pages: userDesign.pages.map((p: any, i: number) => ({ 
+                ...p, 
+                id: p.id || p._id || (i + 1) 
+              })),
+              canvasSize: userDesign.canvasSize,
+              bleed: userDesign.bleed,
+              finalSize: userDesign.finalSize,
+              isUserDesign: true
+            };
+          }
+        } else if (designId) {
+          data = await loadTemplate(designId);
+        }
+        
         if (cancelled) return;
 
         if (!data) {
-          setLoadError(`Template "${designId}" not found. It may have been deleted or the link is invalid.`);
+          setLoadError(`Design not found. It may have been deleted or the link is invalid.`);
           setLoadingTemplate(false);
           return;
         }
 
         // Basic validation
         if (!data.pages || !Array.isArray(data.pages) || data.pages.length === 0) {
-          setLoadError("Template data is invalid or corrupted. Please ask the admin to re-save.");
+          setLoadError("Design data is invalid or corrupted.");
           setLoadingTemplate(false);
           return;
         }
 
-        setTemplate(data);
+        setTemplate(data as TemplateDesign);
         setLoadingTemplate(false);
       } catch (err) {
         if (cancelled) return;
-        console.error("Error loading template:", err);
-        setLoadError("Failed to load template. Please try again.");
+        console.error("Error loading design:", err);
+        setLoadError("Failed to load design. Please try again.");
         setLoadingTemplate(false);
       }
     };
@@ -103,12 +130,17 @@ function EditorContent() {
     );
   }
 
+  const urlCategoryId = searchParams.get("categoryId");
+  const urlCategoryName = searchParams.get("category");
+
   return (
     <div className="min-h-screen bg-gray-100">
       <InvitationEditor 
         template={template} 
-        initialCategoryId={template?.categoryId} 
-        initialCategory={template?.category} 
+        initialCategoryId={template?.categoryId || urlCategoryId || undefined} 
+        initialCategory={template?.category || urlCategoryName || undefined} 
+        designId={userDesignId || designId || undefined}
+        isUserDesign={!!userDesignId}
       />
     </div>
   );

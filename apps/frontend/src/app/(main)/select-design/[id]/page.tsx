@@ -13,7 +13,7 @@ import { loadTemplate, TemplateDesign } from "@/lib/template-storage";
 export default function DesignOverviewPage() {
   const params = useParams();
   const router = useRouter();
-  const { quote, setQuote, setCurrentStep } = useEditor();
+  const { quote, setQuote, setCurrentStep, resetEditor } = useEditor();
   
   const id = params.id as string;
   
@@ -37,16 +37,27 @@ export default function DesignOverviewPage() {
         pricing[cat.slug || ID_TO_SLUG[cat.id] || cat.id] = cat.pricing?.prices;
       });
       setPricingData(pricing);
+      
+      if (data) {
+        const catStr = (data.category || "").toLowerCase();
+        const defaultPages = catStr.includes("flat") || catStr.includes("folded") ? "2" : "4";
+        if (!quote?.pages) {
+          setPages(defaultPages);
+        }
+      }
+      
       setLoading(false);
     };
     init();
-  }, [id]);
+  }, [id, quote]);
 
   useEffect(() => {
     if (quote) {
       setQty(quote.qty);
       setPrice(quote.price);
-      setPages(quote.pages || "4");
+      const catStr = (quote.category || "").toLowerCase();
+      const defaultPages = catStr.includes("flat") || catStr.includes("folded") ? "2" : "4";
+      setPages(quote.pages || defaultPages);
     }
   }, [quote]);
 
@@ -87,6 +98,7 @@ export default function DesignOverviewPage() {
   const handleConfirm = () => {
     if (template) {
       setCurrentStep(2); // Set to step 2 (Customize)
+      resetEditor(); // Clear previous pages to force a fresh load
       
       if (quote) {
         setQuote({

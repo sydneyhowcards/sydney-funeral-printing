@@ -21,21 +21,11 @@ export function TopMenuBar({ onSave, onExport, onImport, onDownloadPDF, onClear,
 
   useEffect(() => {
     if (typeof window !== "undefined") {
+      const orderNumber = localStorage.getItem("admin_editing_order_number");
       const orderId = localStorage.getItem("admin_editing_order_id");
-      if (orderId) {
-        try {
-          const stored = localStorage.getItem("sfp_orders");
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            const order = parsed.find((o: any) => o.id === orderId);
-            if (order) {
-              setEditingOrderId(order.orderNumber);
-              return;
-            }
-          }
-        } catch (e) {
-          console.error(e);
-        }
+      if (orderNumber) {
+        setEditingOrderId(orderNumber);
+      } else if (orderId) {
         setEditingOrderId(orderId);
       }
     }

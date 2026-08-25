@@ -35,12 +35,22 @@ const userSchema = new Schema<IUser, UserModal>(
     },
     status: {
       type: String,
-      enum: ['active', 'delete'],
+      enum: ['active', 'inactive', 'delete'],
       default: 'active',
     },
     verified: {
       type: Boolean,
       default: false,
+    },
+    phone: {
+      type: String,
+    },
+    shippingAddress: {
+      street: { type: String },
+      city: { type: String },
+      state: { type: String },
+      zipCode: { type: String },
+      country: { type: String },
     },
     authentication: {
       type: {

@@ -1,4 +1,5 @@
 import { Navbar } from "@/components/navbar";
+import { FloatingActions } from "@/components/FloatingActions";
 
 export default function MainLayout({
   children,
@@ -11,6 +12,7 @@ export default function MainLayout({
       <main className="min-h-screen">
         {children}
       </main>
+      <FloatingActions />
     </>
   );
 }

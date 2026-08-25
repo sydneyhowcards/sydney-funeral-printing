@@ -22,6 +22,7 @@ export default function CategoryTemplatesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedPages, setSelectedPages] = useState<string>("");
 
   useEffect(() => {
     const loadCategories = async () => {
@@ -69,9 +70,22 @@ export default function CategoryTemplatesPage() {
                         Manage design templates for {selectedCategoryData?.name || ""}.
                     </p>
                 </div>
-                <div className="ml-auto">
+                <div className="ml-auto flex items-center gap-2">
+                    {selectedCategoryData?.fields?.find(f => f.key === 'pages' || f.key === 'page') && (
+                      <select 
+                        className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
+                        id="admin-pages-select"
+                        value={selectedPages}
+                        onChange={(e) => setSelectedPages(e.target.value)}
+                      >
+                        <option value="">Default Pages</option>
+                        {selectedCategoryData.fields.find(f => f.key === 'pages' || f.key === 'page')?.values.map(v => (
+                          <option key={v} value={v}>{v} Pages</option>
+                        ))}
+                      </select>
+                    )}
                     <Button asChild>
-                        <Link href={`/admin/admin-editor-v2?category=${encodeURIComponent(selectedCategoryData?.name || '')}&categoryId=${categoryId}`}>
+                        <Link id="add-template-link" href={`/admin/admin-editor-v2?category=${encodeURIComponent(selectedCategoryData?.name || '')}&categoryId=${categoryId}${selectedPages ? `&pages=${selectedPages}` : ''}`}>
                             <IconPlus className="mr-2 h-4 w-4" /> Add Template
                         </Link>
                     </Button>
@@ -120,7 +134,7 @@ export default function CategoryTemplatesPage() {
                     <div className="col-span-full flex flex-col items-center justify-center h-64 text-muted-foreground border-2 border-dashed rounded-lg">
                         <p>No templates found for this category.</p>
                         <Button variant="link" asChild>
-                            <Link href={`/admin/admin-editor-v2?category=${encodeURIComponent(selectedCategoryData?.name || '')}&categoryId=${categoryId}`}>Add your first template</Link>
+                            <Link href={`/admin/admin-editor-v2?category=${encodeURIComponent(selectedCategoryData?.name || '')}&categoryId=${categoryId}${selectedPages ? `&pages=${selectedPages}` : ''}`}>Add your first template</Link>
                         </Button>
                     </div>
                 )}

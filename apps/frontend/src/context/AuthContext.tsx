@@ -3,6 +3,8 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 
+import { getApiUrl } from "@/lib/api-url";
+
 interface UserPayload {
   id: string;
   role: string;
@@ -27,10 +29,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
   const pathname = usePathname();
-
-  const getApiUrl = () => {
-    return process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api/v1";
-  };
 
   const parseJwt = (token: string) => {
     try {

@@ -13,6 +13,7 @@ const validateRequest =
       });
       next();
     } catch (error) {
+      console.log('Zod validation error details:', error);
       next(error);
     }
   };

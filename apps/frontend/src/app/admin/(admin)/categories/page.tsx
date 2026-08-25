@@ -2,7 +2,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { fetchCategories, createCategory, updateCategory, deleteCategory, Category } from "@/lib/categories-store";
+import { fetchCategories, fetchSingleCategory, createCategory, updateCategory, deleteCategory, Category } from "@/lib/categories-store";
+import { uploadMedia } from "@/lib/media-client";
+import { toast } from "react-hot-toast";
 import {
   Table,
   TableBody,
@@ -53,6 +55,16 @@ export default function CategoriesPage() {
 
   const [isLoading, setIsLoading] = useState(true);
 
+  // Fallback list of hardcoded names/slugs to protect core categories
+  const CORE_CATEGORY_NAMES = ["Booklets", "Folded A5 Cards", "Flat A5 Cards", "Bookmarks"];
+
+  const isFixedCategory = (category: Category | Partial<Category> | null | undefined): boolean => {
+    if (!category) return false;
+    const slugMatch = category.slug && ["booklets", "folded-a5-cards", "flat-a5-cards", "bookmarks"].includes(category.slug.toLowerCase());
+    const nameMatch = CORE_CATEGORY_NAMES.some(name => category.name?.includes(name));
+    return !!slugMatch || !!nameMatch;
+  };
+
   const loadData = async () => {
     setIsLoading(true);
     const data = await fetchCategories();
@@ -65,6 +77,11 @@ export default function CategoriesPage() {
   }, []);
 
   const handleDelete = async (id: string) => {
+    const category = categories.find(c => c.id === id);
+    if (isFixedCategory(category)) {
+      alert("This is a core category and cannot be deleted.");
+      return;
+    }
     if (confirm("Are you sure you want to delete this category?")) {
       const success = await deleteCategory(id);
       if (success) {
@@ -75,10 +92,15 @@ export default function CategoriesPage() {
     }
   };
 
-  const handleEdit = (category: Category) => {
+  const handleEdit = async (category: Category) => {
     setCurrentCategory(JSON.parse(JSON.stringify(category))); // Deep copy
     setIsEditing(true);
     setIsDialogOpen(true);
+
+    const fullCat = await fetchSingleCategory(category.id);
+    if (fullCat) {
+      setCurrentCategory(JSON.parse(JSON.stringify(fullCat)));
+    }
   };
 
   const handleAdd = () => {
@@ -101,6 +123,15 @@ export default function CategoriesPage() {
       ],
       pricing: { type: "table", prices: {} },
       slug: "",
+      editorConfig: {
+        canvasWidth: 595.3,
+        canvasHeight: 841.9,
+        initialPageCount: 4,
+        canAddPages: true,
+        canDeletePages: true,
+        minPages: 2,
+      },
+      position: 0,
     });
     setIsEditing(false);
     setIsDialogOpen(true);
@@ -188,35 +219,34 @@ export default function CategoriesPage() {
     setCurrentCategory({ ...currentCategory, fields });
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const imageUrl = event.target?.result as string;
-        setCurrentCategory({ ...currentCategory, image: imageUrl });
-      };
-      reader.readAsDataURL(file);
+      try {
+        const media = await uploadMedia(file);
+        setCurrentCategory({ ...currentCategory, image: media.url });
+        toast.success("Image uploaded successfully");
+      } catch (error) {
+        console.error(error);
+        toast.error("Failed to upload image");
+      }
     }
   };
 
-  const handleMultipleImagesUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleMultipleImagesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files && files.length > 0) {
-      const promises = Array.from(files).map((file) => {
-        return new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = (event) => {
-            resolve(event.target?.result as string);
-          };
-          reader.readAsDataURL(file);
-        });
-      });
-
-      Promise.all(promises).then((newImages) => {
+      try {
+        const promises = Array.from(files).map((file) => uploadMedia(file));
+        const uploadedMedias = await Promise.all(promises);
+        const newImages = uploadedMedias.map(media => media.url);
         const existingImages = currentCategory.images || [];
         setCurrentCategory({ ...currentCategory, images: [...existingImages, ...newImages] });
-      });
+        toast.success("Images uploaded successfully");
+      } catch (error) {
+        console.error(error);
+        toast.error("Failed to upload images");
+      }
     }
   };
 
@@ -294,6 +324,9 @@ export default function CategoriesPage() {
                 )}
                 <div className="absolute bottom-0 left-0 right-0 bg-[#0070c0]/95 backdrop-blur-sm text-white py-3 shadow-inner text-center text-xs font-bold tracking-wide">
                   {category.name}
+                  {isFixedCategory(category) && (
+                    <span className="ml-2 bg-amber-500 text-white px-1.5 py-0.5 rounded text-[9px] uppercase tracking-widest align-middle shadow-sm">CORE</span>
+                  )}
                 </div>
                 
                 {/* Overlay actions on hover */}
@@ -305,14 +338,16 @@ export default function CategoriesPage() {
                   >
                     <IconEdit className="h-3.5 w-3.5" /> Edit
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    className="font-bold rounded-lg shadow-lg flex items-center gap-1.5"
-                    onClick={() => handleDelete(category.id)}
-                  >
-                    <IconTrash className="h-3.5 w-3.5" /> Delete
-                  </Button>
+                  {!isFixedCategory(category) && (
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      className="font-bold rounded-lg shadow-lg flex items-center gap-1.5"
+                      onClick={() => handleDelete(category.id)}
+                    >
+                      <IconTrash className="h-3.5 w-3.5" /> Delete
+                    </Button>
+                  )}
                 </div>
               </div>
               <div className="mt-4 text-center w-full">
@@ -344,6 +379,7 @@ export default function CategoriesPage() {
             <TableHeader className="bg-blue-50/50">
               <TableRow>
                 <TableHead className="w-20 font-bold text-[#1C75BC]">Image</TableHead>
+                <TableHead className="w-20 font-bold text-[#1C75BC]">Position</TableHead>
                 <TableHead className="font-bold text-[#1C75BC]">Name</TableHead>
                 <TableHead className="font-bold text-[#1C75BC]">Slug / Route</TableHead>
                 <TableHead className="font-bold text-[#1C75BC]">Description</TableHead>
@@ -369,7 +405,13 @@ export default function CategoriesPage() {
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="font-semibold text-gray-800">{category.name}</TableCell>
+                  <TableCell className="font-semibold text-gray-800">{category.position ?? 0}</TableCell>
+                  <TableCell className="font-semibold text-gray-800">
+                    {category.name}
+                    {isFixedCategory(category) && (
+                      <span className="ml-2 bg-amber-100 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider align-middle">CORE</span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-xs text-gray-500 font-mono">{category.slug || "n/a"}</TableCell>
                   <TableCell className="max-w-md truncate text-gray-500 text-xs">
                     {category.description}
@@ -384,14 +426,16 @@ export default function CategoriesPage() {
                       >
                         <IconEdit className="h-4 w-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-gray-500 hover:text-red-600"
-                        onClick={() => handleDelete(category.id)}
-                      >
-                        <IconTrash className="h-4 w-4" />
-                      </Button>
+                      {!isFixedCategory(category) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-gray-500 hover:text-red-600"
+                          onClick={() => handleDelete(category.id)}
+                        >
+                          <IconTrash className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -410,11 +454,17 @@ export default function CategoriesPage() {
             <DialogDescription className="text-xs">
               Customize how this category renders visual previews, description details, specifications, card layouts, options, and prices.
             </DialogDescription>
+            {isFixedCategory(currentCategory) && (
+              <div className="mt-2 text-sm font-bold text-amber-600 bg-amber-50 p-2 rounded border border-amber-200">
+                This is a core category. You can edit basic details and pricing, but Customer Input Fields are locked to ensure system logic remains intact.
+              </div>
+            )}
           </DialogHeader>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 py-4 overflow-y-auto flex-1 pr-2">
             {/* Form Fields Section */}
             <div className="lg:col-span-7 space-y-6">
+              <div className="space-y-6">
               {/* Basic Details */}
               <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
                 <h3 className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider border-b pb-1.5 flex items-center gap-1.5">
@@ -456,6 +506,21 @@ export default function CategoriesPage() {
                       id="edit-id"
                       disabled
                       value={currentCategory.id || ""}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-position" className="text-xs font-bold text-gray-700">Position (Order)</Label>
+                    <Input
+                      id="edit-position"
+                      type="number"
+                      placeholder="e.g. 1"
+                      value={currentCategory.position ?? 0}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          position: parseInt(e.target.value) || 0,
+                        })
+                      }
                     />
                   </div>
                   <div className="space-y-2 col-span-2">
@@ -668,6 +733,42 @@ export default function CategoriesPage() {
                 </h3>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   <div className="space-y-2">
+                    <Label className="text-xs font-bold text-gray-700">Canvas Width (mm)</Label>
+                    <Input
+                      type="number"
+                      placeholder="e.g. 148"
+                      step="0.1"
+                      value={currentCategory.editorConfig?.canvasWidth ? Math.round(currentCategory.editorConfig.canvasWidth / 2.8346456693 * 10) / 10 : ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          editorConfig: {
+                            ...currentCategory.editorConfig,
+                            canvasWidth: parseFloat(e.target.value) ? parseFloat(e.target.value) * 2.8346456693 : undefined,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold text-gray-700">Canvas Height (mm)</Label>
+                    <Input
+                      type="number"
+                      placeholder="e.g. 210"
+                      step="0.1"
+                      value={currentCategory.editorConfig?.canvasHeight ? Math.round(currentCategory.editorConfig.canvasHeight / 2.8346456693 * 10) / 10 : ""}
+                      onChange={(e) =>
+                        setCurrentCategory({
+                          ...currentCategory,
+                          editorConfig: {
+                            ...currentCategory.editorConfig,
+                            canvasHeight: parseFloat(e.target.value) ? parseFloat(e.target.value) * 2.8346456693 : undefined,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
                     <Label className="text-xs font-bold text-gray-700">Initial Page Count</Label>
                     <Input
                       type="number"
@@ -742,8 +843,10 @@ export default function CategoriesPage() {
                 </div>
               </div>
 
+              </div>
+
               {/* Input Fields Selection */}
-              <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
+              <div className={isFixedCategory(currentCategory) ? "pointer-events-none opacity-50 space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100" : "space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100"}>
                 <div className="flex justify-between items-center border-b pb-1.5">
                   <h3 className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider flex items-center gap-1.5">
                     <span className="w-1.5 h-3.5 bg-[#1C75BC] rounded-full inline-block"></span>

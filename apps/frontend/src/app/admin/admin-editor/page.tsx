@@ -83,23 +83,17 @@ export default function Page() {
 
     // Check if we are editing an order design
     const editingOrderId = typeof window !== "undefined" ? localStorage.getItem("admin_editing_order_id") : null;
-    if (editingOrderId) {
+    const editingDesignId = typeof window !== "undefined" ? localStorage.getItem("admin_editing_design_id") : null;
+    if (editingOrderId && editingDesignId) {
       try {
-        const orders = getOrders();
-        const updatedOrders = orders.map((o) => {
-          if (o.id === editingOrderId) {
-            return {
-              ...o,
-              designData: pages,
-              bleed,
-              unit,
-            };
-          }
-          return o;
+        const { updateUserDesign } = await import("@/lib/user-designs-api");
+        await updateUserDesign(editingDesignId, {
+          pages,
+          bleed,
         });
-        saveOrders(updatedOrders);
         alert("Order design saved successfully!");
         localStorage.removeItem("admin_editing_order_id");
+        localStorage.removeItem("admin_editing_design_id");
         localStorage.removeItem("admin_editor_design");
         router.push("/admin/orders");
         return;

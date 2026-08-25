@@ -9,24 +9,27 @@ export interface CategoryEditorConfig {
   canAddPages: boolean;
   canDeletePages: boolean;
   minPages: number;
+  /** If set, pages are added/removed in chunks of this size (e.g. 4 for booklets) */
+  pageIncrement?: number;
 }
 
 // Points = mm * 2.8346456693
-// A5 (148x210mm) = 419.5 x 595.3 pts
-// Bookmark (55x200mm) = 155.9 x 566.9 pts
-const A5_WIDTH = 419.5;
-const A5_HEIGHT = 595.3;
+// A5 (148x210mm) = 419.53 x 595.28 pts
+// Bookmark (50x210mm) = 141.73 x 595.28 pts
+const A5_WIDTH = 419.5275590564;
+const A5_HEIGHT = 595.275590553;
 
 export const CATEGORY_CONFIGS: Record<string, CategoryEditorConfig> = {
   "cat-001": {
     id: "cat-001",
-    name: "A5 Booklets / Order of Ceremony",
+    name: "Booklets",
     canvasWidth: A5_WIDTH,
     canvasHeight: A5_HEIGHT,
-    initialPageCount: 3,
+    initialPageCount: 4,
     canAddPages: true,
     canDeletePages: true,
-    minPages: 3,
+    minPages: 4,
+    pageIncrement: 4,
   },
   "cat-002": {
     id: "cat-002",
@@ -51,14 +54,15 @@ export const CATEGORY_CONFIGS: Record<string, CategoryEditorConfig> = {
   "cat-004": {
     id: "cat-004",
     name: "Bookmarks",
-    canvasWidth: 155.9,
-    canvasHeight: 566.9,
+    canvasWidth: 141.732283465,
+    canvasHeight: A5_HEIGHT,
     initialPageCount: 2,
     canAddPages: false,
     canDeletePages: false,
     minPages: 2,
   },
 };
+
 
 
 export function getCategoryConfig(categoryId: string | null): CategoryEditorConfig | null {
@@ -74,7 +78,8 @@ export async function getCategoryConfigAsync(categoryId: string | null): Promise
     const cat = categories.find(c => c.id === categoryId);
     
     if (cat && cat.editorConfig) {
-      // Merge with default A5 dimensions if they are missing
+      // Merge DB config with hardcoded fallback (for fields like pageIncrement not stored in DB)
+      const fallback = CATEGORY_CONFIGS[categoryId];
       return {
         id: cat.id,
         name: cat.name,
@@ -84,6 +89,7 @@ export async function getCategoryConfigAsync(categoryId: string | null): Promise
         canAddPages: cat.editorConfig.canAddPages ?? false,
         canDeletePages: cat.editorConfig.canDeletePages ?? false,
         minPages: cat.editorConfig.minPages || 2,
+        pageIncrement: fallback?.pageIncrement,
       };
     }
   } catch (error) {

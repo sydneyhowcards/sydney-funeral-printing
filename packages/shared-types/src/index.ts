@@ -35,10 +35,12 @@ export interface ICategoryBase {
     minPages?: number;
   };
   slug?: string;
+  position?: number;
 }
 
 export enum USER_ROLES {
   SUPER_ADMIN = 'SUPER_ADMIN',
   ADMIN = 'ADMIN',
+  EDITOR = 'EDITOR',
   USER = 'USER',
 }

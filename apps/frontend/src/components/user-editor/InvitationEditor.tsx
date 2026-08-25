@@ -1,8 +1,40 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
+import { useAuth } from "@/context/AuthContext";
+import { getTemplateIndex } from "@/lib/template-storage";
+import { saveUserDesign, updateUserDesign } from "@/lib/user-designs-api";
+import { addToCart } from "@/lib/cart-api";
 import type { TemplateDesign } from "@/lib/template-storage";
 import { categoriesData } from "@/lib/categoriesData";
+
+const getCategoryData = (categoryId?: string, categoryName?: string) => {
+  if (!categoryId && !categoryName) return undefined;
+  
+  let cat = categoriesData.find(c => c.id === categoryId) || 
+            categoriesData.find(c => c.name === categoryName);
+            
+  if (cat) return cat;
+  
+  const id = categoryId || "";
+  const name = (categoryName || "").toLowerCase();
+  
+  if (id === "cat-174" || name.includes("booklet")) {
+    return categoriesData.find(c => c.id === "cat-001");
+  }
+  if (id === "cat-916" || name.includes("folded")) {
+    return categoriesData.find(c => c.id === "cat-002");
+  }
+  if (id === "cat-357" || name.includes("flat")) {
+    return categoriesData.find(c => c.id === "cat-003");
+  }
+  if (id === "cat-375" || name.includes("bookmark")) {
+    return categoriesData.find(c => c.id === "cat-004");
+  }
+  
+  return undefined;
+};
+
 import { addOrder } from "@/lib/orders-store";
 import { uploadMedia } from "@/lib/media-client";
 import { toast } from "react-hot-toast";
@@ -50,6 +82,7 @@ import {
   Settings2,
   Sparkles,
   Download,
+  Edit,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -95,10 +128,12 @@ interface InvitationEditorProps {
   initialCategoryId?: string;
   /** The current design ID (even if not saved yet) */
   designId?: string;
+  isUserDesign?: boolean;
 }
 
-export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCategory, initialCategoryId, designId }: InvitationEditorProps) {
+export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCategory, initialCategoryId, designId, isUserDesign }: InvitationEditorProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const {
     currentStep,
     setCurrentStep,
@@ -128,20 +163,44 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const [categoryConfig, setCategoryConfig] = useState<any>(null);
 
   useEffect(() => {
-    import("@/lib/category-config").then(async (mod) => {
-      const config = await mod.getCategoryConfigAsync(initialCategoryId || null);
+    async function loadConfig() {
+      const targetCategoryId = template?.categoryId || initialCategoryId;
+      if (!targetCategoryId) return;
+      const mod = await import("@/lib/category-config");
+      const config = await mod.getCategoryConfigAsync(targetCategoryId || null);
       if (config) {
         setCategoryConfig(config);
       }
-    });
-  }, [initialCategoryId]);
+    }
+    loadConfig();
+  }, [initialCategoryId, template?.categoryId]);
 
 
   // Track whether we loaded from a template (so sync effect can behave differently)
   const templateLoadedRef = useRef(false);
 
   const [loading, setLoading] = useState(true);
-  const [saveStatus, setSaveStatus] = useState<"Save" | "Saving..." | "Saved">("Save");
+
+  const handlePageChange = (newId: number) => {
+    if (currentPage && canvasInstances[currentPage]) {
+      const activeCanvas = canvasInstances[currentPage];
+      const json = (activeCanvas as any).toJSON([
+        "id", "name", "selectable", "lockMovementX", "lockMovementY",
+        "lockRotation", "lockScalingX", "lockScalingY", "lockUniScaling",
+        "hasControls", "hasBorders", "hoverCursor", "moveCursor",
+        "fontFamily", "fontWeight", "fontSize", "textAlign",
+        "textDecoration", "fontStyle", "fill", "stroke", "strokeWidth",
+        "shadow", "opacity", "clipPath", "absolutePositioned",
+        "customType", "src", "filters",
+      ]);
+      setPages((prev) => prev.map((p) => (p.id === currentPage ? { ...p, canvasData: json } : p)));
+    }
+    setCurrentPage(newId);
+  };
+
+  const [activeDesignId, setActiveDesignId] = useState<string | undefined>(designId);
+  const [activeIsUserDesign, setActiveIsUserDesign] = useState<boolean>(!!isUserDesign);
+  const [saveStatus, setSaveStatus] = useState<"Save" | "Saving..." | "Saved" | "Auto-saving..." | "Saved ✓">("Save");
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const initialLoadRef = useRef(true);
 
@@ -154,36 +213,99 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     setHasUnsavedChanges(true);
   }, [pages, selectedBackground, bleed, unit, loading]);
 
-  const handleManualSave = async () => {
-    setSaveStatus("Saving...");
+  const tempDesignIdRef = useRef("session-" + Math.random().toString(36).substr(2, 9));
 
-    // Force sync the current canvas to ensure latest edits are captured
-    let updatedPages = pages;
-    const canvas = canvasInstances[currentPage];
-    if (canvas) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const newCanvasJson = (canvas as any).toJSON(["id"]);
-      updatedPages = pages.map(p => {
-        if (p.id === currentPage) {
-          return { ...p, canvasData: newCanvasJson };
-        }
-        return p;
-      });
-      // also update state so next renders have it
-      setPages(updatedPages);
-      saveToHistory(updatedPages);
-    }
-
+  const handleAddToCart = async (isBuyNow = false) => {
+    if (!user) return;
     try {
-      await saveProject(updatedPages);
-      setHasUnsavedChanges(false);
-    } catch (e) {
-      console.error(e);
+      const updatedPages = syncAllPagesData();
+
+      const sanitizedPages = updatedPages.map((p, index) => ({
+        ...p,
+        name: p.name || `Page ${index + 1}`,
+        canvasData: p.canvasData || { version: "5.3.0", objects: [] },
+      }));
+
+      // Generate & Upload Thumbnail for cart item
+      const firstPageThumb = pages.length > 0 ? pageThumbnails[pages[0].id] : undefined;
+      let uploadedThumbnailUrl = template?.thumbnailUrl || "";
+      if (firstPageThumb) {
+        try {
+          const base64ToBlob = (base64Data: string, contentType = "image/png") => {
+            const sliceSize = 1024;
+            const byteCharacters = atob(base64Data.split(",")[1]);
+            const byteArrays = [];
+            for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
+              const slice = byteCharacters.slice(offset, offset + sliceSize);
+              const byteNumbers = new Array(slice.length);
+              for (let i = 0; i < slice.length; i++) {
+                byteNumbers[i] = slice.charCodeAt(i);
+              }
+              const byteArray = new Uint8Array(byteNumbers);
+              byteArrays.push(byteArray);
+            }
+            return new Blob(byteArrays, { type: contentType });
+          };
+          const blob = base64ToBlob(firstPageThumb);
+          const file = new File([blob], `design-thumb-${Date.now()}.png`, { type: "image/png" });
+          const uploadRes = await uploadMedia(file);
+          if (uploadRes?.url) {
+            uploadedThumbnailUrl = uploadRes.url;
+          }
+        } catch (err) {
+          console.error("Failed to generate/upload thumbnail for cart:", err);
+        }
+      }
+
+      const data = {
+        title: userDesignTitle,
+        category: categoryConfig?.name || initialCategory || "",
+        categoryId: categoryConfig?.id || initialCategoryId || "",
+        pages: sanitizedPages,
+        thumbnailUrl: uploadedThumbnailUrl,
+        tempDesignId: tempDesignIdRef.current,
+      };
+
+      let designResult;
+      if (activeIsUserDesign && activeDesignId) {
+        designResult = await updateUserDesign(activeDesignId, data);
+      } else {
+        designResult = await saveUserDesign(data);
+        if (designResult?.data?._id) {
+          setActiveDesignId(designResult.data._id);
+          setActiveIsUserDesign(true);
+        }
+      }
+
+      if (designResult?.data?._id) {
+        const selectedQty = quote?.qty ? parseInt(quote.qty) : 100;
+        const rawPriceStr = quote?.price ? quote.price.replace(/[^0-9.]/g, "") : "0";
+        const selectedPrice = parseFloat(rawPriceStr) || 0;
+        const unitPrice = selectedQty > 0 ? selectedPrice / selectedQty : selectedPrice;
+
+        await addToCart({
+          designId: designResult.data._id,
+          quantity: selectedQty,
+          price: unitPrice,
+        });
+        
+        toast.success("Added to cart!");
+        if (isBuyNow) {
+          router.push("/checkout?buyNow=true");
+        } else {
+          router.push("/cart");
+        }
+      }
+    } catch (e: any) {
+      console.error("Error adding design to cart:", e);
+      if (e.message === "Session Expired") {
+        localStorage.removeItem("sfp-access-token");
+        toast.error("Session expired. Please log in again to add to cart.");
+        router.push("/login");
+      } else {
+        toast.error(e.message || "Failed to add to cart");
+      }
     }
-    setSaveStatus("Saved");
-    setTimeout(() => {
-      setSaveStatus("Save");
-    }, 2000);
   };
 
   useEffect(() => {
@@ -208,8 +330,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const [expiry, setExpiry] = useState("");
   const [cvv, setCvv] = useState("");
 
-  // Admin Save Template State
+
   const [adminTemplateTitle, setAdminTemplateTitle] = useState(template?.title || "Untitled Template");
+  const [adminTemplateCustomThumbnail, setAdminTemplateCustomThumbnail] = useState<string | undefined>(undefined);
+  const [userDesignTitle, setUserDesignTitle] = useState(template?.title || "My Design");
   const [adminTemplateDescription, setAdminTemplateDescription] = useState(template?.description || "");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [adminTemplateIsPublic, setAdminTemplateIsPublic] = useState((template as any)?.isPublic ?? true);
@@ -218,6 +342,33 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const [isPurchasing, setIsPurchasing] = useState(false);
 
   const [showBleedGuides, setShowBleedGuides] = useState(true);
+
+  // Auto-update price when pages change for Booklets
+  useEffect(() => {
+    if (template?.categoryId === "cat-174" || template?.category?.toLowerCase().includes("booklet") || initialCategory?.toLowerCase().includes("booklet")) {
+      const catData = getCategoryData(template?.categoryId || initialCategoryId, template?.category || initialCategory);
+      if (catData && ((catData as any)?.id === "cat-001" || (catData as any)?.id === "cat-174" || (catData as any)?.slug === "booklets") && catData.pricing?.prices) {
+        const pagesStr = pages.length.toString();
+        const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
+        if (pagePrices) {
+          const currentQty = quote?.qty || "100";
+          const newPrice = pagePrices[currentQty] || 0;
+          const newPriceStr = `$${newPrice.toFixed(2)}`;
+          if (!quote || quote.price !== newPriceStr || quote.pages !== pagesStr) {
+            setQuote(prev => ({
+              ...(prev || {
+                category: template?.category || initialCategory || "Booklets",
+                categoryId: template?.categoryId || initialCategoryId || "cat-001",
+                qty: currentQty
+              }),
+              pages: pagesStr, 
+              price: newPriceStr 
+            }));
+          }
+        }
+      }
+    }
+  }, [pages.length, quote?.qty]);
   const [selectedElement, setSelectedElement] = useState<string | null>(null);
   const [canvasInstances, setCanvasInstances] = useState<
     Record<number, fabric.Canvas>
@@ -243,6 +394,114 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const [mountedPages, setMountedPages] = useState<Set<number>>(new Set());
   // Cache page thumbnails so they show even for unmounted pages
   const [pageThumbnails, setPageThumbnails] = useState<Record<number, string>>({});
+
+  const syncAllPagesData = useCallback((): Page[] => {
+    const updated = pages.map((p, index) => {
+      const canvas = canvasInstances[p.id];
+      const canvasData = canvas && !(canvas as any).destroyed
+        ? (canvas as any).toJSON(["id"])
+        : p.canvasData || { version: "5.3.0", objects: [] };
+      return {
+        ...p,
+        name: p.name || `Page ${index + 1}`,
+        canvasData,
+      };
+    });
+    setPages(updated);
+    return updated;
+  }, [pages, canvasInstances]);
+
+  // Auto-Save Effect (Removed per request)
+  // useEffect(() => {
+  //   // auto save logic was here
+  // }, [pages, selectedBackground, bleed, unit, user, isAdminMode, loading]);
+
+  const handleManualSave = async () => {
+    setSaveStatus("Saving...");
+
+    const updatedPages = syncAllPagesData();
+
+    try {
+      // Ensure all pages have required fields before saving
+      const sanitizedPages = updatedPages.map((p, index) => ({
+        ...p,
+        name: p.name || `Page ${index + 1}`,
+        canvasData: p.canvasData || { version: "5.3.0", objects: [] },
+      }));
+
+      // Generate & Upload Thumbnail
+      const firstPageThumb = pages.length > 0 ? pageThumbnails[pages[0].id] : undefined;
+      let uploadedThumbnailUrl = template?.thumbnailUrl || "";
+      if (firstPageThumb) {
+        try {
+          const base64ToBlob = (base64Data: string, contentType = "image/png") => {
+            const sliceSize = 1024;
+            const byteCharacters = atob(base64Data.split(",")[1]);
+            const byteArrays = [];
+            for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
+              const slice = byteCharacters.slice(offset, offset + sliceSize);
+              const byteNumbers = new Array(slice.length);
+              for (let i = 0; i < slice.length; i++) {
+                byteNumbers[i] = slice.charCodeAt(i);
+              }
+              const byteArray = new Uint8Array(byteNumbers);
+              byteArrays.push(byteArray);
+            }
+            return new Blob(byteArrays, { type: contentType });
+          };
+          const blob = base64ToBlob(firstPageThumb);
+          const file = new File([blob], `design-thumb-${Date.now()}.png`, { type: "image/png" });
+          const uploadRes = await uploadMedia(file);
+          if (uploadRes?.url) {
+            uploadedThumbnailUrl = uploadRes.url;
+          }
+        } catch (err) {
+          console.error("Failed to generate/upload thumbnail:", err);
+        }
+      }
+
+      const data = {
+        title: userDesignTitle,
+        category: categoryConfig?.name || initialCategory || "",
+        categoryId: categoryConfig?.id || initialCategoryId || "",
+        pages: sanitizedPages,
+        canvasSize: { width: 595.28, height: 841.89 },
+        bleed: bleed,
+        finalSize: { width: 595.28, height: 841.89 },
+        thumbnailUrl: uploadedThumbnailUrl,
+        tempDesignId: tempDesignIdRef.current,
+      };
+
+      if (activeIsUserDesign && activeDesignId) {
+        await updateUserDesign(activeDesignId, data);
+        toast.success("Design updated successfully!");
+        router.push("/my-designs");
+        return;
+      } else {
+        const result = await saveUserDesign(data);
+        if (result?.data?._id) {
+          setActiveDesignId(result.data._id);
+          setActiveIsUserDesign(true);
+        }
+        toast.success("Design saved successfully!");
+        router.push("/my-designs");
+        return; // exit early since we are redirecting
+      }
+    } catch (e: any) {
+      console.error("Error saving user design:", e);
+      if (e.message === "Session Expired") {
+        localStorage.removeItem("sfp-access-token");
+        toast.error("Session expired. Please log in again to save your design.");
+        router.push("/login");
+      } else {
+        toast.error(e.message || "Failed to save design");
+      }
+    }
+    setSaveStatus("Saved");
+    setTimeout(() => {
+      setSaveStatus("Save");
+    }, 2000);
+  };
 
   const handleZoomIn = useCallback(() => {
     setZoom((prev) => Math.min(prev + 0.1, 5));
@@ -820,36 +1079,55 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   };
 
   const handleAddPage = () => {
-    if (isAdminMode && categoryConfig && !categoryConfig.canAddPages) return;
+    if (categoryConfig && !categoryConfig.canAddPages) return;
 
-    const newId =
-      pages.length > 0 ? Math.max(...pages.map((p) => p.id)) + 1 : 1;
+    const increment = categoryConfig?.pageIncrement || 1;
+    const baseId = Date.now();
     const firstPage = pages[0] || {};
-    const newPage = {
-      id: newId,
+    const width = categoryConfig ? categoryConfig.canvasWidth : (firstPage.width || 595.3);
+    const height = categoryConfig ? categoryConfig.canvasHeight : (firstPage.height || 841.9);
+
+    const newPages = Array.from({ length: increment }).map((_, i) => ({
+      id: baseId + i,
       elements: [],
       backgroundColor: "#ffffff",
-      width: isAdminMode && categoryConfig ? categoryConfig.canvasWidth : (firstPage.width || 595.3),
-      height: isAdminMode && categoryConfig ? categoryConfig.canvasHeight : (firstPage.height || 841.9),
-    };
-    const updated = [...pages, newPage];
+      width,
+      height,
+    }));
+
+    const updated = [...pages, ...newPages];
     setPages(updated);
-    setCurrentPage(newId);
+    setCurrentPage(newPages[0].id);
     saveToHistory(updated);
   };
 
   const handleRemovePage = (id: number) => {
     if (pages.length <= 1) return;
-    if (isAdminMode && categoryConfig) {
+    if (categoryConfig) {
       if (!categoryConfig.canDeletePages) return;
       if (pages.length <= categoryConfig.minPages) return;
     }
 
-    const updated = pages.filter((p) => p.id !== id);
+    const index = pages.findIndex((p) => p.id === id);
+    if (index === -1) return;
+
+    const increment = categoryConfig?.pageIncrement || 1;
+    
+    if (pages.length - increment < (categoryConfig?.minPages || 1)) return;
+
+    // Find the start index of the chunk this page belongs to
+    const chunkStart = Math.floor(index / increment) * increment;
+    
+    const updated = [...pages];
+    updated.splice(chunkStart, increment);
+    
     setPages(updated);
-    if (currentPage === id) {
+    
+    // If the currently viewed page was in the deleted chunk, switch to page 1
+    if (updated.length > 0 && !updated.some(p => p.id === currentPage)) {
       setCurrentPage(updated[0].id);
     }
+    
     saveToHistory(updated);
   };
 
@@ -1319,15 +1597,46 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         };
       });
 
-      if (initializedPages.length > 0) {
-        // Prevent EditorContext's async init from overwriting our pages
+      let finalPages = [...initializedPages];
+
+      // If loading an admin template (not a saved user design) and we have a quote specifying pages
+      // Admin should not be restricted by quote when creating a template.
+      if (!isAdminMode && !(template as any).isUserDesign && quote && quote.pages && categoryConfig?.canAddPages !== false) {
+        const parsedPages = parseInt(quote.pages, 10);
+        if (!isNaN(parsedPages) && parsedPages > 0 && parsedPages !== finalPages.length) {
+          if (parsedPages > finalPages.length) {
+            // Need to add pages. We can clone the dimensions of the last page but make it blank
+            const lastPage = finalPages[finalPages.length - 1];
+            const extraCount = parsedPages - finalPages.length;
+            
+            for (let i = 0; i < extraCount; i++) {
+              finalPages.push({
+                id: `page-${Date.now()}-${i}`,
+                width: lastPage?.width || 210,
+                height: lastPage?.height || 297,
+                backgroundColor: "#ffffff",
+                elements: [],
+                canvasData: null
+              });
+            }
+          } else if (parsedPages < finalPages.length) {
+            // Need to remove pages from the end
+            finalPages = finalPages.slice(0, parsedPages);
+          }
+        }
+      }
+
+      if (finalPages.length > 0) {
         markExternallyLoaded();
         templateLoadedRef.current = true;
+        if (!isAdminMode) {
+          setCurrentStep(2);
+        }
 
-        setPages(initializedPages);
-        setCurrentPage(initializedPages[0].id);
+        setPages(finalPages);
+        setCurrentPage(finalPages[0].id);
         setHistoryState({
-          history: [JSON.stringify(initializedPages)],
+          history: [JSON.stringify(finalPages)],
           index: 0,
         });
 
@@ -1337,10 +1646,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           let initialPrice = 0;
           const pagesStr = initializedPages.length.toString();
 
-          const catData = categoriesData.find(c => c.id === template.categoryId) || categoriesData.find(c => c.name === template.category);
+          const catData = getCategoryData(template.categoryId, template.category);
 
           if (catData && catData.pricing?.prices) {
-            if (catData.id === "cat-001") {
+            if ((catData as any).id === "cat-001" || (catData as any).id === "cat-174" || (catData as any).slug === "booklets") {
               const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
               if (pagePrices) initialPrice = pagePrices[defaultQty] || 0;
             } else {
@@ -1355,6 +1664,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             qty: defaultQty,
             price: `$${initialPrice.toFixed(2)}`
           });
+        } else if (quote && setQuote && parseInt(quote.pages || "0", 10) !== finalPages.length) {
+          // Sync quote pages with actual template pages if category doesn't allow adding pages
+          // or if they somehow fell out of sync
+          setQuote({
+            ...quote,
+            pages: finalPages.length.toString()
+          });
         }
       }
 
@@ -1362,8 +1678,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       return;
     }
 
-    // Initialize empty template for Admin mode if no template exists
-    if (isAdminMode && categoryConfig) {
+    // Initialize empty template if no template exists and we have a category config
+    if (categoryConfig && !templateLoadedRef.current) {
       // If we already have pages from localStorage, check if they match the category rules.
       // If they don't match (e.g. admin started a new design for a different category), overwrite.
       const mismatch = pages.length === 0 || pages.length < categoryConfig.minPages || Math.abs((pages[0]?.width || 0) - categoryConfig.canvasWidth) > 1.0;
@@ -1372,8 +1688,32 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       if (isNewProject || mismatch) {
         markExternallyLoaded();
         templateLoadedRef.current = true; // Pretend we loaded one so it doesn't try to fetch project.json
+        if (!isAdminMode) {
+          setCurrentStep(2);
+        }
 
-        const newPages = Array.from({ length: categoryConfig.initialPageCount }).map((_, i) => ({
+        let initialPages = categoryConfig.initialPageCount;
+        
+        // Only allow overriding pages if the category allows adding/removing pages
+        if (categoryConfig.canAddPages !== false) {
+          if (quote && quote.pages) {
+            const parsedPages = parseInt(quote.pages, 10);
+            if (!isNaN(parsedPages) && parsedPages > 0) {
+              initialPages = Math.max(categoryConfig.minPages, parsedPages);
+            }
+          } else if (typeof window !== "undefined") {
+            const urlParams = new URLSearchParams(window.location.search);
+            const pagesParam = urlParams.get("pages");
+            if (pagesParam) {
+              const parsedPages = parseInt(pagesParam, 10);
+              if (!isNaN(parsedPages) && parsedPages > 0) {
+                initialPages = Math.max(categoryConfig.minPages, parsedPages);
+              }
+            }
+          }
+        }
+
+        const newPages = Array.from({ length: initialPages }).map((_, i) => ({
           id: i + 1,
           elements: [],
           backgroundColor: "#ffffff",
@@ -1479,7 +1819,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       }
     };
 
-    if (isAdminMode && initialCategoryId && !categoryConfig) {
+    if (initialCategoryId && !categoryConfig) {
       // Wait for config to load before initializing
       return;
     }
@@ -1937,7 +2277,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     if (currentStep === 2) {
       const currentIndex = pages.findIndex((p) => p.id === currentPage);
       if (currentIndex < pages.length - 1) {
-        setCurrentPage(pages[currentIndex + 1].id);
+        handlePageChange(pages[currentIndex + 1].id);
         return;
       }
       setIsReviewMode(true);
@@ -1953,9 +2293,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     if (currentStep === 2) {
       const currentIndex = pages.findIndex((p) => p.id === currentPage);
       if (currentIndex > 0) {
-        setCurrentPage(pages[currentIndex - 1].id);
+        handlePageChange(pages[currentIndex - 1].id);
         return;
       }
+      
+      if (isUserDesign) {
+        router.push("/user-dashboard");
+        return;
+      }
+
       setCurrentStep(1);
       router.push("/select-design");
       return;
@@ -2432,8 +2778,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       { id: 3, label: "Add Content Upload Design" },
     ]
     : [
-      { id: 1, label: "Requirements" },
-      { id: 2, label: "Design" },
       { id: 3, label: "Edit Pages" },
       { id: 4, label: "Review" },
       { id: 5, label: "Checkout" },
@@ -2478,7 +2822,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const currentPageIndex = Math.max(0, pages.findIndex((p) => p.id === currentPage));
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#E8F1F8]">
+    <div className="min-h-screen w-full max-w-full min-w-0 flex flex-col bg-[#E8F1F8] overflow-x-hidden">
       {/* Stepper Header */}
       <div className="w-full bg-white border-b border-blue-100 py-4 px-6 shadow-sm z-50">
         <div className="max-w-[1400px] mx-auto flex items-center justify-between">
@@ -2488,7 +2832,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             {currentStep === 2 && !isReviewMode && (
               <Button
                 disabled={currentPageIndex <= 0}
-                onClick={() => setCurrentPage(pages[currentPageIndex - 1].id)}
+                onClick={() => handlePageChange(pages[currentPageIndex - 1].id)}
                 variant="outline"
                 className="border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
               >
@@ -2496,6 +2840,27 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               </Button>
             )}
           </div>
+
+          {/* User Design Title Input (Only when not in admin mode) */}
+          {!isAdminMode && (
+            <div className="flex ml-2 sm:ml-4 mr-auto items-center relative group">
+              <input 
+                type="text" 
+                value={userDesignTitle}
+                onChange={(e) => {
+                  setUserDesignTitle(e.target.value);
+                  setHasUnsavedChanges(true);
+                  if (saveStatus !== "Auto-saving..." && saveStatus !== "Saving...") {
+                    setSaveStatus("Save");
+                  }
+                }}
+                className="text-sm font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-md hover:border-[#1C75BC] focus:border-[#1C75BC] focus:bg-white focus:ring-2 focus:ring-blue-100 px-3 py-1.5 outline-none transition-all w-28 sm:w-32 focus:w-48 xl:w-48 xl:focus:w-64 text-ellipsis"
+                placeholder="Enter design name..."
+                title="Rename your design"
+              />
+              <Edit className="w-3.5 h-3.5 text-[#1C75BC] absolute right-2.5 pointer-events-none opacity-50 group-hover:opacity-100 transition-opacity" />
+            </div>
+          )}
 
           {/* Stepper */}
           <div className="flex-1 max-w-4xl flex items-center justify-between mx-4 overflow-x-auto no-scrollbar">
@@ -2524,7 +2889,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
                         </svg>
                       ) : (
-                        step.id
+                        idx + 1
                       )}
                     </div>
                     <div className="hidden md:block">
@@ -2557,7 +2922,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             {currentStep === 2 && !isReviewMode && (
               currentPageIndex < pages.length - 1 ? (
                 <Button
-                  onClick={() => setCurrentPage(pages[currentPageIndex + 1].id)}
+                  onClick={() => handlePageChange(pages[currentPageIndex + 1].id)}
                   className="bg-[#1C75BC] hover:bg-[#15609c] text-white flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
                 >
                   <span className="hidden sm:inline">Next</span> <ChevronRight className="w-4 h-4" />
@@ -2579,9 +2944,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               className="hidden sm:flex items-center gap-2 pl-2 sm:pl-4 border-l border-slate-200 hover:opacity-80 transition-opacity"
             >
               <div
-                className={`w-2 h-2 rounded-full ${saveStatus === "Saving..."
+                className={`w-2 h-2 rounded-full ${
+                  saveStatus === "Saving..." || saveStatus === "Auto-saving..."
                     ? "bg-amber-500 animate-pulse"
-                    : saveStatus === "Saved" || !hasUnsavedChanges
+                    : saveStatus === "Saved" || saveStatus === "Saved ✓" || !hasUnsavedChanges
                       ? "bg-emerald-500"
                       : "bg-rose-500"
                   }`}
@@ -2640,7 +3006,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                           isOpen={isImagePickerOpen}
                           onClose={() => setIsImagePickerOpen(false)}
                           onSelectImage={handleImageUpload}
-                          designId={designId || template?.id}
+                          designId={designId || template?.id || tempDesignIdRef.current}
                         />
                       </div>
                     ) : (
@@ -2662,91 +3028,93 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         <div style={{ display: isReviewMode ? 'none' : 'contents' }}>
 
           {/* Page Thumbnails */}
-          <div className="flex justify-center items-center gap-4 pt-4 pb-0 px-4 overflow-x-auto custom-scrollbar">
-            {pages.map((p, index) => {
-              const thumbSrc = pageThumbnails[p.id];
-              const isPageCompleted = (p.elements?.length || 0) > 0;
+          <div className="w-full min-w-0 overflow-x-auto custom-scrollbar">
+            <div className="flex items-center gap-4 pt-4 pb-2 px-4 w-fit mx-auto">
+              {pages.map((p, index) => {
+                const thumbSrc = pageThumbnails[p.id];
+                const isPageCompleted = (p.elements?.length || 0) > 0;
 
-              return (
-                <div
-                  key={p.id}
-                  className="text-center flex-shrink-0 group relative"
-                >
-                  <div className="absolute -top-2 left-0 right-0 flex justify-between px-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                    <button
-                      disabled={index === 0}
-                      onClick={() => handleMovePage(p.id, "left")}
-                      className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
-                    >
-                      <ChevronLeft className="w-3 h-3" />
-                    </button>
-                    <div className="flex gap-1">
-                      {pages.length > 1 && (!isAdminMode || !categoryConfig || (categoryConfig.canDeletePages && pages.length > categoryConfig.minPages)) && (
-                        <button
-                          onClick={() => handleRemovePage(p.id)}
-                          className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-red-400 hover:text-red-600"
-                        >
-                          <X className="w-2.5 h-2.5" />
-                        </button>
-                      )}
+                return (
+                  <div
+                    key={p.id}
+                    className="text-center flex-shrink-0 group relative"
+                  >
+                    <div className="absolute -top-2 left-0 right-0 flex justify-between px-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
                       <button
-                        disabled={index === pages.length - 1}
-                        onClick={() => handleMovePage(p.id, "right")}
+                        disabled={index === 0}
+                        onClick={() => handleMovePage(p.id, "left")}
                         className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
                       >
-                        <ChevronRight className="w-3 h-3" />
+                        <ChevronLeft className="w-3 h-3" />
                       </button>
+                      <div className="flex gap-1">
+                        {pages.length > 1 && (!categoryConfig || (categoryConfig.canDeletePages && pages.length > categoryConfig.minPages)) && (
+                          <button
+                            onClick={() => handleRemovePage(p.id)}
+                            className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-red-400 hover:text-red-600"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                        <button
+                          disabled={index === pages.length - 1}
+                          onClick={() => handleMovePage(p.id, "right")}
+                          className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
+                        >
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => handlePageChange(p.id)}
+                      className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${currentPage === p.id
+                          ? "border-blue-500 ring-2 ring-blue-500/20"
+                          : "border-gray-200 hover:border-blue-300"
+                        }`}
+                    >
+                      {thumbSrc ? (
+                        <img
+                          src={thumbSrc}
+                          alt={`Page ${p.id} preview`}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-slate-100 flex items-center justify-center">
+                          <div className="w-4 h-4 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+                        </div>
+                      )}
+                      {isPageCompleted && (
+                        <div className="absolute bottom-1 right-1 bg-emerald-500 text-white rounded-full p-0.5 shadow-sm z-20">
+                          <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                          </svg>
+                        </div>
+                      )}
+                    </button>
+                    <div
+                      className={`mt-1 text-[10px] font-medium ${currentPage === p.id ? "text-blue-500" : "text-gray-400"
+                        }`}
+                    >
+                      Page {index + 1}
                     </div>
                   </div>
+                );
+              })}
 
-                  <button
-                    onClick={() => setCurrentPage(p.id)}
-                    className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${currentPage === p.id
-                        ? "border-blue-500 ring-2 ring-blue-500/20"
-                        : "border-gray-200 hover:border-blue-300"
-                      }`}
-                  >
-                    {thumbSrc ? (
-                      <img
-                        src={thumbSrc}
-                        alt={`Page ${p.id} preview`}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-slate-100 flex items-center justify-center">
-                        <div className="w-4 h-4 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
-                      </div>
-                    )}
-                    {isPageCompleted && (
-                      <div className="absolute bottom-1 right-1 bg-emerald-500 text-white rounded-full p-0.5 shadow-sm z-20">
-                        <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
-                        </svg>
-                      </div>
-                    )}
-                  </button>
-                  <div
-                    className={`mt-1 text-[10px] font-medium ${currentPage === p.id ? "text-blue-500" : "text-gray-400"
-                      }`}
-                  >
-                    Page {index + 1}
-                  </div>
-                </div>
-              );
-            })}
-
-            {(!isAdminMode || !categoryConfig || categoryConfig.canAddPages) && (
-              <button
-                onClick={handleAddPage}
-                className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded hover:border-blue-400 hover:bg-blue-50 transition-all group flex-shrink-0"
-                title="Add New Page"
-              >
-                <Plus className="w-6 h-6 text-gray-400 group-hover:text-blue-500" />
-                <span className="text-[10px] mt-1 text-gray-400 group-hover:text-blue-500 font-medium">
-                  Add Page
-                </span>
-              </button>
-            )}
+              {(!categoryConfig || categoryConfig.canAddPages) && (
+                <button
+                  onClick={handleAddPage}
+                  className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded hover:border-blue-400 hover:bg-blue-50 transition-all group flex-shrink-0"
+                  title="Add New Page"
+                >
+                  <Plus className="w-6 h-6 text-gray-400 group-hover:text-blue-500" />
+                  <span className="text-[10px] mt-1 text-gray-400 group-hover:text-blue-500 font-medium">
+                    Add Page
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Main Editor Area */}
@@ -3046,7 +3414,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                         <Button
                           onClick={() => {
-                            setCurrentPage(p.id);
+                            handlePageChange(p.id);
                             setIsReviewMode(false);
                           }}
                           size="sm"
@@ -3078,6 +3446,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       <span className="text-slate-500">Category:</span>
                       <span className="font-bold text-slate-800">{quote?.category || "Folded Card"}</span>
                     </div>
+                    {quote?.pages && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Pages:</span>
+                        <span className="font-bold text-slate-800">{quote.pages} Pages</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -3093,11 +3467,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                           const newQty = e.target.value;
                           if (quote && setQuote) {
                             // Find category data to get correct pricing
-                            const catData = categoriesData.find(c => c.id === quote.categoryId) || categoriesData.find(c => c.name === quote.category);
+                             const catData = getCategoryData(quote.categoryId, quote.category);
                             let newPrice = 0;
 
                             if (catData && catData.pricing?.prices) {
-                              if (catData.id === "cat-001" && quote.pages) {
+                              if (((catData as any).id === "cat-001" || (catData as any).id === "cat-174" || (catData as any).slug === "booklets") && quote.pages) {
                                 // Booklets logic
                                 const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[quote.pages];
                                 if (pagePrices) newPrice = pagePrices[newQty] || 0;
@@ -3165,13 +3539,39 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               >
                 Continue to Save Template
               </Button>
+            ) : user ? (
+              <div className="flex gap-4">
+                <Button
+                  onClick={handleManualSave}
+                  disabled={saveStatus === "Saving..."}
+                  variant="outline"
+                  className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+                >
+                  {saveStatus === "Saving..." ? "Saving..." : saveStatus === "Saved" ? "Saved!" : "Save Design"}
+                </Button>
+                <Button
+                  onClick={() => handleAddToCart(false)}
+                  className="bg-white border-2 border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+                >
+                  Add to Cart
+                </Button>
+                <Button
+                  onClick={() => handleAddToCart(true)}
+                  className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+                >
+                  Buy Now
+                </Button>
+              </div>
             ) : (
-              <Button
-                onClick={() => router.push("/checkout")}
-                className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
-              >
-                Continue to Checkout
-              </Button>
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-sm text-slate-500 font-medium">Log in to save designs and checkout.</p>
+                <Button
+                  onClick={() => router.push("/login")}
+                  className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+                >
+                  Login to Continue
+                </Button>
+              </div>
             )}
           </div>
         </div>
@@ -3229,6 +3629,32 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 </label>
               </div>
 
+              <div className="space-y-2">
+                <label className="text-sm font-bold text-slate-700 uppercase tracking-wider">Custom Thumbnail (Optional)</label>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-slate-50 border border-slate-200 p-4 rounded-xl">
+                  {adminTemplateCustomThumbnail && (
+                    <img src={adminTemplateCustomThumbnail} alt="Thumbnail preview" className="w-16 h-16 object-cover rounded-lg shadow-sm border border-slate-200" />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        const reader = new FileReader();
+                        reader.onloadend = () => {
+                          setAdminTemplateCustomThumbnail(reader.result as string);
+                        };
+                        reader.readAsDataURL(file);
+                      } else {
+                        setAdminTemplateCustomThumbnail(undefined);
+                      }
+                    }}
+                    className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-[#1C75BC] hover:file:bg-blue-100 transition-colors cursor-pointer"
+                  />
+                </div>
+              </div>
+
               <Button
                 onClick={() => {
                   if (!adminTemplateTitle.trim()) {
@@ -3236,8 +3662,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                     return;
                   }
                   if (onAdminSave) {
-                    const firstPageThumb = pages.length > 0 ? pageThumbnails[pages[0].id] : undefined;
-                    onAdminSave(adminTemplateTitle, adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, pages, firstPageThumb);
+                    const syncedPages = syncAllPagesData();
+                    const firstPageThumb = syncedPages.length > 0 ? pageThumbnails[syncedPages[0].id] : undefined;
+                    const finalThumb = adminTemplateCustomThumbnail || firstPageThumb;
+                    onAdminSave(adminTemplateTitle, adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, finalThumb);
                   }
                 }}
                 className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold h-14 rounded-xl text-lg uppercase tracking-wider shadow-lg hover:shadow-xl transition-all active:scale-95 mt-4"
@@ -3503,7 +3931,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         isOpen={isImagePickerOpen}
         onClose={() => setIsImagePickerOpen(false)}
         onSelectImage={handleImageUpload}
-        designId={designId || template?.id}
+        designId={designId || template?.id || tempDesignIdRef.current}
       />
 
       {editingImage && elementPosition && (
