@@ -2,7 +2,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Migrate database from MongoDB Atlas to Local Server MongoDB
 #
-# Usage (run as root on VPS):
+# Usage (run as root on VPS host):
 #   bash /srv/sfp/deploy/scripts/migrate-mongo.sh
 # ─────────────────────────────────────────────────────────────────────────────
 set -Eeuo pipefail
@@ -29,8 +29,8 @@ docker exec sfp-mongodb mongorestore \
   --username="$MONGO_USER" \
   --password="$MONGO_PASS" \
   --authenticationDatabase=admin \
-  --nsInclude="test.*" \
-  --nsTransform="test.*=${MONGO_DB}.*" \
+  --nsFrom="test.*" \
+  --nsTo="${MONGO_DB}.*" \
   --archive=/tmp/atlas_dump.gz \
   --gzip \
   --drop
@@ -39,7 +39,7 @@ echo "==> 3. Cleaning up temporary dump..."
 docker exec sfp-mongodb rm -f /tmp/atlas_dump.gz
 
 echo "==> 4. Verifying collections in ${MONGO_DB}..."
-docker exec sfp-mongodb mongosh -u "$MONGO_USER" -p "$MONGO_PASS" --authenticationDatabase admin --eval "use ${MONGO_DB}; db.getCollectionNames();"
+docker exec sfp-mongodb mongosh -u "$MONGO_USER" -p "$MONGO_PASS" --authenticationDatabase admin --eval "use ${MONGO_DB}; console.log('Collections:', db.getCollectionNames()); console.log('Categories count:', db.categories.countDocuments());"
 
 echo ""
 echo "✅ MongoDB Migration Complete! All data from Atlas is now on your VPS."
