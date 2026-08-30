@@ -1,0 +1,52 @@
+# Build context is the repository ROOT (both Dockerfiles need the pnpm
+# workspace: lockfile, pnpm-workspace.yaml and packages/shared-types).
+# Keep this list tight — everything here is excluded from the build context.
+
+# Dependencies & build output (reinstalled/rebuilt inside the image)
+**/node_modules
+**/.next
+**/dist
+**/out
+**/build
+**/.turbo
+
+# Secrets — never bake these into an image
+.env
+.env.*
+!.env.example
+!.env.production.example
+**/.env
+**/.env.*
+
+# VCS & CI
+.git
+.gitignore
+.github
+
+# Editor / OS noise
+**/.DS_Store
+**/.vscode
+**/.idea
+
+# Local logs and scratch artifacts (see CLAUDE.md ISSUE 19)
+**/*.log
+**/npm-debug.log*
+apps/frontend/build_output.txt
+apps/frontend/dev_output.txt
+apps/frontend/lint_errors.txt
+apps/backend/test_stripe.js
+apps/backend/update_db.js
+apps/backend/update_booklets_config.js
+apps/backend/migrate-thumbnails.ts
+
+# Runtime data that must live in a volume, not in the image
+apps/backend/uploads
+
+# Docs & deployment metadata not needed at build time
+DEPLOYMENT.md
+CLAUDE.md
+README.md
+**/README.md
+deploy
+docker-compose*.yml
+Sydney_Funeral_Printing_API.postman_collection.json

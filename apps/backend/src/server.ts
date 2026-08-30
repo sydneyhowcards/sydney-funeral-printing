@@ -16,7 +16,15 @@ process.on('uncaughtException', (error) => {
 let server: HttpServer | null = null;
 async function main() {
   try {
-    await mongoose.connect(config.database_url as string);
+    // Explicit pool and timeout settings. Against Atlas the default 30s
+    // server-selection timeout means a brief connectivity blip hangs every
+    // request for 30s before failing; 5s surfaces the problem fast enough for
+    // the /api/v1/health probe to mark the container unhealthy.
+    await mongoose.connect(config.database_url as string, {
+      maxPoolSize: 10,
+      minPoolSize: 2,
+      serverSelectionTimeoutMS: 5000,
+    });
     console.log('Database connected successfully');
 
     //Seed Super Admin after database connection is successful

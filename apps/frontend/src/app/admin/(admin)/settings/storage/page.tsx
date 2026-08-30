@@ -8,6 +8,19 @@ import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 import { toast } from "react-hot-toast";
 
+/**
+ * Stored credentials are never sent back to the browser — GET /settings returns
+ * `has*` flags instead. An empty box therefore does not mean "no credential", so
+ * the placeholder has to say so, and a blank field on save is treated by the
+ * backend as "keep the stored value".
+ */
+const secretPlaceholder = (isSet?: boolean, last4?: string): string => {
+  if (!isSet) return "Not configured";
+  return last4
+    ? `Saved (…${last4}) — leave blank to keep`
+    : "Saved — leave blank to keep";
+};
+
 export default function StorageSettingsPage() {
   const [settings, setSettings] = useState<StorageSettings>({ activeStorageProvider: "local" });
   const [loading, setLoading] = useState(true);
@@ -32,7 +45,11 @@ export default function StorageSettingsPage() {
   const handleSave = async () => {
     try {
       setSaving(true);
-      await updateSettings(settings);
+      // The response is the masked view, so adopt it as the new state — that
+      // clears the plaintext secrets out of React state and refreshes the
+      // has*/last4 indicators in one step.
+      const saved = await updateSettings(settings);
+      setSettings(saved);
       toast.success("Storage settings saved successfully!");
     } catch (e: any) {
       toast.error("Failed to save: " + e.message);
@@ -80,6 +97,7 @@ export default function StorageSettingsPage() {
               <Input
                 id="imgbbApiKey"
                 type="password"
+                placeholder={secretPlaceholder(settings.imgbbConfig?.hasApiKey)}
                 value={settings.imgbbConfig?.apiKey || ""}
                 onChange={(e) => setSettings({
                   ...settings,
@@ -118,6 +136,7 @@ export default function StorageSettingsPage() {
                 <Label>Access Key ID</Label>
                 <Input
                   type="password"
+                  placeholder={secretPlaceholder(settings.s3Config?.hasAccessKeyId, settings.s3Config?.accessKeyIdLast4)}
                   value={settings.s3Config?.accessKeyId || ""}
                   onChange={(e) => setSettings({
                     ...settings,
@@ -129,6 +148,7 @@ export default function StorageSettingsPage() {
                 <Label>Secret Access Key</Label>
                 <Input
                   type="password"
+                  placeholder={secretPlaceholder(settings.s3Config?.hasSecretAccessKey)}
                   value={settings.s3Config?.secretAccessKey || ""}
                   onChange={(e) => setSettings({
                     ...settings,
@@ -168,6 +188,7 @@ export default function StorageSettingsPage() {
                 <Label>Access Key ID</Label>
                 <Input
                   type="password"
+                  placeholder={secretPlaceholder(settings.r2Config?.hasAccessKeyId, settings.r2Config?.accessKeyIdLast4)}
                   value={settings.r2Config?.accessKeyId || ""}
                   onChange={(e) => setSettings({
                     ...settings,
@@ -179,6 +200,7 @@ export default function StorageSettingsPage() {
                 <Label>Secret Access Key</Label>
                 <Input
                   type="password"
+                  placeholder={secretPlaceholder(settings.r2Config?.hasSecretAccessKey)}
                   value={settings.r2Config?.secretAccessKey || ""}
                   onChange={(e) => setSettings({
                     ...settings,

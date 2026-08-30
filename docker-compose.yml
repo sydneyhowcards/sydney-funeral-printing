@@ -1,27 +1,94 @@
-version: '3.8'
+# ─────────────────────────────────────────────────────────────────────────────
+# Production stack — Hostinger VPS
+#
+# Images are built by GitHub Actions and pulled from GHCR; nothing is built
+# here. This file plus .env and deploy.sh are the ONLY things that live on the
+# server — no source code, no build toolchain.
+#
+#   deploy:  IMAGE_TAG=sha-<commit> docker compose up -d
+#   local:   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# Frontend and Backend publish to 127.0.0.1 only. Host Nginx is the sole public
+# listener. MongoDB is internal-only and NEVER published to host/internet.
+# ─────────────────────────────────────────────────────────────────────────────
+name: sfp
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
-  backend:
-    build:
-      context: ./apps/backend
-      dockerfile: Dockerfile
-    ports:
-      - "5001:5001"
-    env_file:
-      - ./.env
+  mongodb:
+    image: mongo:7.0-jammy
+    container_name: sfp-mongodb
+    restart: unless-stopped
+    command: mongod --wiredTigerCacheSizeGB 0.5
     environment:
-      - PORT=5001
-      - NODE_ENV=production
-    restart: always
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-sfp_admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-sfp_prod}
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - sfp
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --eval \"db.adminCommand('ping')\" --quiet || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  backend:
+    image: ${BACKEND_IMAGE:-ghcr.io/adnanmahmud0/sfp-backend}:${IMAGE_TAG:-latest}
+    container_name: sfp-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "5001"
+    ports:
+      - "127.0.0.1:5001:5001"
+    volumes:
+      # multer writes to process.cwd()/uploads and app.ts serves express.static('uploads').
+      # The persistent volume sfp_uploads preserves customer media across deploys.
+      - uploads:/repo/apps/backend/uploads
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - sfp
+    logging: *default-logging
+    # HEALTHCHECK is baked into the image (probes /api/v1/health). deploy.sh
+    # gates the release on it reporting healthy.
 
   frontend:
-    build:
-      context: ./apps/frontend
-      dockerfile: Dockerfile
-    ports:
-      - "3000:3000"
+    image: ${FRONTEND_IMAGE:-ghcr.io/adnanmahmud0/sfp-frontend}:${IMAGE_TAG:-latest}
+    container_name: sfp-frontend
+    restart: unless-stopped
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:5001/api/v1
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+    ports:
+      - "127.0.0.1:3000:3000"
     depends_on:
       - backend
-    restart: always
+    networks:
+      - sfp
+    logging: *default-logging
+
+networks:
+  sfp:
+    driver: bridge
+
+volumes:
+  uploads:
+    # Resolves to sfp_uploads (Local media storage). NEVER prune with -v / --volumes.
+  mongo_data:
+    # Resolves to sfp_mongo_data (Local MongoDB database). NEVER prune with -v / --volumes.

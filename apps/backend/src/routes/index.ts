@@ -9,9 +9,14 @@ import { MediaRoutes } from '../app/modules/media/media.route';
 import { UserDesignRoutes } from '../app/modules/userDesign/userDesign.route';
 import { CartRoutes } from '../app/modules/cart/cart.route';
 import { OrderRoutes } from '../app/modules/order/order.route';
+import { HealthRoutes } from '../app/modules/health/health.route';
 const router = express.Router();
 
 const apiRoutes = [
+  {
+    path: '/health',
+    route: HealthRoutes,
+  },
   {
     path: '/admins',
     route: AdminRoutes,

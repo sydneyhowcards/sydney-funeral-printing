@@ -68,21 +68,35 @@ function computeFinalSize(
 
 import { API_URL } from "./api-url";
 
+/**
+ * Template mutations are admin-guarded on the backend (template.route.ts), so
+ * POST/PATCH/DELETE must carry the bearer token. The GETs stay anonymous — the
+ * storefront reads templates before the customer signs in.
+ */
+const getAuthHeaders = (): Record<string, string> => {
+  const token =
+    typeof window !== "undefined"
+      ? localStorage.getItem("sfp-access-token")
+      : null;
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
+
 /** Save a template design to the backend. */
 export async function saveTemplate(template: TemplateDesign): Promise<void> {
   const isUpdate = await loadTemplate(template.id).then(t => t !== null);
-  
-  const url = isUpdate 
+
+  const url = isUpdate
     ? `${API_URL}/templates/${template.id}`
     : `${API_URL}/templates`;
-    
+
   const method = isUpdate ? 'PATCH' : 'POST';
 
   const res = await fetch(url, {
     method,
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers: getAuthHeaders(),
     body: JSON.stringify(template),
   });
 
@@ -141,6 +155,7 @@ export async function deleteTemplate(designId: string): Promise<void> {
   try {
     const res = await fetch(`${API_URL}/templates/${designId}`, {
       method: 'DELETE',
+      headers: getAuthHeaders(),
     });
     if (!res.ok) {
       console.error('Failed to delete template', await res.text());

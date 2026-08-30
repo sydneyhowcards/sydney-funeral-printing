@@ -1,0 +1,24 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Build override — local testing, or an on-server fallback if GHCR is
+# unreachable. Not used by the normal CI deploy path.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# Note the context is the repo ROOT for both services: the pnpm workspace needs
+# pnpm-lock.yaml, pnpm-workspace.yaml and packages/shared-types in scope.
+# Building here requires the source tree, so it only works in a checkout.
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+        BACKEND_INTERNAL_URL: http://backend:5001

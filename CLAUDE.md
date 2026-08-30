@@ -1,6 +1,9 @@
 # Sydney Funeral Printing V2 — Project Guide & Problem Analysis
 
-> Last reviewed against `main` @ `906f474`. Line numbers below were verified at that commit.
+> Last reviewed against `main` @ `1bf8355` **plus the uncommitted deployment work** in the
+> working tree. Line numbers below were verified at that state. Issue numbers are kept
+> stable across revisions of this guide — resolved entries move to the table at the
+> bottom rather than being renumbered.
 
 ## Project Overview
 
@@ -22,13 +25,16 @@ The platform also covers the full commerce path: instant quote → design → re
 - **Database**: MongoDB (Atlas)
 - **Media storage**: pluggable — `local` | `imgbb` | `s3` | `r2`, selected at runtime from the `Settings` document
 - **Client storage**: IndexedDB (`EditorDB`) for editor/template state, `localStorage` for auth tokens, `sessionStorage` for quote/review-mode
+- **Deployment**: GitHub Actions → GHCR → Hostinger VPS, Docker Compose behind host Nginx. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ### Ports
 
-| Service | Dev port | Notes |
-|---|---|---|
-| Frontend | 5000 | `next dev -p 5000` |
-| Backend | 5001 | from `PORT` env; `config.port` defaults to `1000` if unset |
+| Service | Dev port | Container port | Notes |
+|---|---|---|---|
+| Frontend | 5000 | 3000 | `next dev -p 5000`; `PORT=3000` in the container |
+| Backend | 5001 | 5001 | `config.port` defaults to `'5001'` |
+
+In production both containers publish to **`127.0.0.1` only** — Nginx is the sole public listener.
 
 ---
 
@@ -43,10 +49,10 @@ The platform also covers the full commerce path: instant quote → design → re
 │   │   │   │   ├── builder/QueryBuilder.ts
 │   │   │   │   ├── middlewares/         # auth.ts, validateRequest.ts,
 │   │   │   │   │                        # fileUploadHandler.ts, globalErrorHandler.ts
-│   │   │   │   └── modules/             # admin, auth, cart, category, media,
+│   │   │   │   └── modules/             # admin, auth, cart, category, health, media,
 │   │   │   │                            # order, resetToken, settings, template,
 │   │   │   │                            # user, userDesign
-│   │   │   ├── config/index.ts          # env loader
+│   │   │   ├── config/index.ts          # env loader — throws on missing required vars
 │   │   │   ├── DB/seedAdmin.ts          # seeds SUPER_ADMIN on boot
 │   │   │   ├── errors/                  # ApiError, handleZodError, handleValidationError
 │   │   │   ├── helpers/                 # emailHelper, jwtHelper, paginationHelper, socketHelper
@@ -55,8 +61,10 @@ The platform also covers the full commerce path: instant quote → design → re
 │   │   │   │                            # getFilePath, pick, unlinkFile, constrant.ts
 │   │   │   ├── types/                   # auth, email, emailTamplate(sic), errors, pagination
 │   │   │   ├── util/                    # cryptoToken, generateOTP
-│   │   │   ├── app.ts                   # express app (CORS allowlist, 50mb json, webhook rawBody)
+│   │   │   ├── app.ts                   # express app (trust proxy, real CORS allowlist,
+│   │   │   │                            # 50mb json, webhook rawBody)
 │   │   │   └── server.ts                # entry: mongoose.connect, seed, listen, Socket.IO
+│   │   ├── Dockerfile                   # pnpm-aware 3-stage build, context = repo root
 │   │   ├── migrate-thumbnails.ts        # one-off script (see ISSUE 19)
 │   │   ├── test_stripe.js               # scratch script (see ISSUE 19)
 │   │   ├── update_db.js                 # scratch script (see ISSUE 19)
@@ -94,6 +102,7 @@ The platform also covers the full commerce path: instant quote → design → re
 │       │   │                            # cart-api, orders-api, orders-store, user-designs-api,
 │       │   │                            # profile-api, admins-store, media-client, colors, utils
 │       │   └── utils/cropImage.ts
+│       ├── Dockerfile                   # pnpm-aware build; NEXT_PUBLIC_* are build ARGs
 │       ├── public/                      # logo, home imagery, project/*.json (see ISSUE 20)
 │       ├── build_output.txt              # committed build log (see ISSUE 19)
 │       ├── dev_output.txt                # committed dev log (see ISSUE 19)
@@ -103,11 +112,21 @@ The platform also covers the full commerce path: instant quote → design → re
 │   ├── shared-types/src/index.ts        # ICategoryBase, ICategoryField, USER_ROLES
 │   └── config/tsconfig.base.json        # shared compiler options
 │
+├── deploy/
+│   ├── nginx/sfp.conf                   # single-server-block site config
+│   └── scripts/
+│       ├── server-bootstrap.sh          # one-time root VPS setup (idempotent)
+│       └── deploy.sh                    # release + health gate + rollback
+├── .github/workflows/deploy.yml         # push main → build → GHCR → release
+├── DEPLOYMENT.md                        # 8-phase deployment runbook
 ├── turbo.json                           # pipeline: dev, build, lint, typecheck, start
 ├── pnpm-workspace.yaml                  # apps/*, packages/* + allowBuilds
 ├── .npmrc                               # only-built-dependencies allowlist
-├── docker-compose.yml                   # frontend + backend (see ISSUE 13)
-├── .env.example                         # template for root .env
+├── .dockerignore                        # build context is the repo ROOT
+├── docker-compose.yml                   # production stack, GHCR images, no build
+├── docker-compose.build.yml             # override adding build: blocks
+├── .env.example                         # template for root .env (dev)
+├── .env.production.example              # template for /srv/sfp/.env
 └── Sydney_Funeral_Printing_API.postman_collection.json
 ```
 
@@ -116,9 +135,13 @@ The platform also covers the full commerce path: instant quote → design → re
 | Package | Name | Description |
 |---------|------|-------------|
 | `apps/backend` | `@sfp/backend` | Express API server (port 5001) |
-| `apps/frontend` | `@sfp/frontend` | Next.js application (port 5000) |
+| `apps/frontend` | `@sfp/frontend` | Next.js application (port 5000 dev / 3000 prod) |
 | `packages/shared-types` | `@sfp/shared-types` | Shared TypeScript interfaces & enums |
 | `packages/config` | `@sfp/config` | Shared tsconfig base configuration |
+
+`@sfp/shared-types` must be **built** before the backend runs: `USER_ROLES` is a TypeScript
+`enum`, i.e. a runtime value, and the package declares `"main": "./dist/index.js"`. Without
+`pnpm --filter "@sfp/shared-types" build`, `require('@sfp/shared-types')` throws at boot.
 
 ---
 
@@ -128,91 +151,36 @@ All routes mount under `/api/v1` (`apps/backend/src/routes/index.ts`).
 
 | Path | Module | Auth guard |
 |---|---|---|
-| `/auth` | login, refresh, forget/reset/change-password, verify-email, resend-verify-email | public except `change-password` (`ADMIN`, `USER`) |
+| `/health` | liveness + Mongo readiness probe | public by design (leaks nothing) |
+| `/auth` | login, refresh, forget/reset/change-password, verify-email, resend-verify-email | public except `change-password` (`ADMIN`, `USER` — see ISSUE 6) |
 | `/user` | profile get/update | `SUPER_ADMIN`, `ADMIN`, `USER` |
 | `/admins` | admin CRUD | `SUPER_ADMIN`, `ADMIN` |
 | `/categories` | category CRUD + pricing | mutations: `SUPER_ADMIN`, `ADMIN`; reads public |
-| `/templates` | template CRUD | **none** — see BUG 1 |
-| `/settings` | storage-provider config | **none** — see BUG 1 |
-| `/media` | upload / list / delete | **none** — see BUG 1 |
+| `/templates` | template CRUD | mutations: `SUPER_ADMIN`, `ADMIN`; both GETs public (storefront) |
+| `/settings` | storage-provider config | `SUPER_ADMIN`, `ADMIN` on **both** GET and PATCH; GET is masked |
+| `/media` | upload / list / delete | upload + list: `SUPER_ADMIN`, `ADMIN`, `USER`; delete: admin only |
 | `/user-designs` | saved user designs | `SUPER_ADMIN`, `ADMIN`, `USER` |
 | `/cart` | cart CRUD | `SUPER_ADMIN`, `ADMIN`, `USER` |
 | `/orders` | create/list/get + admin status updates | user routes: all three roles; admin routes: `SUPER_ADMIN`, `ADMIN` |
 | `/orders/webhook` | Stripe webhook | public by design (signature-verified) |
 
-`app.ts` captures `req.rawBody` via the `express.json({ verify })` hook for any URL containing `/webhook`, which is what `order.controller.ts:31` reads for Stripe signature verification.
+`app.ts:94-105` captures `req.rawBody` via the `express.json({ verify })` hook for any URL
+containing `/webhook`, which is what `order.controller.ts:31` reads for Stripe signature
+verification. Nginx needs no special location for it.
+
+**`/media` is deliberately not admin-only.** `components/user-editor/ImageGalleryModal.tsx`
+calls `uploadMedia` and `getMedia(designId)` from the customer-facing `/editor`, so
+customers upload and list their own photos. `DELETE` stays admin-only because the `Media`
+model has no owner field — a `USER`-facing delete would let any signed-in customer remove
+another customer's media by id. Fixing that properly means adding ownership to `Media`.
 
 ---
 
 ## CRITICAL BUGS
 
-### BUG 1: Unauthenticated Admin Endpoints Leak Storage Credentials
-**Files**: `apps/backend/src/app/modules/settings/settings.route.ts`, `media/media.route.ts`, `template/template.route.ts`
-
-None of these routers apply the `auth()` middleware:
-
-```typescript
-// settings.route.ts — entire file
-router.get('/', SettingsController.getSettings);
-router.patch('/', SettingsController.updateSettings);
-```
-
-**Problem**: `GET /api/v1/settings` returns the raw `Settings` document with **no auth and no field masking** (`settings.service.ts` does a plain `findOne()`; the model declares no `select: false`). That document holds `s3Config.secretAccessKey`, `r2Config.secretAccessKey`, and `imgbbConfig.apiKey` (`settings.interface.ts`). Any anonymous caller can read the project's object-storage credentials, and `PATCH /api/v1/settings` lets them repoint all uploads to a bucket they control.
-
-The same gap lets anonymous callers upload files (`POST /api/v1/media/upload`, 10 MB each, written to disk), delete any media record, and create/patch/delete every template.
-
-**Solution**:
-1. Add `auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN)` to all `settings` and `media` mutation routes, and to `template` create/patch/delete. Keep `GET /templates` public if the storefront needs it.
-2. Never return secrets: mark credential fields `select: false` in `settings.model.ts`, and have `getSettings` return a masked view (e.g. `hasS3Credentials: boolean` plus last-4 of the key id) for the admin UI.
-3. Rotate any S3/R2/imgbb credentials already stored in the deployed database — assume they are compromised.
-
----
-
-### BUG 2: Live Stripe Secret Key Hardcoded as a Fallback
-**File**: `apps/backend/src/config/index.ts`
-**Line**: 32
-
-```typescript
-stripe_secret_key: process.env.STRIPE_SECRET_KEY || 'sk_test_51U22uy…3j7e6idq',
-```
-
-**Problem**: A real Stripe secret key is committed to the repository as a default value. It is a `sk_test_` key rather than a live one, so the blast radius is test-mode data — but it is still a working credential in version control, and the pattern means a missing env var silently charges the wrong account instead of failing loudly.
-
-**Solution**: Remove the literal. Fail fast at boot if the key is absent:
-```typescript
-stripe_secret_key: process.env.STRIPE_SECRET_KEY,
-```
-and throw during startup when `!config.stripe_secret_key`. Then rotate the exposed key in the Stripe dashboard. Note the same file falls back to `'dev-secret'` / `'dev-refresh-secret'` for JWT signing (lines 16, 18) — apply the same fail-fast treatment there (see ISSUE 8).
-
----
-
-### BUG 3: CORS Allowlist Is Dead Code — Every Origin Is Accepted
-**File**: `apps/backend/src/app.ts`
-**Lines**: 32–43
-
-```typescript
-origin: (origin, callback) => {
-  if (isOriginAllowed(origin)) {
-    callback(null, true);
-  } else {
-    callback(null, true);   // ← rejected origins are also allowed
-  }
-},
-```
-
-**Problem**: `isOriginAllowed` builds a careful allowlist (`binarybards.online`, localhost, LAN ranges, cloudflare tunnels) and then both branches return `true`. Combined with `credentials: true`, this reflects any requesting origin, so any website can make credentialed cross-origin calls to the API. The allowlist gives a false impression of protection during review.
-
-**Solution**: Make the negative branch actually reject:
-```typescript
-callback(new Error(`Origin not allowed: ${origin}`));
-```
-Also drop the `return process.env.NODE_ENV === 'development'` catch-all inside `isOriginAllowed` in favour of an explicit env-driven list, and prefer `config.node_env` over reading `process.env` directly here.
-
----
-
 ### BUG 4: Shadow Units Incorrectly Converted
 **File**: `apps/frontend/src/components/admin-editor/PropertiesPanel.tsx`
-**Lines**: 1027–1070 (UI), 318–324 (`updateProperty`)
+**Lines**: 1038–1039, 1057–1058 (UI), 318–324 (`updateProperty`)
 
 ```typescript
 value={parseFloat(toUser(props.shadowBlur).toFixed(1))}
@@ -225,19 +193,46 @@ onChange={(e) => updateProperty("shadowBlur", fromUser(parseFloat(e.target.value
 
 ---
 
-### BUG 5: Bleed Guides Never Render
-**File**: `apps/frontend/src/components/admin-editor/Canvas.tsx`
-**Lines**: 519–546
+### BUG 12: Admin Alignment Collapses Multi-Selections
+**File**: `apps/frontend/src/components/admin-editor/PropertiesPanel.tsx`
+**Lines**: 344–391
 
-**Problem**: `updateBleedSystem` still removes any object whose id starts with `bleed-`, computes `horizontalBleed` / `verticalBleed`, and checks `showBleedGuides` — then both the guard branch and the fall-through do nothing but set `backgroundColor = "#ffffff"` and re-render. No guide objects are ever added, so the bleed toggle is inert and the computed bleed values are discarded. Templates authored with a non-zero bleed give no visual trim indication.
+```typescript
+activeObjects.forEach((obj) => {
+  const bound = obj.getBoundingRect();
+  case "left":  obj.set("left", obj.left! - bound.left);
+```
 
-The earlier stale-closure concern here is resolved: the function now reads fresh page data via `pages.find(p => p.id === targetPageId)` (line 527) instead of capturing a single page object.
+**Problem**: Alignment is computed per-object relative to that object's own bounding rect, so "align left" moves every selected object to `left = 0` independently. A multi-selection stacks all objects on top of each other at the canvas edge instead of aligning them as a group.
 
-**Solution**: Either draw the guides (four `fabric.Rect`/`Line` objects at the trim boundary, `selectable: false`, `evented: false`, `excludeFromExport: true`, tagged `bleed-*`), or remove the function, the `showBleedGuides` state, and the `refreshBleed` hook (`Canvas.tsx:212`, `556`) so the dead path stops implying a working feature.
+The `isMulti` branch at lines 348 and 380–382 only *restores* the `ActiveSelection` after the loop — it does not make the alignment maths group-aware. Promoted from ISSUE to BUG because it silently destroys layout on a common gesture.
+
+**Solution**: Branch on selection size before the loop. For a single object keep the current maths; for a multi-selection compute the group's combined bounds once and offset each member by the same group delta.
 
 ---
 
 ## HIGH-PRIORITY ISSUES
+
+### ISSUE 5: `updateBleedSystem` Is Dead Code
+**File**: `apps/frontend/src/components/admin-editor/Canvas.tsx`
+**Lines**: 519–547 (dead), 1427–1442 (the guide that actually renders)
+
+**Correction to an earlier revision of this guide, which reported that bleed guides never
+render.** They do — as a CSS overlay at `Canvas.tsx:1428`, a dashed red `div` positioned at
+`bleed * PT_PER_MM * zoom` with a "Bleed Area / Trim Line" label. The feature works.
+
+What is dead is `updateBleedSystem`. It removes any object whose id starts with `bleed-`
+(nothing ever creates one), computes `horizontalBleed` / `verticalBleed` from canvas-vs-page
+dimensions, discards both, and then does nothing in either branch except set
+`backgroundColor = "#ffffff"` and re-render. The `refreshBleed` hook (lines 212, 556) and the
+50 ms `setTimeout` exist only to invoke it.
+
+**Solution**: Delete `updateBleedSystem`, the `refreshBleed` assignment, the `setTimeout`, and
+the effect at line 212 that calls it. The CSS overlay is the implementation; two competing
+half-implementations of the same feature is the actual problem. Keep the `showBleedGuides`
+prop — the overlay reads it.
+
+---
 
 ### ISSUE 6: `EDITOR` Role Can Be Created but Is Locked Out Everywhere
 **Files**: `apps/backend/src/app/modules/admin/admin.service.ts` (lines 11, 19, 41), all `*.route.ts`
@@ -255,16 +250,9 @@ Related gap on the same axis: `auth.route.ts:48` guards `change-password` with `
 
 **Problem**: `express-rate-limit` is not a dependency and no limiter middleware exists anywhere in the backend. `/login`, `/forget-password`, `/verify-email`, and `/resend-verify-email` accept unlimited attempts, permitting brute force, account enumeration, and email-send abuse through the Nodemailer path.
 
-**Solution**: Add `express-rate-limit`; apply a strict limiter (e.g. 5 requests / minute / IP) to `/login`, `/forget-password`, and `/resend-verify-email`, and a looser global limiter in `app.ts`.
+Now the highest-priority open security item, since the endpoints are about to be public.
 
----
-
-### ISSUE 8: Insecure Default Secrets
-**File**: `apps/backend/src/config/index.ts` (lines 16–19), `.env.example`
-
-**Problem**: `jwt_secret` falls back to `'dev-secret'` and `jwt_refresh_secret` to `'dev-refresh-secret'`. A deployment missing those env vars boots successfully with publicly-known signing keys, letting anyone forge a `SUPER_ADMIN` token. `.env.example` also ships `SUPER_ADMIN_PASSWORD=Admin123!`, and `seedAdmin.ts` creates that account on every boot.
-
-**Solution**: Remove the fallbacks and throw at startup when either secret is missing. Have `seedSuperAdmin` skip creation (with a loud warning) unless both `SUPER_ADMIN_EMAIL` and a `SUPER_ADMIN_PASSWORD` of sufficient strength are provided, and force a password change on first login.
+**Solution**: Add `express-rate-limit`; apply a strict limiter (e.g. 5 requests / minute / IP) to `/login`, `/forget-password`, and `/resend-verify-email`, and a looser global limiter in `app.ts`. `app.set('trust proxy', 1)` is already in place, so `req.ip` is the real client address rather than Nginx's.
 
 ---
 
@@ -302,36 +290,9 @@ Replace all four call sites.
 ### ISSUE 11: Inconsistent Page Type Definitions
 **Files**: `apps/frontend/src/components/admin-editor/Canvas.tsx:136` (local `interface Page`), `apps/frontend/src/components/user-editor/typs.ts:67` (exported `Page`)
 
-**Problem**: Two independent `Page` shapes describe the same data as it flows admin → template → user editor. They can diverge silently, and `EditorContext` sidesteps the problem entirely by typing `pages` as `any[]`, so nothing type-checks the boundary.
+**Problem**: Two independent `Page` shapes describe the same data as it flows admin → template → user editor. They can diverge silently, and `EditorContext` sidesteps the problem entirely by typing `pages` as `any[]` (`EditorContext.tsx:11`, `:40`), so nothing type-checks the boundary.
 
-**Solution**: Move a single canonical `Page` (and `PageElement`) into `packages/shared-types`, import it in both editors, and type `EditorContext.pages` as `Page[]`. Also rename the misspelled `typs.ts` → `types.ts` while touching it.
-
----
-
-### ISSUE 12: Admin Alignment Collapses Multi-Selections
-**File**: `apps/frontend/src/components/admin-editor/PropertiesPanel.tsx`
-**Lines**: 344–375
-
-```typescript
-const bound = obj.getBoundingRect();
-case "left":  obj.set("left", obj.left! - bound.left);
-```
-
-**Problem**: Alignment is computed per-object relative to that object's own bounding rect, so "align left" moves every selected object to `left = 0` independently. A multi-selection stacks all objects on top of each other at the canvas edge instead of aligning them as a group.
-
-**Solution**: Branch on selection size. For a single object keep the current maths; for an `ActiveSelection`, compute the group's combined bounds once and offset each member by the group delta.
-
----
-
-### ISSUE 13: Docker Build Is Broken for the Monorepo
-**Files**: `apps/frontend/Dockerfile`, `apps/backend/Dockerfile`, `docker-compose.yml`
-
-**Problem**: Three independent failures:
-1. Both Dockerfiles run `npm ci` against `package-lock.json*`. This is a pnpm workspace — there is no `package-lock.json`, and `npm` cannot resolve the `workspace:*` protocol used by `@sfp/shared-types` in both apps. The builds cannot succeed as written.
-2. `docker-compose.yml` sets `context: ./apps/backend` (and `./apps/frontend`), which excludes `packages/shared-types` from the build context entirely.
-3. Port mismatches: the backend Dockerfile declares `EXPOSE 4000` while the service listens on 5001; compose maps the frontend `3000:3000` while `package.json` starts Next on 5000 (the Dockerfile's `ENV PORT 3000` overrides it, so compose works by accident and diverges from local dev).
-
-**Solution**: Set `context: .` in compose, use a pnpm-aware multi-stage build (`corepack enable` + `pnpm install --frozen-lockfile --filter @sfp/backend...`), copy `pnpm-lock.yaml` / `pnpm-workspace.yaml` / `packages/`, and align `EXPOSE`/`PORT` with the real ports. Until then, treat `pnpm docker:up` as non-functional.
+**Solution**: Move a single canonical `Page` (and `PageElement`) into `packages/shared-types`, import it in both editors, and type `EditorContext.pages` as `Page[]`. Also rename the misspelled `typs.ts` → `types.ts` while touching it. Both apps now have a real `typecheck` script, so this change is actually verifiable.
 
 ---
 
@@ -351,43 +312,23 @@ fabric.Object.prototype.objectCaching = false;
 
 ---
 
-### ISSUE 15: `typecheck` Script Does Nothing
-**Files**: root `package.json`, `apps/frontend/package.json`, `apps/backend/package.json`, `turbo.json`
-
-**Problem**: `turbo.json` defines a `typecheck` pipeline and the root exposes `pnpm typecheck`, but neither app declares a `typecheck` script. The command completes successfully without type-checking anything, which is worse than not having it — CI and contributors read a green result as verified types.
-
-**Solution**: Add `"typecheck": "tsc --noEmit"` to both apps (`next build` already type-checks the frontend, but `tsc --noEmit` is what makes the pipeline honest).
-
----
-
 ### ISSUE 16: Hardcoded Page Sizes Only in Admin Editor
 **File**: `apps/frontend/src/components/admin-editor/Canvas.tsx`
 **Line**: 1065
 
-**Problem**: The `pageSizes` preset array lives inside the `Canvas` component. The user editor gets its dimensions from `lib/category-config.ts` instead, which hardcodes its own A5 constants. Two sources of truth for the same physical paper sizes, and the mm↔pt constants are duplicated between them.
+**Problem**: The `pageSizes` preset array lives inside the `Canvas` component (consumed at lines 1085, 1141, 1357). The user editor gets its dimensions from `lib/category-config.ts` instead, which hardcodes its own A5 constants. Two sources of truth for the same physical paper sizes, and the mm↔pt constants are duplicated between them.
 
 **Solution**: Extract presets and unit constants to `lib/page-sizes.ts` and consume from both editors and `category-config.ts`.
-
----
-
-### ISSUE 17: Mongoose Connection Has No Pool or Timeout Options
-**File**: `apps/backend/src/server.ts`
-**Line**: 19
-
-```typescript
-await mongoose.connect(config.database_url as string);
-```
-
-**Problem**: No `maxPoolSize`, `minPoolSize`, or `serverSelectionTimeoutMS`. Against Atlas, the default 30 s server-selection timeout means a connectivity blip hangs requests for 30 s before failing.
-
-**Solution**: `mongoose.connect(url, { maxPoolSize: 10, minPoolSize: 2, serverSelectionTimeoutMS: 5000 })`.
 
 ---
 
 ### ISSUE 18: Socket.IO Is a No-Op
 **File**: `apps/backend/src/helpers/socketHelper.ts`
 
-**Problem**: The handler registers `connection` and `disconnect` with empty bodies. `server.ts` still constructs an `IOServer`, configures CORS and a 60 s ping timeout, and assigns `global.io`, which nothing reads. Dead weight plus an open WebSocket surface.
+**Problem**: The handler registers `connection` and `disconnect` with empty bodies. `server.ts` still constructs an `IOServer`, configures CORS and a 60 s ping timeout, and assigns `global.io`, which nothing reads. No frontend client connects either. Dead weight plus an open WebSocket surface.
+
+`deploy/nginx/sfp.conf` includes a `/socket.io/` location with the correct upgrade headers, so
+if this is implemented the proxy side already works.
 
 **Solution**: Remove Socket.IO (dependency, helper, and the `server.ts` wiring), or implement the real use case — most plausibly admin notifications on new orders from `order.service`.
 
@@ -397,6 +338,9 @@ await mongoose.connect(config.database_url as string);
 **Files**: `apps/backend/test_stripe.js`, `update_db.js`, `update_booklets_config.js`, `migrate-thumbnails.ts`, `apps/frontend/build_output.txt`, `dev_output.txt`, `lint_errors.txt` (0 bytes)
 
 **Problem**: One-off scripts and captured tool output are tracked in git. `update_db.js` and `update_booklets_config.js` mutate production category data with no guard rails; `test_stripe.js` is a manual probe. Commit `e144437` cleaned up a previous round of this, so it is recurring.
+
+All seven files are excluded from Docker builds by the root `.dockerignore`, so they no longer
+ship — but they are still in the repository.
 
 **Solution**: Delete the three `.txt` logs and add `*_output.txt` / `lint_errors.txt` to `.gitignore`. Move the genuinely useful migrations to `apps/backend/scripts/` with a documented purpose; delete the rest.
 
@@ -410,9 +354,17 @@ await mongoose.connect(config.database_url as string);
 import importedProject from "../../public/project/project-1779217209657.json";
 ```
 
-**Problem**: A 350 KB fixture is statically imported into a client module, so it lands in the JS bundle. The identical file exists twice under `public/project/` (`project.json` and `project-1779217209657.json`, byte-for-byte the same 350,926 bytes). `orders-store.ts` is legacy localStorage mock data that now overlaps `orders-api.ts`, the real backend client.
+**Problem**: A 350 KB fixture is statically imported into a client module, so it lands in the JS bundle. The identical file exists twice under `public/project/` (`project.json` and `project-1779217209657.json`, byte-for-byte the same 350,926 bytes).
 
-**Solution**: Confirm whether `orders-store.ts` still has consumers. If not, delete it and both JSON copies. If it does, load the fixture with `fetch('/project/project.json')` instead of importing it, and delete the duplicate.
+`orders-store.ts` **does still have three consumers**: `app/(main)/checkout/page.tsx:14` and
+`components/user-editor/InvitationEditor.tsx:38` both import `addOrder`, and
+`app/admin/admin-editor/page.tsx:26` imports `getOrders` / `saveOrders`. So it cannot simply be
+deleted — it is localStorage mock data sitting on the live checkout path, overlapping
+`orders-api.ts`, the real backend client (see ISSUE 21).
+
+**Solution**: Migrate the three call sites to `orders-api.ts`, then delete `orders-store.ts` and
+both JSON copies. If that has to wait, at minimum load the fixture with
+`fetch('/project/project.json')` instead of importing it, and delete the duplicate file.
 
 ---
 
@@ -429,7 +381,7 @@ import importedProject from "../../public/project/project-1779217209657.json";
 **File**: `apps/frontend/src/components/admin-editor/Canvas.tsx`
 **Lines**: 1210–1252
 
-**Problem**: Import no longer resizes the page (an improvement), and the group is centred on the existing page dimensions. But `svgWidth` / `svgHeight` are computed (lines 1218–1226) and then never used — the group is placed at page centre at its native scale, so an SVG larger than the page overflows the trim area with no indication.
+**Problem**: Import no longer resizes the page (an improvement), and the group is centred on the existing page dimensions. But `svgWidth` / `svgHeight` are computed (lines 1217–1225) and then never used — the group is placed at page centre at its native scale, so an SVG larger than the page overflows the trim area with no indication.
 
 **Solution**: Scale the group by `Math.min(pageW / svgWidth, pageH / svgHeight, 1)` before adding it, so oversized art fits and smaller art is left alone.
 
@@ -454,26 +406,17 @@ import importedProject from "../../public/project/project-1779217209657.json";
 
 ---
 
-### ISSUE 25: Environment-Specific Hostnames Hardcoded in Source
-**Files**: `apps/frontend/src/lib/api-url.ts`, `apps/backend/src/app.ts` (lines 10–21), `apps/backend/src/server.ts` (banner)
-
-**Problem**: `adnan5000.binarybards.online`, `adnan5001.binarybards.online`, `10.10.26.177`, and `.trycloudflare.com` are baked into shipped code. `api-url.ts` derives the API origin by string-replacing `5000` → `5001` in the hostname, which breaks for any domain containing those digits and makes the deployment untestable against a different host.
-
-**Solution**: Drive this from `NEXT_PUBLIC_API_URL` and a backend `CORS_ORIGINS` env var. Keep the localhost convenience branch; remove the tunnel- and IP-specific special cases.
-
----
-
 ## LOW-PRIORITY ISSUES
 
 ### ISSUE 26: Template ID Collision Risk
 **File**: `apps/frontend/src/lib/template-storage.ts`
-**Line**: 173
+**Line**: 188
 
 ```typescript
 id: params.id || `template-${Date.now()}`,
 ```
 
-Two templates created in the same millisecond collide. Use `` `template-${Date.now()}-${Math.random().toString(36).slice(2, 11)}` ``. (`media.route.ts:20` already does this correctly for uploads.)
+Two templates created in the same millisecond collide. Use `` `template-${Date.now()}-${Math.random().toString(36).slice(2, 11)}` ``. (`media.route.ts` already does this correctly for uploads.)
 
 ---
 
@@ -507,18 +450,49 @@ Export goes through `canvas.toDataURL()`, producing a PNG-in-PDF: text is not se
 
 ## PREVIOUSLY DOCUMENTED, NOW VERIFIED FIXED
 
-Do not re-report these — they were live findings in an earlier revision of this guide and are resolved on `main`:
+Do not re-report these — they were live findings in an earlier revision of this guide and are resolved in the current tree.
+
+### Resolved by the deployment work
+
+| Former issue | Resolution |
+|---|---|
+| **BUG 1** — `settings`, `media`, `template` routes had no `auth()`, and `GET /settings` returned `s3Config.secretAccessKey` / `r2Config.secretAccessKey` / `imgbbConfig.apiKey` to anonymous callers | Guards added to all three routers (see the API table). `settings.service.ts` gained `getPublicSettings()`, returning `has*` booleans plus the last 4 characters of the key id; the controller uses it, while `getSettings()` stays raw for the internal callers in `media`, `template` and `userDesign` services that need live credentials. `updateSettings` writes dotted paths and preserves secrets sent blank. **The credentials already in the deployed `settings` document must still be rotated** — they were world-readable. |
+| **BUG 2** — a working `sk_test_` Stripe key committed as a fallback, plus `'dev-secret'` / `'dev-refresh-secret'` JWT fallbacks | `config/index.ts` now has a `required()` helper that throws at boot. `DATABASE_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET` always; `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` in production only. No literals remain. **The exposed key is in git history and must be rotated.** |
+| **BUG 3** — CORS allowlist was dead code; both branches called `callback(null, true)` | `app.ts:36-91` uses a delegate that receives `req` and actually rejects with a 403 `ApiError`. Origins come from `CORS_ORIGINS`; no-Origin requests (curl, Stripe webhook, health probe) and same-origin requests pass; localhost passes outside production. |
+| **ISSUE 13** — Docker build broken for the monorepo (`npm ci` in a pnpm workspace, context excluding `packages/`, `EXPOSE 4000`) | Both Dockerfiles rewritten: `node:22-bookworm-slim`, context = repo root, `pnpm install --frozen-lockfile`, `shared-types` built first, correct ports, `HEALTHCHECK`. `docker-compose.yml` rewritten for GHCR images with a named `sfp_uploads` volume. **The two `docker build` commands have not yet been executed** — see the note in DEPLOYMENT.md Phase 2. |
+| **ISSUE 15** — `typecheck` pipeline reported green without checking anything | `"typecheck": "tsc --noEmit"` added to both apps. `pnpm typecheck` passes. |
+| **ISSUE 17** — `mongoose.connect()` with no pool or timeout options | `server.ts:23-27` — `maxPoolSize: 10`, `minPoolSize: 2`, `serverSelectionTimeoutMS: 5000`. |
+| **ISSUE 25** — `binarybards.online`, `10.10.26.177`, `.trycloudflare.com` hardcoded; API origin derived by string-replacing `5000`→`5001` | `lib/api-url.ts` rewritten to three rules: explicit `NEXT_PUBLIC_API_URL` → localhost dev hop → same-origin `/api/v1`. `next.config.ts` derives `images.remotePatterns` from `NEXT_PUBLIC_SITE_URL`. Backend origins come from `CORS_ORIGINS`. Grep for the old hosts in `apps/frontend/src/` returns nothing. |
+
+Also newly fixed, and not previously tracked as numbered issues:
+
+- **`req.protocol` behind the proxy.** `media.controller.ts` builds
+  `` `${req.protocol}://${req.get('host')}` `` and `media.service.ts` **persists that absolute
+  URL into MongoDB**. Without `trust proxy` every uploaded image would have been stored
+  permanently as `http://…` and blocked as mixed content on the HTTPS page — unfixable
+  afterwards without a data migration. `app.ts:21` sets `app.set('trust proxy', 1)`; Nginx
+  sends `X-Forwarded-Proto`.
+- **`media-client.ts` sent no `Authorization` header.** Every call was a bare `fetch`, so
+  adding `auth()` to `/media` alone would have 401'd every request including admins'. It now
+  attaches the bearer token from `localStorage`; the upload sets only `Authorization`, because
+  adding `Content-Type` would override the multipart boundary and multer would reject the body.
+- **`config.port` defaulted to `'1000'`** when `PORT` was unset. Now `'5001'`.
+- **No health endpoint existed.** `GET /api/v1/health` returns 503 unless
+  `mongoose.connection.readyState === 1`, so a process that is up but cannot reach Atlas
+  correctly fails the deploy gate.
+
+### Resolved earlier
 
 | Former issue | Status |
 |---|---|
 | Delete/Backspace toggled visibility instead of deleting | Fixed — `InvitationEditor.tsx:1275-1277` calls `handleDelete()` |
 | `object:modified` never saved undo history | Fixed — `InvitationEditor.tsx:783` calls `saveToHistory(updated)` |
-| Stale `pages` closure in `updateBleedSystem` | Fixed — `Canvas.tsx:527` uses `pages.find(...)` at call time (but see BUG 5) |
+| Stale `pages` closure in `updateBleedSystem` | Fixed — `Canvas.tsx:527` uses `pages.find(...)` at call time (but the function is dead code — see ISSUE 5) |
+| "Bleed guides never render" | **Incorrect finding.** They render as a CSS overlay at `Canvas.tsx:1428`. See ISSUE 5. |
 | SVG import overwrote page dimensions | Fixed — page size is preserved (but see ISSUE 22 for the missing scale-to-fit) |
 | `charSpacing` passed through unit conversion | Fixed — treated as dimensionless in `TextEditModal.tsx` and the sync path |
 | Auth mutation routes missing `validateRequest` | Fixed — every route in `auth.route.ts` has a zod schema |
-| `unhandledRejection` handler swallowed the error | Fixed — `server.ts:72-73` logs `reason` before exiting |
-| `app.use(cors())` wildcard | Partially fixed — an allowlist now exists but is bypassed; see BUG 3 |
+| `unhandledRejection` handler swallowed the error | Fixed — `server.ts` logs `reason` before exiting |
 
 ---
 
@@ -532,7 +506,10 @@ Do not re-report these — they were live findings in an earlier revision of thi
    ```
 
 3. **Configure environment**:
-   - Copy `.env.example` → `.env` at the repo root and fill in `DATABASE_URL`, JWT secrets, and Stripe keys. The backend reads `apps/backend/.env`.
+   - Copy `.env.example` → `.env` at the repo root and fill in `DATABASE_URL` and both JWT
+     secrets. **The backend now throws at boot if any of those three are missing** — there
+     are no fallbacks. Generate secrets with `openssl rand -base64 48`.
+   - Stripe keys are optional in development and required in production.
    - Create `apps/frontend/.env.local` with `NEXT_PUBLIC_API_URL=http://localhost:5001/api/v1`.
    - Email vars are optional in dev; without them, verification and reset emails fail silently at send time.
 
@@ -542,14 +519,47 @@ Do not re-report these — they were live findings in an earlier revision of thi
    ```
    Frontend → http://localhost:5000, backend → http://localhost:5001
 
-5. **Build**:
+5. **Build and check**:
    ```bash
-   pnpm build
+   pnpm build && pnpm typecheck
    ```
 
 6. **API exploration**: import `Sydney_Funeral_Printing_API.postman_collection.json`.
+   Note that `settings`, `media` and `template` mutations now require a bearer token.
 
-7. **Docker**: `pnpm docker:up` is currently broken — see ISSUE 13.
+7. **Docker (local)**:
+   ```bash
+   pnpm docker:up
+   ```
+   Builds from source via `docker-compose.build.yml`. Production pulls prebuilt images from
+   GHCR instead — see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+---
+
+## DEPLOYMENT
+
+Full runbook in [DEPLOYMENT.md](DEPLOYMENT.md). In brief:
+
+```
+git push main → GitHub Actions builds both images → GHCR (sha-<commit> + latest)
+              → ssh deploy@vps → /srv/sfp/deploy.sh sha-<commit>
+              → docker compose pull && up -d → health gate → rollback on failure
+```
+
+Things to know before touching deployment-adjacent code:
+
+- **`NEXT_PUBLIC_*` and `BACKEND_INTERNAL_URL` are build-time, not runtime.** `next build`
+  inlines the former into the client bundle, and compiles `rewrites()` into
+  `routes-manifest.json`. Changing any of them requires a rebuild, not a restart. They are
+  Dockerfile `ARG`s passed from CI.
+- **The standalone entrypoint is nested.** Next detects the workspace root from
+  `pnpm-lock.yaml`, so the server lands at `.next/standalone/apps/frontend/server.js`.
+- **`apps/backend/uploads/` is a named Docker volume.** Never prune with `--volumes` or `-v` —
+  that destroys every piece of customer-uploaded media.
+- **Nginx `client_max_body_size` must stay ≥ the `express.json({ limit: '50mb' })` in
+  `app.ts`.** If you raise one, raise the other, or large canvas payloads 413 at the proxy.
+- **Adding a route that needs a different proxy behaviour** (streaming, long timeout,
+  WebSocket) means editing `deploy/nginx/sfp.conf` too.
 
 ---
 
@@ -595,13 +605,30 @@ Page count, page add/remove permissions, and canvas dimensions come from the cat
 ### Backend Module Layout
 Every module follows `*.route.ts` → `*.controller.ts` (wrapped in `catchAsync`) → `*.service.ts` → `*.model.ts`, with `*.interface.ts` for types and `*.validation.ts` for zod schemas. Controllers respond via `sendResponse`; errors throw `ApiError` and land in `globalErrorHandler`.
 
-New routes must declare **both** `auth(...)` and `validateRequest(...)` for every mutation. See BUG 1 for what happens when they don't.
+New routes must declare **both** `auth(...)` and `validateRequest(...)` for every mutation.
+
+### Guarding a Route Is a Two-Sided Change
+Adding `auth()` to a backend route is only half the work — the frontend client must send the
+token, or the route 401s for everyone including admins. `media-client.ts` was a bare `fetch`
+with no `Authorization` header, so the guard and the header had to land together. When adding
+a guard, grep for the client module that calls it and check it attaches
+`Bearer ${localStorage.getItem("sfp-access-token")}`.
+
+### Never Return Secrets From a Read Endpoint
+`settings.service.ts` is the pattern: `getSettings()` is raw and internal-only (`media`,
+`template` and `userDesign` services need live provider credentials); `getPublicSettings()` is
+what the HTTP layer returns, with secrets reduced to `has*` booleans and a last-4 hint. The
+paired write-side rule is that `updateSettings` must **skip secret fields that arrive blank**,
+because the admin page reads settings back and posts the whole object — otherwise the first
+unrelated save wipes the stored credentials. Use dotted-path `$set` (`s3Config.bucket`), not a
+whole-subdocument `$set`, which would erase siblings.
 
 ### Shared Types
 Import cross-app types from the workspace package — never duplicate them:
 ```typescript
 import { ICategoryBase, ICategoryField, USER_ROLES } from '@sfp/shared-types';
 ```
+`USER_ROLES` is an `enum`, so it is a runtime import. `packages/shared-types/dist/` must exist.
 
 ### Workspace Dependencies
 ```bash

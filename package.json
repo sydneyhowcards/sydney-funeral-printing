@@ -9,8 +9,10 @@
     "lint": "turbo run lint --no-update-notifier",
     "start": "turbo run start --no-update-notifier",
     "typecheck": "turbo run typecheck --no-update-notifier",
-    "docker:up": "docker-compose up --build",
-    "docker:down": "docker-compose down"
+    "docker:build": "docker compose -f docker-compose.yml -f docker-compose.build.yml build",
+    "docker:up": "docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f --tail=100"
   },
   "devDependencies": {
     "turbo": "1.13.4"

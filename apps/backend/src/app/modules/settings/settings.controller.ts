@@ -4,8 +4,10 @@ import sendResponse from '../../../shared/sendResponse';
 import httpStatus from 'http-status';
 import { SettingsService } from './settings.service';
 
+// getPublicSettings(), not getSettings() — the raw document holds live S3/R2/
+// imgbb credentials and must never be serialised to a response.
 const getSettings = catchAsync(async (req: Request, res: Response) => {
-  const result = await SettingsService.getSettings();
+  const result = await SettingsService.getPublicSettings();
 
   sendResponse(res, {
     statusCode: httpStatus.OK,

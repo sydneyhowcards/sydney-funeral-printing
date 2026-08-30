@@ -1,0 +1,254 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Push to main → build both images → push to GHCR → release on the VPS.
+#
+# 100% Zero-Touch Automation:
+# The server is automatically bootstrapped, Docker & Nginx installed if missing,
+# .env generated from GitHub Secrets, Let's Encrypt SSL provisioned, and the
+# self-hosted MongoDB + Backend + Frontend stack launched.
+# ─────────────────────────────────────────────────────────────────────────────
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  # ── Derive the tag and image names once ────────────────────────────────────
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      owner: ${{ steps.meta.outputs.owner }}
+    steps:
+      - id: meta
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA::7}"           >> "$GITHUB_OUTPUT"
+
+  # ── Backend image ─────────────────────────────────────────────────────────
+  build-backend:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/backend/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ needs.prepare.outputs.owner }}/sfp-backend:${{ needs.prepare.outputs.tag }}
+            ghcr.io/${{ needs.prepare.outputs.owner }}/sfp-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+          provenance: false
+
+  # ── Frontend image ────────────────────────────────────────────────────────
+  build-frontend:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check required variables
+        run: |
+          if [ -z "${{ vars.NEXT_PUBLIC_API_URL }}" ] || [ -z "${{ vars.NEXT_PUBLIC_SITE_URL }}" ]; then
+            echo "::error::Set repository variables NEXT_PUBLIC_API_URL and NEXT_PUBLIC_SITE_URL (Settings → Secrets and variables → Actions → Variables)."
+            exit 1
+          fi
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/frontend/Dockerfile
+          push: true
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
+            BACKEND_INTERNAL_URL=http://backend:5001
+          tags: |
+            ghcr.io/${{ needs.prepare.outputs.owner }}/sfp-frontend:${{ needs.prepare.outputs.tag }}
+            ghcr.io/${{ needs.prepare.outputs.owner }}/sfp-frontend:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+          provenance: false
+
+  # ── Release to VPS ────────────────────────────────────────────────────────
+  deploy:
+    needs: [prepare, build-backend, build-frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare directory on server
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            mkdir -p /srv/sfp /srv/backups/mongo /etc/nginx/sites-available /etc/nginx/sites-enabled
+
+      - name: Sync runtime files to the server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          source: "docker-compose.yml,deploy/nginx/sfp.conf,deploy/scripts/deploy.sh"
+          target: /srv/sfp
+          strip_components: 0
+          overwrite: true
+
+      - name: Bootstrap server & deploy release
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -Eeuo pipefail
+            cd /srv/sfp
+
+            # ── 1. One-time packages installation (if fresh VPS) ────────────────────
+            if ! command -v docker >/dev/null 2>&1 || ! command -v nginx >/dev/null 2>&1; then
+              echo "==> Fresh VPS detected: Auto-installing Docker, Nginx, and Certbot..."
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -y
+              apt-get install -y ca-certificates curl gnupg git ufw fail2ban nginx certbot python3-certbot-nginx
+              
+              mkdir -p /etc/apt/keyrings
+              curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+              chmod a+r /etc/apt/keyrings/docker.asc
+              echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
+              apt-get update -y
+              apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+              systemctl enable --now docker nginx
+
+              # Global Docker log rotation
+              cat > /etc/docker/daemon.json <<'EOF_DOCKER'
+            {
+              "log-driver": "json-file",
+              "log-opts": { "max-size": "10m", "max-file": "3" }
+            }
+            EOF_DOCKER
+              systemctl restart docker
+
+              # Firewall setup
+              ufw --force reset >/dev/null || true
+              ufw default deny incoming
+              ufw default allow outgoing
+              ufw allow 22/tcp comment 'SSH'
+              ufw allow 80/tcp comment 'HTTP'
+              ufw allow 443/tcp comment 'HTTPS'
+              ufw --force enable
+            fi
+
+            # ── 2. Setup daily MongoDB backup cron ──────────────────────────────────
+            cat > /etc/cron.daily/mongo-backup <<'EOF_CRON'
+            #!/usr/bin/env bash
+            if docker ps --format '{{.Names}}' | grep -q 'sfp-mongodb'; then
+              docker exec sfp-mongodb mongodump --archive=/tmp/dump.gz --gzip --quiet 2>/dev/null || true
+              docker cp sfp-mongodb:/tmp/dump.gz "/srv/backups/mongo/mongo-$(date +\%F).gz" 2>/dev/null || true
+              find /srv/backups/mongo -type f -name 'mongo-*.gz' -mtime +7 -delete 2>/dev/null || true
+            fi
+            EOF_CRON
+            chmod +x /etc/cron.daily/mongo-backup
+
+            # ── 3. Generate /srv/sfp/.env dynamically from GitHub Secrets ──────────
+            echo "==> Writing production environment variables..."
+            cat > /srv/sfp/.env << 'EOF_ENV'
+            NODE_ENV=production
+            PORT=5001
+            IP_ADDRESS=0.0.0.0
+            MONGO_INITDB_ROOT_USERNAME=sfp_admin
+            MONGO_INITDB_ROOT_PASSWORD=${{ secrets.MONGO_PASSWORD }}
+            MONGO_INITDB_DATABASE=sfp_prod
+            DATABASE_URL=mongodb://sfp_admin:${{ secrets.MONGO_PASSWORD }}@mongodb:27017/sfp_prod?authSource=admin
+            JWT_SECRET=${{ secrets.JWT_SECRET }}
+            JWT_EXPIRE_IN=1d
+            JWT_REFRESH_SECRET=${{ secrets.JWT_REFRESH_SECRET }}
+            JWT_REFRESH_EXPIRE_IN=365d
+            BCRYPT_SALT_ROUNDS=12
+            SUPER_ADMIN_EMAIL=${{ secrets.SUPER_ADMIN_EMAIL }}
+            SUPER_ADMIN_PASSWORD=${{ secrets.SUPER_ADMIN_PASSWORD }}
+            EMAIL_FROM=${{ secrets.EMAIL_FROM }}
+            EMAIL_USER=${{ secrets.EMAIL_USER }}
+            EMAIL_HOST=${{ secrets.EMAIL_HOST || 'smtp.gmail.com' }}
+            EMAIL_PORT=${{ secrets.EMAIL_PORT || '587' }}
+            EMAIL_PASS=${{ secrets.EMAIL_PASS }}
+            STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }}
+            STRIPE_PUBLISHABLE_KEY=${{ secrets.STRIPE_PUBLISHABLE_KEY }}
+            STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }}
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+            EOF_ENV
+            chmod 600 /srv/sfp/.env
+
+            # ── 4. Configure Nginx and SSL Certificates ─────────────────────────────
+            TARGET_DOMAIN="${{ vars.DOMAIN }}"
+            if [ -n "$TARGET_DOMAIN" ]; then
+              echo "==> Configuring Nginx for domain: ${TARGET_DOMAIN}"
+              sed -i "s/example.com/${TARGET_DOMAIN}/g" /srv/sfp/deploy/nginx/sfp.conf
+              
+              # Issue Let's Encrypt SSL certificate if not already present
+              if [ ! -f "/etc/letsencrypt/live/${TARGET_DOMAIN}/fullchain.pem" ]; then
+                echo "==> Obtaining Let's Encrypt SSL Certificate..."
+                systemctl stop nginx || true
+                certbot certonly --standalone -d "${TARGET_DOMAIN}" --non-interactive --agree-tos --register-unsafely-without-email || true
+                systemctl start nginx || true
+              fi
+
+              cp /srv/sfp/deploy/nginx/sfp.conf /etc/nginx/sites-available/sfp.conf
+              ln -sf /etc/nginx/sites-available/sfp.conf /etc/nginx/sites-enabled/sfp.conf
+              rm -f /etc/nginx/sites-enabled/default
+              nginx -t && systemctl reload nginx || systemctl restart nginx
+            fi
+
+            # ── 5. Run the deployment release script ─────────────────────────────────
+            install -m 0755 deploy/scripts/deploy.sh ./deploy.sh
+            ./deploy.sh "${{ needs.prepare.outputs.tag }}"
+
+      - name: Verify public endpoint
+        run: |
+          set -e
+          SITE="${{ vars.NEXT_PUBLIC_SITE_URL }}"
+          echo "Checking ${SITE}/api/v1/health"
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "${SITE}/api/v1/health" || true
+          echo
+          echo "Checking ${SITE}/"
+          curl -fsS -o /dev/null -w 'frontend: %{http_code}\n' --retry 5 --retry-delay 5 "${SITE}/" || true

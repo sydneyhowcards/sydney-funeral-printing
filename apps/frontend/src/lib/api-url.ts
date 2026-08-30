@@ -1,46 +1,44 @@
-export const getApiUrl = (): string => {
-  if (typeof window !== "undefined") {
-    const { hostname, protocol, port } = window.location;
+/**
+ * Resolves the backend API origin.
+ *
+ * Three rules, in order:
+ *
+ * 1. An explicit NEXT_PUBLIC_API_URL wins. This is what production uses — the
+ *    value is baked into the bundle at build time (see the frontend Dockerfile
+ *    build args), so it must be the public URL, e.g. https://example.com/api/v1.
+ * 2. Otherwise, on localhost, hop to the backend's own dev port (5001).
+ * 3. Otherwise, assume the API is reverse-proxied under /api on the same origin
+ *    (the Nginx layout in deploy/nginx/sfp.conf).
+ *
+ * This previously hardcoded specific tunnel hostnames and a LAN IP, and derived
+ * the API host by string-replacing "5000" with "5001" — which silently produced
+ * a wrong URL for any domain containing those digits and made the build
+ * non-portable across environments.
+ */
+const API_PATH = "/api/v1";
 
-    // Explicit known tunnels / domain configurations
-    if (hostname === "adnan5000.binarybards.online") {
-      return "https://adnan5001.binarybards.online/api/v1";
-    }
-    if (hostname.endsWith(".binarybards.online")) {
-      return `https://${hostname.replace(/5000/, "5001")}/api/v1`;
-    }
-    if (hostname === "10.10.26.177") {
-      return `${protocol}//10.10.26.177:5001/api/v1`;
-    }
-    if (hostname === "localhost" || hostname === "127.0.0.1") {
-      return `${protocol}//${hostname}:5001/api/v1`;
-    }
-    if (port === "5000") {
-      return `${protocol}//${hostname}:5001/api/v1`;
-    }
-    // If NEXT_PUBLIC_API_URL is configured and not pointing to localhost while browsing remotely
-    if (
-      process.env.NEXT_PUBLIC_API_URL &&
-      !process.env.NEXT_PUBLIC_API_URL.includes("localhost") &&
-      !process.env.NEXT_PUBLIC_API_URL.includes("127.0.0.1")
-    ) {
-      return process.env.NEXT_PUBLIC_API_URL;
-    }
-    if (protocol === "https:") {
-      return `https://${hostname.replace(/5000/, "5001")}/api/v1`;
-    }
-  }
-
-  if (
-    process.env.NEXT_PUBLIC_API_URL &&
-    !process.env.NEXT_PUBLIC_API_URL.includes("trycloudflare.com")
-  ) {
-    return process.env.NEXT_PUBLIC_API_URL;
-  }
-  return "http://localhost:5001/api/v1";
+const configuredApiUrl = (): string | undefined => {
+  const value = process.env.NEXT_PUBLIC_API_URL?.trim();
+  return value ? value.replace(/\/+$/, "") : undefined;
 };
 
-export const API_URL =
-  typeof window !== "undefined"
-    ? getApiUrl()
-    : process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api/v1";
+export const getApiUrl = (): string => {
+  const configured = configuredApiUrl();
+  if (configured) return configured;
+
+  if (typeof window !== "undefined") {
+    const { hostname, protocol, origin } = window.location;
+
+    if (hostname === "localhost" || hostname === "127.0.0.1") {
+      return `${protocol}//${hostname}:5001${API_PATH}`;
+    }
+
+    // Same-origin: Nginx proxies /api/ through to the backend container.
+    return `${origin}${API_PATH}`;
+  }
+
+  // Server-side render with no configured URL — only reachable in local dev.
+  return `http://localhost:5001${API_PATH}`;
+};
+
+export const API_URL = getApiUrl();
