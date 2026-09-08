@@ -29,7 +29,8 @@ const getUserDesigns = catchAsync(async (req: Request, res: Response) => {
 const getUserDesignById = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
   const userId = req.user.id;
-  const result = await UserDesignService.getUserDesignById(id, userId);
+  const role = req.user.role;
+  const result = await UserDesignService.getUserDesignById(id, userId, role);
   sendResponse(res, {
     statusCode: StatusCodes.OK,
     success: true,
@@ -41,7 +42,8 @@ const getUserDesignById = catchAsync(async (req: Request, res: Response) => {
 const updateUserDesign = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
   const userId = req.user.id;
-  const result = await UserDesignService.updateUserDesign(id, userId, req.body);
+  const role = req.user.role;
+  const result = await UserDesignService.updateUserDesign(id, userId, req.body, role);
   sendResponse(res, {
     statusCode: StatusCodes.OK,
     success: true,
@@ -53,7 +55,8 @@ const updateUserDesign = catchAsync(async (req: Request, res: Response) => {
 const deleteUserDesign = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
   const userId = req.user.id;
-  const result = await UserDesignService.deleteUserDesign(id, userId);
+  const role = req.user.role;
+  const result = await UserDesignService.deleteUserDesign(id, userId, role);
   sendResponse(res, {
     statusCode: StatusCodes.OK,
     success: true,

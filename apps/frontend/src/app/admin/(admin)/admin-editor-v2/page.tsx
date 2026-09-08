@@ -6,7 +6,8 @@ import { useEditor } from "@/context/EditorContext";
 import { useSearchParams, useRouter } from "next/navigation";
 import { loadTemplate, saveTemplate, buildTemplateDesign, type TemplateDesign } from "@/lib/template-storage";
 import { getCategoryConfigAsync } from "@/lib/category-config";
-import { getUserDesign } from "@/lib/user-designs-api";
+import { getUserDesign, updateUserDesign } from "@/lib/user-designs-api";
+import { toast } from "react-hot-toast";
 import {
   Dialog,
   DialogContent,
@@ -198,24 +199,37 @@ function EditorContent() {
           if (cancelled) return;
           
           if (userDesign) {
-             const width = userDesign.pages?.[0]?.width || 595.3;
-             const height = userDesign.pages?.[0]?.height || 841.9;
+             let pages = userDesign.pages;
+             if ((!pages || pages.length === 0) && typeof window !== "undefined") {
+               const saved = localStorage.getItem("admin_editor_design");
+               if (saved) {
+                 try {
+                   pages = JSON.parse(saved);
+                 } catch (e) {
+                   console.error("Failed to parse admin_editor_design from localStorage", e);
+                 }
+               }
+             }
+
+             const width = pages?.[0]?.width || 595.3;
+             const height = pages?.[0]?.height || 841.9;
              const bleed = userDesign.bleed || 5;
              
              data = {
                  id: userDesignId,
-                 title: "User Design",
-                 category: "Uncategorized", 
+                 title: userDesign.title || "User Design",
+                 category: userDesign.category || "Uncategorized", 
                  canvasSize: { width, height },
                  bleed: bleed,
                  finalSize: { width: 0, height: 0 },
-                 pages: userDesign.pages.map((p: any, i: number) => ({
+                 pages: (pages || []).map((p: any, i: number) => ({
                     ...p,
                     id: p.id || p._id || (i + 1),
                  })),
                  version: "1.0.0",
                  createdAt: Date.now(),
                  updatedAt: Date.now(),
+                 isUserDesign: true,
              } as TemplateDesign;
           }
         } else if (designId) {
@@ -250,7 +264,7 @@ function EditorContent() {
     load();
 
     return () => { cancelled = true; };
-  }, [designId]);
+  }, [designId, userDesignId]);
 
   // Loading state
   if (loadingTemplate) {
@@ -292,6 +306,26 @@ function EditorContent() {
   const handleAdminSave = async (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any, thumbnailUrl?: string) => {
     setSaving(true);
     try {
+      if (userDesignId) {
+        await updateUserDesign(userDesignId, {
+          title,
+          category,
+          pages: pagesData,
+          bleed: bleed || 5,
+          thumbnailUrl,
+        });
+        toast.success("Order design saved successfully!");
+        const editingOrderId = typeof window !== "undefined" ? localStorage.getItem("admin_editing_order_id") : null;
+        if (editingOrderId) {
+          localStorage.removeItem("admin_editing_order_id");
+          localStorage.removeItem("admin_editing_order_number");
+          localStorage.removeItem("admin_editing_design_id");
+          localStorage.removeItem("admin_editor_design");
+        }
+        router.push("/admin/orders");
+        return;
+      }
+
       const designData = buildTemplateDesign({
         id: currentDesignId,
         title,
@@ -327,7 +361,7 @@ function EditorContent() {
           <div className="flex flex-col items-center gap-4 bg-white p-6 rounded-2xl shadow-xl border border-blue-100">
             <div className="w-10 h-10 border-3 border-[#1C75BC] border-t-transparent rounded-full animate-spin" />
             <p className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider">
-              Saving Template...
+              Saving...
             </p>
           </div>
         </div>
@@ -339,7 +373,8 @@ function EditorContent() {
         onAdminSave={handleAdminSave}
         initialCategory={initialCategory}
         initialCategoryId={initialCategoryId}
-        designId={currentDesignId}
+        designId={userDesignId || currentDesignId}
+        isUserDesign={Boolean(userDesignId)}
       />
       
       <SaveSuccessDialog

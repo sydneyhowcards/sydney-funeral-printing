@@ -9,6 +9,8 @@ import { CartItem } from '../cart/cart.model';
 import { Order } from '../order/order.model';
 import fs from 'fs';
 import path from 'path';
+import { USER_ROLES } from '@sfp/shared-types';
+import { Types } from 'mongoose';
 
 const saveJsonToCloud = async (id: string, pagesData: any, userId: string): Promise<string> => {
   const settings = await SettingsService.getSettings();
@@ -108,8 +110,14 @@ const getUserDesigns = async (userId: string) => {
   return mappedResult;
 };
 
-const getUserDesignById = async (id: string, userId: string) => {
-  const result = await UserDesign.findOne({ _id: id, userId });
+const getUserDesignById = async (id: string, userId: string, role?: string) => {
+  if (!Types.ObjectId.isValid(id)) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, 'Invalid design ID');
+  }
+
+  const isAdmin = role === USER_ROLES.SUPER_ADMIN || role === USER_ROLES.ADMIN;
+  const query = isAdmin ? { _id: id } : { _id: id, userId };
+  const result = await UserDesign.findOne(query);
   if (!result) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Design not found');
   }
@@ -117,13 +125,14 @@ const getUserDesignById = async (id: string, userId: string) => {
   if (result.cloudJsonUrl) {
     try {
       let urlToFetch = result.cloudJsonUrl;
-      if (urlToFetch.startsWith('/uploads/')) {
-        const filePath = path.join(process.cwd(), urlToFetch);
+      if (urlToFetch.includes('/uploads/')) {
+        const relativePart = urlToFetch.substring(urlToFetch.indexOf('/uploads/'));
+        const filePath = path.join(process.cwd(), relativePart);
         if (fs.existsSync(filePath)) {
           const fileContent = fs.readFileSync(filePath, 'utf-8');
           result.pages = JSON.parse(fileContent);
         }
-      } else {
+      } else if (urlToFetch.startsWith('http://') || urlToFetch.startsWith('https://')) {
         const response = await fetch(urlToFetch);
         if (response.ok) {
           result.pages = await response.json();
@@ -139,14 +148,21 @@ const getUserDesignById = async (id: string, userId: string) => {
   return result;
 };
 
-const updateUserDesign = async (id: string, userId: string, payload: Partial<IUserDesign>) => {
-  const design = await UserDesign.findOne({ _id: id, userId });
+const updateUserDesign = async (id: string, userId: string, payload: Partial<IUserDesign>, role?: string) => {
+  if (!Types.ObjectId.isValid(id)) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, 'Invalid design ID');
+  }
+
+  const isAdmin = role === USER_ROLES.SUPER_ADMIN || role === USER_ROLES.ADMIN;
+  const query = isAdmin ? { _id: id } : { _id: id, userId };
+  const design = await UserDesign.findOne(query);
   if (!design) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Design not found');
   }
 
   const isOrdered = await Order.findOne({ 'items.designId': id });
-  if (isOrdered) {
+  // Normal users cannot edit ordered designs, but admins can adjust them for printing
+  if (isOrdered && !isAdmin) {
     throw new ApiError(
       StatusCodes.CONFLICT,
       'This design has already been ordered and cannot be edited.'
@@ -154,7 +170,8 @@ const updateUserDesign = async (id: string, userId: string, payload: Partial<IUs
   }
 
   if (payload.pages && payload.pages.length > 0) {
-    const cloudUrl = await saveJsonToCloud(id, payload.pages, userId);
+    const ownerUserId = design.userId ? design.userId.toString() : userId;
+    const cloudUrl = await saveJsonToCloud(id, payload.pages, ownerUserId);
     payload.cloudJsonUrl = cloudUrl;
     payload.pageCount = payload.pages.length;
     payload.pages = [];
@@ -164,15 +181,21 @@ const updateUserDesign = async (id: string, userId: string, payload: Partial<IUs
   return result;
 };
 
-const deleteUserDesign = async (id: string, userId: string) => {
-  const design = await UserDesign.findOne({ _id: id, userId });
+const deleteUserDesign = async (id: string, userId: string, role?: string) => {
+  if (!Types.ObjectId.isValid(id)) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, 'Invalid design ID');
+  }
+
+  const isAdmin = role === USER_ROLES.SUPER_ADMIN || role === USER_ROLES.ADMIN;
+  const query = isAdmin ? { _id: id } : { _id: id, userId };
+  const design = await UserDesign.findOne(query);
   if (!design) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Design not found');
   }
 
   // Check if design is in cart
   const inCart = await CartItem.findOne({ designId: id });
-  if (inCart) {
+  if (inCart && !isAdmin) {
     throw new ApiError(
       StatusCodes.CONFLICT,
       'This design is in your cart. Remove it from the cart first before deleting.'
@@ -181,7 +204,7 @@ const deleteUserDesign = async (id: string, userId: string) => {
 
   // Check if design is ordered
   const isOrdered = await Order.findOne({ 'items.designId': id });
-  if (isOrdered) {
+  if (isOrdered && !isAdmin) {
     throw new ApiError(
       StatusCodes.CONFLICT,
       'This design has already been ordered and cannot be deleted.'
@@ -192,8 +215,9 @@ const deleteUserDesign = async (id: string, userId: string) => {
 
   if (result && result.cloudJsonUrl) {
     try {
-      if (result.cloudJsonUrl.startsWith('/uploads/')) {
-        const filePath = path.join(process.cwd(), result.cloudJsonUrl);
+      if (result.cloudJsonUrl.includes('/uploads/')) {
+        const relativePart = result.cloudJsonUrl.substring(result.cloudJsonUrl.indexOf('/uploads/'));
+        const filePath = path.join(process.cwd(), relativePart);
         if (fs.existsSync(filePath)) {
           fs.unlinkSync(filePath);
         }

@@ -475,6 +475,17 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       if (activeIsUserDesign && activeDesignId) {
         await updateUserDesign(activeDesignId, data);
         toast.success("Design updated successfully!");
+        if (isAdminMode) {
+          const editingOrderId = typeof window !== "undefined" ? localStorage.getItem("admin_editing_order_id") : null;
+          if (editingOrderId) {
+            localStorage.removeItem("admin_editing_order_id");
+            localStorage.removeItem("admin_editing_order_number");
+            localStorage.removeItem("admin_editing_design_id");
+            localStorage.removeItem("admin_editor_design");
+          }
+          router.push("/admin/orders");
+          return;
+        }
         router.push("/my-designs");
         return;
       } else {
@@ -3534,10 +3545,22 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             </div>
             {isAdminMode ? (
               <Button
-                onClick={() => setCurrentStep(3)}
-                className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
+                onClick={() => {
+                  if (isUserDesign) {
+                    if (onAdminSave) {
+                      const syncedPages = syncAllPagesData();
+                      const firstPageThumb = syncedPages.length > 0 ? pageThumbnails[syncedPages[0].id] : undefined;
+                      onAdminSave(template?.title || userDesignTitle || "User Design", "", template?.category || "Uncategorized", false, undefined, syncedPages, firstPageThumb);
+                    } else {
+                      handleManualSave();
+                    }
+                  } else {
+                    setCurrentStep(3);
+                  }
+                }}
+                className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all cursor-pointer"
               >
-                Continue to Save Template
+                {isUserDesign ? "Save Order Design" : "Continue to Save Template"}
               </Button>
             ) : user ? (
               <div className="flex gap-4">

@@ -78,7 +78,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [currentUser, setCurrentUser] = React.useState({
     name: "Adnan Mahmud",
     email: "adnan@sydneyfuneralprinting.com.au",
-    avatar: "/avatars/shadcn.jpg"
+    avatar: ""
   });
 
   React.useEffect(() => {
@@ -86,7 +86,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     setCurrentUser({
       name: admin.name,
       email: admin.email,
-      avatar: "/avatars/shadcn.jpg"
+      avatar: (admin as any).avatar || ""
     });
 
     // Support listening to settings changes dynamically
@@ -95,7 +95,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       setCurrentUser({
         name: updatedAdmin.name,
         email: updatedAdmin.email,
-        avatar: "/avatars/shadcn.jpg"
+        avatar: (updatedAdmin as any).avatar || ""
       });
     };
 
