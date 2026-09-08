@@ -6,12 +6,24 @@ import { getCartItems, removeCartItem } from "@/lib/cart-api";
 import { getUserProfile } from "@/lib/profile-api";
 import { createCheckoutSession, verifyStripeSession } from "@/lib/orders-api";
 import { useAuth } from "@/context/AuthContext";
-import { Loader2, Check } from "lucide-react";
+import { Loader2, Check, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "react-hot-toast";
 import NextImage from "next/image";
 import { addOrder } from "@/lib/orders-store";
+
+interface FormErrors {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: string;
+  street?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+  country?: string;
+}
 
 export default function CheckoutPage() {
   const { user, isLoading: isAuthLoading } = useAuth();
@@ -31,6 +43,121 @@ export default function CheckoutPage() {
   const [state, setState] = useState("");
   const [zipCode, setZipCode] = useState("");
   const [country, setCountry] = useState("Australia");
+
+  // Validation errors
+  const [errors, setErrors] = useState<FormErrors>({});
+
+  const validateField = (field: keyof FormErrors, value: string, currentCountry = country): string => {
+    const trimmed = value ? value.trim() : "";
+    switch (field) {
+      case "firstName":
+        if (!trimmed) return "First name is required";
+        return "";
+      case "lastName":
+        if (!trimmed) return "Last name is required";
+        return "";
+      case "email":
+        if (!trimmed) return "Email address is required";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+          return "Please enter a valid email address";
+        }
+        return "";
+      case "phone": {
+        if (!trimmed) return "Phone number is required";
+        const digits = trimmed.replace(/\D/g, "");
+        if (digits.length < 8) {
+          return "Please enter a valid phone number (min. 8 digits)";
+        }
+        return "";
+      }
+      case "street":
+        if (!trimmed) return "Street address is required";
+        return "";
+      case "city":
+        if (!trimmed) return "Suburb or city is required";
+        return "";
+      case "state":
+        if (!trimmed) return "Please select a state / territory";
+        return "";
+      case "zipCode":
+        if (!trimmed) return "Postcode is required";
+        if (currentCountry === "Australia" && !/^\d{4}$/.test(trimmed)) {
+          return "Australian postcode must be 4 digits (e.g. 2000)";
+        }
+        return "";
+      case "country":
+        if (!trimmed) return "Please select a country";
+        return "";
+      default:
+        return "";
+    }
+  };
+
+  const handleFieldChange = (field: keyof FormErrors, value: string, setter: (val: string) => void) => {
+    setter(value);
+    if (errors[field]) {
+      const err = validateField(field, value, field === "country" ? value : country);
+      setErrors((prev) => ({
+        ...prev,
+        [field]: err || undefined,
+      }));
+    }
+  };
+
+  const handleBlur = (field: keyof FormErrors, value: string) => {
+    const err = validateField(field, value);
+    if (err) {
+      setErrors((prev) => ({
+        ...prev,
+        [field]: err,
+      }));
+    }
+  };
+
+  const validateAll = (): boolean => {
+    const newErrors: FormErrors = {};
+
+    const fnErr = validateField("firstName", firstName);
+    if (fnErr) newErrors.firstName = fnErr;
+
+    const lnErr = validateField("lastName", lastName);
+    if (lnErr) newErrors.lastName = lnErr;
+
+    const emErr = validateField("email", email);
+    if (emErr) newErrors.email = emErr;
+
+    const phErr = validateField("phone", phone);
+    if (phErr) newErrors.phone = phErr;
+
+    const stErr = validateField("street", street);
+    if (stErr) newErrors.street = stErr;
+
+    const ctErr = validateField("city", city);
+    if (ctErr) newErrors.city = ctErr;
+
+    const staErr = validateField("state", state);
+    if (staErr) newErrors.state = staErr;
+
+    const zipErr = validateField("zipCode", zipCode);
+    if (zipErr) newErrors.zipCode = zipErr;
+
+    const ctyErr = validateField("country", country);
+    if (ctyErr) newErrors.country = ctyErr;
+
+    setErrors(newErrors);
+
+    const errorKeys = Object.keys(newErrors) as (keyof FormErrors)[];
+    if (errorKeys.length > 0) {
+      const firstFieldId = errorKeys[0];
+      const element = document.getElementById(firstFieldId);
+      if (element) {
+        element.focus();
+        element.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return false;
+    }
+    return true;
+  };
 
   useEffect(() => {
     // Check URL parameters for Stripe success/failure redirect
@@ -78,10 +205,16 @@ export default function CheckoutPage() {
       const data = await getUserProfile();
       if (data) {
         if (data.name) {
-          setFirstName(data.name.split(' ')[0] || "");
-          setLastName(data.name.split(' ').slice(1).join(' ') || "");
+          const fName = data.name.split(' ')[0] || "";
+          const lName = data.name.split(' ').slice(1).join(' ') || "";
+          setFirstName(fName);
+          setLastName(lName);
+          setErrors((prev) => ({ ...prev, firstName: undefined, lastName: undefined }));
         }
-        if (data.phone) setPhone(data.phone);
+        if (data.phone) {
+          setPhone(data.phone);
+          setErrors((prev) => ({ ...prev, phone: undefined }));
+        }
         if (data.shippingAddress) {
           const { street, city, state, zipCode, country } = data.shippingAddress;
           if (street) setStreet(street);
@@ -89,6 +222,14 @@ export default function CheckoutPage() {
           if (state) setState(state);
           if (zipCode) setZipCode(zipCode);
           if (country) setCountry(country);
+          setErrors((prev) => ({
+            ...prev,
+            street: street ? undefined : prev.street,
+            city: city ? undefined : prev.city,
+            state: state ? undefined : prev.state,
+            zipCode: zipCode ? undefined : prev.zipCode,
+            country: country ? undefined : prev.country,
+          }));
         }
       }
     } catch (e) {
@@ -129,8 +270,14 @@ export default function CheckoutPage() {
   };
 
   const handleCheckout = async () => {
-    if (!firstName || !lastName || !email || !phone || !street || !city || !state || !zipCode || !country) {
-      toast.error("Please fill in all contact and shipping details.");
+    if (!validateAll()) {
+      toast.error("Please fill in all required contact and shipping details.");
+      return;
+    }
+
+    if (cartItems.length === 0) {
+      toast.error("No items to checkout. Please add items to your cart.");
+      router.push("/cart");
       return;
     }
     
@@ -140,15 +287,15 @@ export default function CheckoutPage() {
       const originUrl = typeof window !== "undefined" ? window.location.origin : "http://localhost:5000";
 
       const payload = {
-        customerName: `${firstName} ${lastName}`,
-        email,
-        phone,
+        customerName: `${firstName.trim()} ${lastName.trim()}`,
+        email: email.trim(),
+        phone: phone.trim(),
         shippingAddress: {
-          street,
-          city,
-          state,
-          zipCode,
-          country: "AU", // Assuming Australia
+          street: street.trim(),
+          city: city.trim(),
+          state: state.trim(),
+          zipCode: zipCode.trim(),
+          country: country.trim() || "Australia",
         },
         cartItemIds,
         originUrl,
@@ -216,36 +363,156 @@ export default function CheckoutPage() {
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
               <h3 className="text-xl font-bold text-gray-800 mb-6">Contact & Shipping Information</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <label className="text-sm font-bold text-gray-700">First Name</label>
-                  <Input value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="First Name" />
+                {/* First Name */}
+                <div className="space-y-1.5">
+                  <label htmlFor="firstName" className="text-sm font-bold text-gray-700">
+                    First Name <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="firstName"
+                    value={firstName}
+                    onChange={(e) => handleFieldChange("firstName", e.target.value, setFirstName)}
+                    onBlur={(e) => handleBlur("firstName", e.target.value)}
+                    placeholder="First Name"
+                    aria-invalid={Boolean(errors.firstName)}
+                    className={errors.firstName ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
+                  />
+                  {errors.firstName && (
+                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{errors.firstName}</span>
+                    </p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-bold text-gray-700">Last Name</label>
-                  <Input value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="Last Name" />
+
+                {/* Last Name */}
+                <div className="space-y-1.5">
+                  <label htmlFor="lastName" className="text-sm font-bold text-gray-700">
+                    Last Name <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="lastName"
+                    value={lastName}
+                    onChange={(e) => handleFieldChange("lastName", e.target.value, setLastName)}
+                    onBlur={(e) => handleBlur("lastName", e.target.value)}
+                    placeholder="Last Name"
+                    aria-invalid={Boolean(errors.lastName)}
+                    className={errors.lastName ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
+                  />
+                  {errors.lastName && (
+                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{errors.lastName}</span>
+                    </p>
+                  )}
                 </div>
-                <div className="space-y-2 sm:col-span-2">
-                  <label className="text-sm font-bold text-gray-700">Email Address</label>
-                  <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" />
+
+                {/* Email */}
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label htmlFor="email" className="text-sm font-bold text-gray-700">
+                    Email Address <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => handleFieldChange("email", e.target.value, setEmail)}
+                    onBlur={(e) => handleBlur("email", e.target.value)}
+                    placeholder="Email"
+                    aria-invalid={Boolean(errors.email)}
+                    className={errors.email ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
+                  />
+                  {errors.email && (
+                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{errors.email}</span>
+                    </p>
+                  )}
                 </div>
-                <div className="space-y-2 sm:col-span-2">
-                  <label className="text-sm font-bold text-gray-700">Phone Number</label>
-                  <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone Number" />
+
+                {/* Phone */}
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label htmlFor="phone" className="text-sm font-bold text-gray-700">
+                    Phone Number <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => handleFieldChange("phone", e.target.value, setPhone)}
+                    onBlur={(e) => handleBlur("phone", e.target.value)}
+                    placeholder="Phone Number (e.g. 0412 345 678)"
+                    aria-invalid={Boolean(errors.phone)}
+                    className={errors.phone ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
+                  />
+                  {errors.phone && (
+                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{errors.phone}</span>
+                    </p>
+                  )}
                 </div>
-                <div className="space-y-2 sm:col-span-2">
-                  <label className="text-sm font-bold text-gray-700">Street Address</label>
-                  <Input value={street} onChange={(e) => setStreet(e.target.value)} placeholder="123 Example St" />
+
+                {/* Street Address */}
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label htmlFor="street" className="text-sm font-bold text-gray-700">
+                    Street Address <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="street"
+                    value={street}
+                    onChange={(e) => handleFieldChange("street", e.target.value, setStreet)}
+                    onBlur={(e) => handleBlur("street", e.target.value)}
+                    placeholder="123 Example St"
+                    aria-invalid={Boolean(errors.street)}
+                    className={errors.street ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
+                  />
+                  {errors.street && (
+                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{errors.street}</span>
+                    </p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-bold text-gray-700">Suburb / City</label>
-                  <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Sydney" />
+
+                {/* Suburb / City */}
+                <div className="space-y-1.5">
+                  <label htmlFor="city" className="text-sm font-bold text-gray-700">
+                    Suburb / City <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="city"
+                    value={city}
+                    onChange={(e) => handleFieldChange("city", e.target.value, setCity)}
+                    onBlur={(e) => handleBlur("city", e.target.value)}
+                    placeholder="Sydney"
+                    aria-invalid={Boolean(errors.city)}
+                    className={errors.city ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
+                  />
+                  {errors.city && (
+                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{errors.city}</span>
+                    </p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-bold text-gray-700">State / Territory</label>
+
+                {/* State */}
+                <div className="space-y-1.5">
+                  <label htmlFor="state" className="text-sm font-bold text-gray-700">
+                    State / Territory <span className="text-red-500">*</span>
+                  </label>
                   <select
-                    className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    id="state"
+                    aria-invalid={Boolean(errors.state)}
+                    className={`flex h-9 w-full items-center justify-between rounded-md border ${
+                      errors.state
+                        ? "!border-red-500 focus:!ring-red-400/30"
+                        : "border-input"
+                    } bg-background px-3 py-1 text-sm shadow-xs ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50`}
                     value={state}
-                    onChange={(e) => setState(e.target.value)}
+                    onChange={(e) => handleFieldChange("state", e.target.value, setState)}
+                    onBlur={(e) => handleBlur("state", e.target.value)}
                   >
                     <option value="" disabled>Select state</option>
                     <option value="NSW">New South Wales (NSW)</option>
@@ -257,17 +524,52 @@ export default function CheckoutPage() {
                     <option value="ACT">Australian Capital Territory (ACT)</option>
                     <option value="NT">Northern Territory (NT)</option>
                   </select>
+                  {errors.state && (
+                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{errors.state}</span>
+                    </p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-bold text-gray-700">Postcode</label>
-                  <Input value={zipCode} onChange={(e) => setZipCode(e.target.value)} placeholder="2000" />
+
+                {/* Postcode */}
+                <div className="space-y-1.5">
+                  <label htmlFor="zipCode" className="text-sm font-bold text-gray-700">
+                    Postcode <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="zipCode"
+                    value={zipCode}
+                    onChange={(e) => handleFieldChange("zipCode", e.target.value, setZipCode)}
+                    onBlur={(e) => handleBlur("zipCode", e.target.value)}
+                    placeholder="2000"
+                    aria-invalid={Boolean(errors.zipCode)}
+                    className={errors.zipCode ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
+                  />
+                  {errors.zipCode && (
+                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{errors.zipCode}</span>
+                    </p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-bold text-gray-700">Country</label>
+
+                {/* Country */}
+                <div className="space-y-1.5">
+                  <label htmlFor="country" className="text-sm font-bold text-gray-700">
+                    Country <span className="text-red-500">*</span>
+                  </label>
                   <select
-                    className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    id="country"
+                    aria-invalid={Boolean(errors.country)}
+                    className={`flex h-9 w-full items-center justify-between rounded-md border ${
+                      errors.country
+                        ? "!border-red-500 focus:!ring-red-400/30"
+                        : "border-input"
+                    } bg-background px-3 py-1 text-sm shadow-xs ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50`}
                     value={country}
-                    onChange={(e) => setCountry(e.target.value)}
+                    onChange={(e) => handleFieldChange("country", e.target.value, setCountry)}
+                    onBlur={(e) => handleBlur("country", e.target.value)}
                   >
                     <option value="Australia">Australia</option>
                     <option value="New Zealand">New Zealand</option>
@@ -275,6 +577,12 @@ export default function CheckoutPage() {
                     <option value="United Kingdom">United Kingdom</option>
                     <option value="Canada">Canada</option>
                   </select>
+                  {errors.country && (
+                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>{errors.country}</span>
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -282,7 +590,7 @@ export default function CheckoutPage() {
             <Button
               onClick={handleCheckout}
               disabled={submitting}
-              className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold h-14 rounded-xl text-lg shadow-lg hover:shadow-xl transition-all"
+              className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold h-14 rounded-xl text-lg shadow-lg hover:shadow-xl transition-all cursor-pointer"
             >
               {submitting ? (
                 <span className="flex items-center gap-2">
