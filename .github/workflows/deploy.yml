@@ -18,6 +18,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm typecheck
+      - run: bash deploy/tests/release.test.sh
+      - run: bash deploy/tests/backup.test.sh
+
   # ── Derive the tag and image names once ────────────────────────────────────
   prepare:
     runs-on: ubuntu-latest
@@ -32,7 +46,7 @@ jobs:
 
   # ── Backend image ─────────────────────────────────────────────────────────
   build-backend:
-    needs: prepare
+    needs: [prepare, checks]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -62,7 +76,7 @@ jobs:
 
   # ── Frontend image ────────────────────────────────────────────────────────
   build-frontend:
-    needs: prepare
+    needs: [prepare, checks]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -127,7 +141,7 @@ jobs:
           password: ${{ secrets.VPS_PASSWORD }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
-          source: "docker-compose.yml,deploy/nginx/sfp.conf,deploy/scripts/deploy.sh"
+          source: "docker-compose.yml,deploy/nginx/sfp.conf,deploy/scripts/deploy.sh,deploy/scripts/backup.sh"
           target: /srv/sfp
           strip_components: 0
           overwrite: true
@@ -150,7 +164,7 @@ jobs:
               export DEBIAN_FRONTEND=noninteractive
               apt-get update -y
               apt-get install -y ca-certificates curl gnupg git ufw fail2ban nginx certbot python3-certbot-nginx
-              
+
               mkdir -p /etc/apt/keyrings
               curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
               chmod a+r /etc/apt/keyrings/docker.asc
@@ -179,15 +193,8 @@ jobs:
             fi
 
             # ── 2. Setup daily MongoDB backup cron ──────────────────────────────────
-            cat > /etc/cron.daily/mongo-backup <<'EOF_CRON'
-            #!/usr/bin/env bash
-            if docker ps --format '{{.Names}}' | grep -q 'sfp-mongodb'; then
-              docker exec sfp-mongodb mongodump --archive=/tmp/dump.gz --gzip --quiet 2>/dev/null || true
-              docker cp sfp-mongodb:/tmp/dump.gz "/srv/backups/mongo/mongo-$(date +\%F).gz" 2>/dev/null || true
-              find /srv/backups/mongo -type f -name 'mongo-*.gz' -mtime +7 -delete 2>/dev/null || true
-            fi
-            EOF_CRON
-            chmod +x /etc/cron.daily/mongo-backup
+            install -m 0750 deploy/scripts/backup.sh /etc/cron.daily/sfp-backup
+            rm -f /etc/cron.daily/mongo-backup
 
             # ── 3. Generate /srv/sfp/.env dynamically from GitHub Secrets ──────────
             echo "==> Writing production environment variables..."
@@ -224,7 +231,7 @@ jobs:
             if [ -n "$TARGET_DOMAIN" ]; then
               echo "==> Configuring Nginx for domain: ${TARGET_DOMAIN}"
               sed -i "s/example.com/${TARGET_DOMAIN}/g" /srv/sfp/deploy/nginx/sfp.conf
-              
+
               # Issue Let's Encrypt SSL certificate if not already present
               if [ ! -f "/etc/letsencrypt/live/${TARGET_DOMAIN}/fullchain.pem" ]; then
                 echo "==> Obtaining Let's Encrypt SSL Certificate..."
@@ -242,14 +249,15 @@ jobs:
             # ── 5. Run the deployment release script ─────────────────────────────────
             install -m 0755 deploy/scripts/deploy.sh ./deploy.sh
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin || true
-            ./deploy.sh "${{ needs.prepare.outputs.tag }}"
+            PUBLIC_SITE_URL="${{ vars.NEXT_PUBLIC_SITE_URL }}" ./deploy.sh "${{ needs.prepare.outputs.tag }}"
 
       - name: Verify public endpoint
         run: |
           set -e
           SITE="${{ vars.NEXT_PUBLIC_SITE_URL }}"
+          test -n "$SITE"
           echo "Checking ${SITE}/api/v1/health"
-          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "${SITE}/api/v1/health" || true
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "${SITE}/api/v1/health"
           echo
           echo "Checking ${SITE}/"
-          curl -fsS -o /dev/null -w 'frontend: %{http_code}\n' --retry 5 --retry-delay 5 "${SITE}/" || true
+          curl -fsS -o /dev/null -w 'frontend: %{http_code}\n' --retry 5 --retry-delay 5 "${SITE}/"

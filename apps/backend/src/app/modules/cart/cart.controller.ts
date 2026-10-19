@@ -38,19 +38,25 @@ const removeCartItem = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-const updateCartItemQuantity = catchAsync(async (req: Request, res: Response) => {
-  const { id } = req.params;
-  const { quantity, price } = req.body;
-  const userId = req.user.id;
-  const result = await CartService.updateCartItemQuantity(id, userId, quantity, price);
+const updateCartItemQuantity = catchAsync(
+  async (req: Request, res: Response) => {
+    const { id } = req.params;
+    const { quantity } = req.body;
+    const userId = req.user.id;
+    const result = await CartService.updateCartItemQuantity(
+      id,
+      userId,
+      quantity,
+    );
 
-  sendResponse(res, {
-    statusCode: StatusCodes.OK,
-    success: true,
-    message: 'Cart item quantity updated successfully',
-    data: result,
-  });
-});
+    sendResponse(res, {
+      statusCode: StatusCodes.OK,
+      success: true,
+      message: 'Cart item quantity updated successfully',
+      data: result,
+    });
+  },
+);
 
 export const CartController = {
   addToCart,

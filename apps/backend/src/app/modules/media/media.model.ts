@@ -24,6 +24,11 @@ const mediaSchema = new Schema<IMedia>(
       enum: ['local', 'imgbb', 's3', 'r2'],
       required: true,
     },
+    visibility: {
+      type: String,
+      enum: ['private', 'shared'],
+      default: 'private',
+    },
     uploadedBy: {
       type: String,
     },
@@ -36,7 +41,7 @@ const mediaSchema = new Schema<IMedia>(
     toJSON: {
       virtuals: true,
     },
-  }
+  },
 );
 
 export const Media = model<IMedia>('Media', mediaSchema);

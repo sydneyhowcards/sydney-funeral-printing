@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 
+import { canAccessAdminPath, ROLE_GROUPS } from "@sfp/shared-types";
 import { getApiUrl } from "@/lib/api-url";
 
 interface UserPayload {
@@ -44,12 +45,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       let currentUser = null;
       if (token) {
         const decoded = parseJwt(token);
-        if (decoded) {
+        if (decoded && decoded.exp * 1000 > Date.now()) {
           currentUser = decoded;
           setUser(decoded);
           setAccessToken(token);
         } else {
-          // Invalid token
+          // Invalid or expired token
+          setUser(null);
+          setAccessToken(null);
           localStorage.removeItem("sfp-access-token");
           localStorage.removeItem("sfp-refresh-token");
         }
@@ -61,8 +64,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Allow access to /admin/login for everyone (so they can log in)
         if (pathname === "/admin/login") {
           // If already logged in as admin, redirect to admin dashboard
-          if (currentUser && (currentUser.role === "SUPER_ADMIN" || currentUser.role === "ADMIN")) {
-            router.push("/admin");
+          if (currentUser && ROLE_GROUPS.designers.some(role => role === currentUser.role)) {
+            router.push(currentUser.role === "EDITOR" ? "/admin/add-design" : "/admin");
           }
           return;
         }
@@ -70,9 +73,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // For other /admin routes, require admin role
         if (!currentUser) {
           router.push("/admin/login");
-        } else if (currentUser.role !== "SUPER_ADMIN" && currentUser.role !== "ADMIN") {
+        } else if (!canAccessAdminPath(currentUser.role, pathname)) {
           // Non-admin user trying to access admin routes
-          router.push("/");
+          router.push(currentUser.role === "EDITOR" ? "/admin/add-design" : "/");
         }
       }
     };

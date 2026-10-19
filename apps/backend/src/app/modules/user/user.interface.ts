@@ -9,6 +9,7 @@ export type IUser = {
   image?: string;
   status: 'active' | 'delete';
   verified: boolean;
+  tokenVersion: number;
   phone?: string;
   shippingAddress?: {
     street: string;
@@ -18,6 +19,7 @@ export type IUser = {
     country: string;
   };
   authentication?: {
+    attempts?: number;
     isResetPassword: boolean;
     oneTimeCode: number;
     expireAt: Date;

@@ -1,8 +1,9 @@
 import express from 'express';
 import multer from 'multer';
+import { cleanupFailedUploads } from '../../middlewares/cleanupUploads';
 import path from 'path';
 import fs from 'fs';
-import { USER_ROLES } from '@sfp/shared-types';
+import { USER_ROLES, ROLE_GROUPS } from '@sfp/shared-types';
 import auth from '../../middlewares/auth';
 import { MediaController } from './media.controller';
 
@@ -35,11 +36,21 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
 ]);
 
-const ALLOWED_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.svg', '.gif', '.pdf']);
+const ALLOWED_EXTENSIONS = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.svg',
+  '.gif',
+  '.pdf',
+]);
 
 const upload = multer({
   storage,
   limits: {
+    files: 1,
+    fields: 5,
     fileSize: 10 * 1024 * 1024, // 10MB limit
   },
   fileFilter: (_req, file, cb) => {
@@ -47,43 +58,39 @@ const upload = multer({
     if (ALLOWED_MIME_TYPES.has(file.mimetype) && ALLOWED_EXTENSIONS.has(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only JPEG, PNG, WEBP, SVG, GIF, and PDF are allowed.'));
+      cb(
+        new Error(
+          'Invalid file type. Only JPEG, PNG, WEBP, SVG, GIF, and PDF are allowed.',
+        ),
+      );
     }
   },
 });
 
-/**
- * This router previously had no auth() at all, so an anonymous caller could
- * write unlimited 10 MB files to the server's disk and delete any media record.
- *
- * USER is included on upload and list because the customer-facing editor needs
- * both: ImageGalleryModal.tsx uploads personal photos and lists them back by
- * templateId. Restricting these to admins breaks /editor entirely. The fix here
- * is "authenticated" rather than "admin" — that closes the anonymous-write hole,
- * which was the actual vulnerability.
- */
+// Customers see their own uploads and explicitly shared library media.
+// Ownerless legacy uploads stay admin-only until the ownership migration classifies them.
 const anyAuthenticated = auth(
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.ADMIN,
-  USER_ROLES.USER
+  USER_ROLES.USER,
+  USER_ROLES.EDITOR,
 );
 
 router.post(
   '/upload',
   anyAuthenticated,
+  cleanupFailedUploads,
   upload.single('file'),
-  MediaController.uploadMedia
+  MediaController.uploadMedia,
 );
 
 router.get('/', anyAuthenticated, MediaController.getAllMedia);
 
-// Delete stays admin-only: Media has no owner field, so a USER-facing delete
-// would let any signed-in customer remove another customer's (or the admin
-// library's) media by id.
+// Designers may delete their own library uploads; admins can manage all media.
 router.delete(
   '/:id',
-  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
-  MediaController.deleteMedia
+  auth(...ROLE_GROUPS.designers),
+  MediaController.deleteMedia,
 );
 
 export const MediaRoutes = router;

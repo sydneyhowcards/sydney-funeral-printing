@@ -14,6 +14,7 @@ export interface ISettings {
   r2Config?: {
     bucket?: string;
     accountId?: string;
+    publicBaseUrl?: string;
     accessKeyId?: string;
     secretAccessKey?: string;
   };
@@ -43,6 +44,7 @@ export interface ISettingsPublic {
   r2Config: {
     bucket?: string;
     accountId?: string;
+    publicBaseUrl?: string;
     hasAccessKeyId: boolean;
     accessKeyIdLast4?: string;
     hasSecretAccessKey: boolean;

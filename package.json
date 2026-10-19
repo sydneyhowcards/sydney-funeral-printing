@@ -12,7 +12,8 @@
     "docker:build": "docker compose -f docker-compose.yml -f docker-compose.build.yml build",
     "docker:up": "docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build",
     "docker:down": "docker compose down",
-    "docker:logs": "docker compose logs -f --tail=100"
+    "docker:logs": "docker compose logs -f --tail=100",
+    "test": "turbo run test --no-update-notifier"
   },
   "devDependencies": {
     "turbo": "1.13.4"

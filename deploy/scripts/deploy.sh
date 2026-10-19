@@ -76,19 +76,31 @@ wait_healthy() {
 
 start_stack() {
   local tag="$1"
-  IMAGE_TAG="$tag" docker compose pull --quiet
-  IMAGE_TAG="$tag" docker compose up -d --remove-orphans
+  IMAGE_TAG="$tag" docker compose pull --quiet || return 1
+  IMAGE_TAG="$tag" docker compose up -d --remove-orphans || return 1
 }
 
 # ── Release ──────────────────────────────────────────────────────────────────
+[[ -n "${PUBLIC_SITE_URL:-}" ]] || fail "PUBLIC_SITE_URL must name the public site"
 log "pulling images"
-start_stack "$NEW_TAG"
-
-log "waiting for health (timeout ${HEALTH_TIMEOUT}s per service)"
 release_ok=true
-for service in "${SERVICES[@]}"; do
-  wait_healthy "$service" || { release_ok=false; break; }
-done
+if ! start_stack "$NEW_TAG"; then
+  release_ok=false
+fi
+
+public_health() {
+  [[ -n "${PUBLIC_SITE_URL:-}" ]] || { log "PUBLIC_SITE_URL is required"; return 1; }
+  curl -fsS --retry 3 --retry-delay 3 --retry-all-errors "${PUBLIC_SITE_URL%/}/api/v1/health" >/dev/null || return 1
+  curl -fsS --retry 3 --retry-delay 3 --retry-all-errors "${PUBLIC_SITE_URL%/}/" >/dev/null || return 1
+}
+
+if [[ "$release_ok" == true ]]; then
+  log "waiting for container and public health"
+  for service in "${SERVICES[@]}"; do
+    wait_healthy "$service" || { release_ok=false; break; }
+  done
+  if [[ "$release_ok" == true ]]; then public_health || release_ok=false; fi
+fi
 
 if [[ "$release_ok" == true ]]; then
   echo "$NEW_TAG" > "$TAG_FILE"
@@ -111,10 +123,10 @@ if [[ -z "$PREV_TAG" || "$PREV_TAG" == "$NEW_TAG" ]]; then
 fi
 
 log "rolling back to ${PREV_TAG}"
-start_stack "$PREV_TAG"
-
+start_stack "$PREV_TAG" || fail "rollback startup failed; inspect the stack immediately"
 for service in "${SERVICES[@]}"; do
-  wait_healthy "$service" || log "  WARNING: ${service} is not healthy on ${PREV_TAG} either"
+  wait_healthy "$service" || fail "rollback health failed for ${service}"
 done
+public_health || fail "rollback public health failed"
 
 fail "rolled back to ${PREV_TAG}; ${NEW_TAG} was not released"

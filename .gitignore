@@ -14,3 +14,6 @@ yarn-error.log*
 apps/frontend/.turbo
 apps/backend/.turbo
 packages/*/.turbo
+# Workspace-local validation tools
+.tools/
+.review-build/

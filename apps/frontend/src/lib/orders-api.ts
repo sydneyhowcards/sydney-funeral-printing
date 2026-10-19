@@ -102,3 +102,9 @@ export const adminRefundOrder = async (id: string) => {
   if (!json.success) throw new Error(json.message);
   return json.data;
 };
+
+export const cancelStripeSession = async (sessionId: string) => {
+  const res = await fetch(`${API_URL}/orders/cancel-session/${encodeURIComponent(sessionId)}`, { method: 'POST', headers: getHeaders() });
+  const json = await handleApiResponse(res);
+  if (!json.success) throw new Error(json.message);
+};

@@ -2,13 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getCartItems, removeCartItem, updateCartItemQuantity, CartItemPayload } from "@/lib/cart-api";
+import { getCartItems, removeCartItem, updateCartItemQuantity } from "@/lib/cart-api";
 import { useAuth } from "@/context/AuthContext";
 import { Loader2, Trash2, Plus, Minus, ArrowRight, Edit } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "react-hot-toast";
 import NextImage from "next/image";
-import { categoriesData } from "@/lib/categoriesData";
 
 export default function CartPage() {
   const { user, isLoading: isAuthLoading } = useAuth();
@@ -23,7 +22,7 @@ export default function CartPage() {
       router.push("/login?redirect=/cart");
       return;
     }
-    
+
     if (user) {
       fetchCart();
     }
@@ -68,42 +67,9 @@ export default function CartPage() {
     if (newQuantity < 1) return;
     try {
       setUpdatingId(id);
-      
-      let newUnitPrice: number | undefined = undefined;
-      const item = cartItems.find(i => i._id === id);
-      
-      if (item && item.designId && item.designId.categoryId) {
-        const catId = item.designId.categoryId;
-        let catData = categoriesData.find(c => c.id === catId);
-        if (!catData && catId === "cat-174") {
-           catData = categoriesData.find(c => c.id === "cat-001");
-        }
-        
-        if (catData && catData.pricing) {
-           let totalPrice = 0;
-           const qtyStr = String(newQuantity);
-           if (catData.pricing.type === "table" && catData.pricing.prices) {
-              const pagesCount = item.designId.pages?.length || item.designId.pageCount || 4;
-              if (catData.id === "cat-001" || catId === "cat-174" || (catData as any).slug === "booklets") {
-                 const pagePrices = (catData.pricing.prices as any)[String(pagesCount)];
-                 if (pagePrices) totalPrice = pagePrices[qtyStr] || 0;
-              } else {
-                 totalPrice = (catData.pricing.prices as any)[qtyStr] || 0;
-              }
-           } else if ((catData.pricing as any).type === "fixed") {
-              totalPrice = (catData.pricing as any)[qtyStr] || 0;
-           }
-           
-           if (totalPrice > 0) {
-              newUnitPrice = totalPrice / newQuantity;
-           }
-        }
-      }
 
-      await updateCartItemQuantity(id, newQuantity, newUnitPrice);
-      setCartItems((prev) => 
-        prev.map((i) => i._id === id ? { ...i, quantity: newQuantity, price: newUnitPrice !== undefined ? newUnitPrice : i.price } : i)
-      );
+      const result = await updateCartItemQuantity(id, newQuantity);
+      setCartItems((prev) => prev.map((item) => item._id === id ? { ...item, quantity: result.data.quantity, price: result.data.price } : item));
       toast.success("Quantity updated");
     } catch (e) {
       console.error(e);
@@ -152,13 +118,13 @@ export default function CartPage() {
                       className="w-5 h-5 text-[#1C75BC] border-gray-300 rounded focus:ring-[#1C75BC] cursor-pointer"
                     />
                   </div>
-                  
+
                   <div className="w-full sm:w-32 h-32 bg-gray-50 rounded-xl flex items-center justify-center overflow-hidden border border-gray-100">
                   {item.designId?.thumbnailUrl ? (
-                    <NextImage 
-                      src={item.designId.thumbnailUrl} 
-                      alt="Design preview" 
-                      width={128} 
+                    <NextImage
+                      src={item.designId.thumbnailUrl}
+                      alt="Design preview"
+                      width={128}
                       height={128}
                       className="object-contain w-full h-full"
                     />
@@ -166,7 +132,7 @@ export default function CartPage() {
                     <span className="text-gray-400 text-sm">No Preview</span>
                   )}
                 </div>
-                
+
                 <div className="flex-1 flex flex-col">
                   <div className="flex justify-between items-start mb-2">
                     <div>
@@ -186,7 +152,7 @@ export default function CartPage() {
                       >
                         <Edit className="w-5 h-5" />
                       </button>
-                      <button 
+                      <button
                         onClick={() => handleRemove(item._id)}
                         disabled={updatingId === item._id}
                         className="text-gray-400 hover:text-red-500 transition-colors p-2 -mr-2"
@@ -202,7 +168,7 @@ export default function CartPage() {
                   </div>
                   <div className="mt-auto flex items-center justify-between pt-4 border-t border-gray-100">
                     <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-1 border border-gray-200">
-                      <button 
+                      <button
                         onClick={() => {
                           const VALID_QUANTITIES = [50, 100, 200, 500, 1000];
                           const next = [...VALID_QUANTITIES].reverse().find(q => q < item.quantity);
@@ -214,7 +180,7 @@ export default function CartPage() {
                         <Minus className="w-4 h-4" />
                       </button>
                       <span className="w-8 text-center font-medium">{item.quantity}</span>
-                      <button 
+                      <button
                         onClick={() => {
                           const VALID_QUANTITIES = [50, 100, 200, 500, 1000];
                           const next = VALID_QUANTITIES.find(q => q > item.quantity);
@@ -226,7 +192,7 @@ export default function CartPage() {
                         <Plus className="w-4 h-4" />
                       </button>
                     </div>
-                    
+
                     <div className="text-lg font-bold text-[#1C75BC]">
                       ${((item.price || 0) * item.quantity).toFixed(2)}
                     </div>
@@ -240,7 +206,7 @@ export default function CartPage() {
           <div className="md:col-span-1">
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sticky top-6">
               <h3 className="text-xl font-bold text-gray-800 mb-6">Order Summary</h3>
-              
+
               <div className="space-y-4 mb-6">
                 <div className="flex justify-between text-gray-600">
                   <span>Subtotal ({selectedItems.length} selected items)</span>
@@ -251,15 +217,15 @@ export default function CartPage() {
                   <span>Calculated at checkout</span>
                 </div>
               </div>
-              
+
               <div className="border-t border-gray-100 pt-4 mb-8">
                 <div className="flex justify-between font-bold text-lg">
                   <span>Estimated Total</span>
                   <span className="text-[#1C75BC]">${subtotal.toFixed(2)}</span>
                 </div>
               </div>
-              
-              <Button 
+
+              <Button
                 onClick={() => router.push(`/checkout?items=${selectedIds.join(",")}`)}
                 disabled={selectedIds.length === 0}
                 className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white py-6 text-lg rounded-xl flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"

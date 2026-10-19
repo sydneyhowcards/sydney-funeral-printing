@@ -3,6 +3,7 @@ import { ITemplatePage } from '../template/template.interface';
 
 export interface IUserDesign {
   userId: Types.ObjectId;
+  isOrderSnapshot?: boolean;
   title: string;
   category?: string;
   categoryId?: string;

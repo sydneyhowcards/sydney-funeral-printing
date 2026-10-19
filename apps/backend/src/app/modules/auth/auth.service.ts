@@ -6,8 +6,8 @@ import config from '../../../config';
 import ApiError from '../../../errors/ApiError';
 import { emailHelper } from '../../../helpers/emailHelper';
 import { jwtHelper } from '../../../helpers/jwtHelper';
+import { requireCurrentSession } from '../../../helpers/sessionHelper';
 import { emailTemplate } from '../../../shared/emailTemplate';
-import { debug } from '../../../shared/debug';
 import {
   IAuthResetPassword,
   IChangePassword,
@@ -19,321 +19,217 @@ import generateOTP from '../../../util/generateOTP';
 import { ResetToken } from '../resetToken/resetToken.model';
 import { User } from '../user/user.model';
 
-//login
-const loginUserFromDB = async (payload: ILoginData) => {
-  const { email, password } = payload;
-  debug('auth.login.db', { email });
-  const isExistUser = await User.findOne({ email }).select('+password');
-  if (!isExistUser) {
-    debug('auth.login.db.user_missing', { email });
-    throw new ApiError(StatusCodes.BAD_REQUEST, "User doesn't exist!");
-  }
-
-  //check verified and status
-  if (!isExistUser.verified) {
-    debug('auth.login.db.not_verified', { email });
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      'Please verify your account, then try to login again'
-    );
-  }
-
-  //check user status
-  if (isExistUser.status === 'delete') {
-    debug('auth.login.db.deactivated', { email });
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      'You don’t have permission to access this content.It looks like your account has been deactivated.'
-    );
-  }
-
-  //check match password
+const loginUserFromDB = async ({ email, password }: ILoginData) => {
+  const user = await User.findOne({ email }).select('+password');
   if (
-    password &&
-    !(await User.isMatchPassword(password, isExistUser.password))
+    !user ||
+    !password ||
+    !(await User.isMatchPassword(password, user.password))
   ) {
-    debug('auth.login.db.password_mismatch', { email });
-    throw new ApiError(StatusCodes.BAD_REQUEST, 'Password is incorrect!');
-  }
-
-  //create tokens
-  const jwtPayload = {
-    id: isExistUser._id,
-    role: isExistUser.role,
-    email: isExistUser.email,
-  };
-  const accessToken = jwtHelper.createToken(
-    jwtPayload,
-    config.jwt.jwt_secret as string,
-    config.jwt.jwt_expire_in as StringValue
-  );
-  const refreshToken = jwtHelper.createToken(
-    jwtPayload,
-    config.jwt.jwt_refresh_secret as string,
-    config.jwt.jwt_refresh_expire_in as StringValue
-  );
-  debug('auth.login.db.tokens_created', { email });
-
-  return { accessToken, refreshToken };
-};
-
-//forget password
-const forgetPasswordToDB = async (email: string) => {
-  const isExistUser = await User.isExistUserByEmail(email);
-  if (!isExistUser) {
-    throw new ApiError(StatusCodes.BAD_REQUEST, "User doesn't exist!");
-  }
-
-  //send mail
-  const otp = generateOTP();
-  const value = {
-    otp,
-    email: isExistUser.email,
-  };
-  const forgetPassword = emailTemplate.resetPassword(value);
-  emailHelper.sendEmail(forgetPassword);
-  debug('auth.forget_password.email_sent', { email });
-
-  //save to DB
-  const authentication = {
-    oneTimeCode: otp,
-    expireAt: new Date(Date.now() + 3 * 60000),
-  };
-  await User.findOneAndUpdate({ email }, { $set: { authentication } });
-  debug('auth.forget_password.saved', { email });
-};
-
-//verify email
-const verifyEmailToDB = async (payload: IVerifyEmail) => {
-  const { email, oneTimeCode } = payload;
-  const isExistUser = await User.findOne({ email }).select('+authentication');
-  if (!isExistUser) {
-    debug('auth.verify_email.user_missing', { email });
-    throw new ApiError(StatusCodes.BAD_REQUEST, "User doesn't exist!");
-  }
-
-  if (!oneTimeCode) {
-    debug('auth.verify_email.otp_missing', { email });
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      'Please give the otp, check your email we send a code'
-    );
-  }
-
-  if (isExistUser.authentication?.oneTimeCode !== oneTimeCode) {
-    debug('auth.verify_email.otp_mismatch', { email });
-    throw new ApiError(StatusCodes.BAD_REQUEST, 'You provided wrong otp');
-  }
-
-  const date = new Date();
-  if (date > isExistUser.authentication?.expireAt) {
-    debug('auth.verify_email.otp_expired', { email });
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      'Otp already expired, Please try again'
-    );
-  }
-
-  let message;
-  let data;
-
-  if (!isExistUser.verified) {
-    await User.findOneAndUpdate(
-      { _id: isExistUser._id },
-      { verified: true, authentication: { oneTimeCode: null, expireAt: null } }
-    );
-    debug('auth.verify_email.verified', { email });
-    message = 'Email verify successfully';
-  } else {
-    await User.findOneAndUpdate(
-      { _id: isExistUser._id },
-      {
-        authentication: {
-          isResetPassword: true,
-          oneTimeCode: null,
-          expireAt: null,
-        },
-      }
-    );
-
-    //create token ;
-    const createToken = cryptoToken();
-    await ResetToken.create({
-      user: isExistUser._id,
-      token: createToken,
-      expireAt: new Date(Date.now() + 5 * 60000),
-    });
-    debug('auth.verify_email.reset_token_created', { email });
-    message =
-      'Verification Successful: Please securely store and utilize this code for reset password';
-    data = createToken;
-  }
-  return { data, message };
-};
-
-//forget password
-const resetPasswordToDB = async (
-  token: string,
-  payload: IAuthResetPassword
-) => {
-  const { newPassword, confirmPassword } = payload;
-  //isExist token
-  const isExistToken = await ResetToken.isExistToken(token);
-  if (!isExistToken) {
-    debug('auth.reset_password.token_missing');
-    throw new ApiError(StatusCodes.UNAUTHORIZED, 'You are not authorized');
-  }
-
-  //user permission check
-  const isExistUser = await User.findById(isExistToken.user).select(
-    '+authentication'
-  );
-  if (!isExistUser?.authentication?.isResetPassword) {
-    debug('auth.reset_password.permission_denied');
     throw new ApiError(
       StatusCodes.UNAUTHORIZED,
-      "You don't have permission to change the password. Please click again to 'Forgot Password'"
+      'Email or password is incorrect',
     );
   }
-
-  //validity check
-  const isValid = await ResetToken.isExpireToken(token);
-  if (!isValid) {
-    debug('auth.reset_password.token_expired');
+  if (!user.verified || user.status !== 'active') {
     throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      'Token expired, Please click again to the forget password'
+      StatusCodes.FORBIDDEN,
+      'Please verify an active account before signing in',
     );
   }
-
-  //check password
-  if (newPassword !== confirmPassword) {
-    debug('auth.reset_password.password_mismatch');
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      "New password and Confirm password doesn't match!"
-    );
-  }
-
-  const hashPassword = await bcrypt.hash(
-    newPassword,
-    Number(config.bcrypt_salt_rounds)
-  );
-
-  const updateData = {
-    password: hashPassword,
-    authentication: {
-      isResetPassword: false,
-    },
+  const payload = {
+    id: user._id,
+    email: user.email,
+    role: user.role,
+    tokenVersion: user.tokenVersion ?? 0,
   };
+  return {
+    accessToken: jwtHelper.createToken(
+      payload,
+      config.jwt.jwt_secret,
+      config.jwt.jwt_expire_in as StringValue,
+    ),
+    refreshToken: jwtHelper.createToken(
+      payload,
+      config.jwt.jwt_refresh_secret,
+      config.jwt.jwt_refresh_expire_in as StringValue,
+    ),
+  };
+};
 
-  await User.findOneAndUpdate({ _id: isExistToken.user }, updateData, {
-    new: true,
+const sendCode = async (email: string, registration: boolean) => {
+  const user = await User.findOne({ email, status: 'active' });
+  if (!user || (registration && user.verified)) return;
+  const otp = generateOTP();
+  await User.updateOne(
+    { _id: user._id },
+    {
+      $set: {
+        authentication: {
+          oneTimeCode: otp,
+          expireAt: new Date(Date.now() + 3 * 60000),
+          attempts: 0,
+          isResetPassword: false,
+        },
+      },
+    },
+  );
+  await ResetToken.deleteMany({ user: user._id });
+  const values = { name: user.name, email: user.email, otp };
+  await emailHelper.sendEmail(
+    registration
+      ? emailTemplate.createAccount(values)
+      : emailTemplate.resetPassword(values),
+  );
+};
+
+const verifyEmailToDB = async ({ email, oneTimeCode }: IVerifyEmail) => {
+  // Increment before comparing, atomically, so concurrent guesses cannot bypass the cap.
+  const user = await User.findOneAndUpdate(
+    {
+      email,
+      status: 'active',
+      'authentication.expireAt': { $gt: new Date() },
+      'authentication.attempts': { $lt: 5 },
+    },
+    { $inc: { 'authentication.attempts': 1 } },
+    { new: true },
+  ).select('+authentication');
+  if (
+    !user ||
+    !oneTimeCode ||
+    user.authentication?.oneTimeCode !== oneTimeCode
+  ) {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'Invalid or expired verification code',
+    );
+  }
+  const consumed = await User.updateOne(
+    {
+      _id: user._id,
+      'authentication.oneTimeCode': oneTimeCode,
+      'authentication.expireAt': { $gt: new Date() },
+      'authentication.attempts': { $lte: 5 },
+    },
+    {
+      $set: {
+        verified: true,
+        'authentication.oneTimeCode': null,
+        'authentication.expireAt': null,
+        'authentication.isResetPassword': user.verified,
+      },
+    },
+  );
+  if (consumed.modifiedCount !== 1)
+    throw new ApiError(400, 'Verification code already used');
+  if (!user.verified)
+    return { message: 'Email verified successfully', data: undefined };
+  const token = cryptoToken();
+  await ResetToken.create({
+    user: user._id,
+    token,
+    expireAt: new Date(Date.now() + 5 * 60000),
   });
-  debug('auth.reset_password.updated');
+  return { message: 'Verification successful', data: token };
+};
+
+const validateNewPassword = (password: string, confirmation: string) => {
+  if (
+    !password ||
+    Buffer.byteLength(password, 'utf8') > 72 ||
+    password.length < 8 ||
+    password !== confirmation
+  ) {
+    throw new ApiError(
+      400,
+      'Matching passwords between 8 and 72 bytes are required',
+    );
+  }
+};
+
+const resetPasswordToDB = async (
+  token: string,
+  { newPassword, confirmPassword }: IAuthResetPassword,
+) => {
+  validateNewPassword(newPassword, confirmPassword);
+  const hash = await bcrypt.hash(
+    newPassword,
+    Number(config.bcrypt_salt_rounds),
+  );
+  // Consume the token before updating. It cannot be replayed by concurrent requests.
+  const reset = await ResetToken.findOneAndDelete({
+    token,
+    expireAt: { $gt: new Date() },
+  });
+  if (!reset) throw new ApiError(401, 'Invalid or expired reset token');
+  const result = await User.updateOne(
+    {
+      _id: reset.user,
+      status: 'active',
+      'authentication.isResetPassword': true,
+    },
+    {
+      $set: { password: hash, authentication: { isResetPassword: false } },
+      $inc: { tokenVersion: 1 },
+    },
+  );
+  if (result.modifiedCount !== 1)
+    throw new ApiError(401, 'Password reset is not authorized');
+  await ResetToken.deleteMany({ user: reset.user });
 };
 
 const changePasswordToDB = async (
-  user: JwtPayload,
-  payload: IChangePassword
+  claims: JwtPayload,
+  { currentPassword, newPassword, confirmPassword }: IChangePassword,
 ) => {
-  const { currentPassword, newPassword, confirmPassword } = payload;
-  const isExistUser = await User.findById(user.id).select('+password');
-  if (!isExistUser) {
-    debug('auth.change_password.user_missing');
-    throw new ApiError(StatusCodes.BAD_REQUEST, "User doesn't exist!");
-  }
-
-  //current password match
+  validateNewPassword(newPassword, confirmPassword);
+  const user = await User.findById(claims.id).select('+password');
   if (
-    currentPassword &&
-    !(await User.isMatchPassword(currentPassword, isExistUser.password))
+    !user ||
+    !currentPassword ||
+    !(await User.isMatchPassword(currentPassword, user.password))
   ) {
-    debug('auth.change_password.password_incorrect');
-    throw new ApiError(StatusCodes.BAD_REQUEST, 'Password is incorrect');
+    throw new ApiError(401, 'Current password is incorrect');
   }
-
-  //newPassword and current password
-  if (currentPassword === newPassword) {
-    debug('auth.change_password.same_password');
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      'Please give different password from current password'
-    );
-  }
-  //new password and confirm password check
-  if (newPassword !== confirmPassword) {
-    debug('auth.change_password.mismatch');
-    throw new ApiError(
-      StatusCodes.BAD_REQUEST,
-      "Password and Confirm password doesn't matched"
-    );
-  }
-
-  //hash password
-  const hashPassword = await bcrypt.hash(
+  if (currentPassword === newPassword)
+    throw new ApiError(400, 'Please use a different password');
+  const password = await bcrypt.hash(
     newPassword,
-    Number(config.bcrypt_salt_rounds)
+    Number(config.bcrypt_salt_rounds),
   );
-
-  const updateData = {
-    password: hashPassword,
-  };
-  await User.findOneAndUpdate({ _id: user.id }, updateData, { new: true });
-  debug('auth.change_password.updated');
+  const result = await User.updateOne(
+    { _id: user._id, password: user.password },
+    {
+      $set: { password, authentication: { isResetPassword: false } },
+      $inc: { tokenVersion: 1 },
+    },
+  );
+  if (result.modifiedCount !== 1)
+    throw new ApiError(409, 'Password changed. Please sign in again.');
+  await ResetToken.deleteMany({ user: user._id });
 };
 
 export const AuthService = {
-  verifyEmailToDB,
   loginUserFromDB,
-  forgetPasswordToDB,
+  verifyEmailToDB,
   resetPasswordToDB,
   changePasswordToDB,
-  resendVerifyEmailToDB: async (email: string) => {
-    const isExistUser = await User.findOne({ email });
-    if (!isExistUser) {
-      throw new ApiError(StatusCodes.BAD_REQUEST, "User doesn't exist!");
-    }
-    if (isExistUser.verified) {
-      throw new ApiError(StatusCodes.BAD_REQUEST, 'User already verified');
-    }
-
-    const otp = generateOTP();
-    const values = {
-      name: isExistUser.name,
-      otp,
-      email: isExistUser.email!,
-    };
-    const createAccountTemplate = emailTemplate.createAccount(values);
-    emailHelper.sendEmail(createAccountTemplate);
-    debug('auth.resend_verify.sent', { email });
-
-    const authentication = {
-      oneTimeCode: otp,
-      expireAt: new Date(Date.now() + 3 * 60000),
-    };
-    await User.findOneAndUpdate(
-      { _id: isExistUser._id },
-      { $set: { authentication } }
-    );
-  },
+  forgetPasswordToDB: (email: string) => sendCode(email, false),
+  resendVerifyEmailToDB: (email: string) => sendCode(email, true),
   refreshTokenToDB: async (token: string) => {
-    if (!token) {
-      debug('auth.refresh_token.missing');
-      throw new ApiError(StatusCodes.UNAUTHORIZED, 'You are not authorized');
-    }
-    const decoded = jwtHelper.verifyToken(
-      token,
-      config.jwt.jwt_refresh_secret as string
-    ) as JwtPayload;
-    const accessToken = jwtHelper.createToken(
-      { id: decoded.id, role: decoded.role, email: decoded.email },
-      config.jwt.jwt_secret as string,
-      config.jwt.jwt_expire_in as StringValue
+    if (!token) throw new ApiError(401, 'Session Expired');
+    const claims = jwtHelper.verifyToken(token, config.jwt.jwt_refresh_secret);
+    const user = await requireCurrentSession(claims);
+    return jwtHelper.createToken(
+      {
+        id: user._id,
+        role: user.role,
+        email: user.email,
+        tokenVersion: user.tokenVersion ?? 0,
+      },
+      config.jwt.jwt_secret,
+      config.jwt.jwt_expire_in as StringValue,
     );
-    debug('auth.refresh_token.created');
-    return accessToken;
   },
 };
-
-

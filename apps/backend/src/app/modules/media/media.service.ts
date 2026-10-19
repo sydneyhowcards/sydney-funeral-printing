@@ -1,3 +1,8 @@
+import type { Express } from 'express';
+import { ROLE_GROUPS } from '@sfp/shared-types';
+import ApiError from '../../../errors/ApiError';
+import { UserDesign } from '../userDesign/userDesign.model';
+import { publicObjectUrl } from '../../../helpers/storageHelper';
 import { IMedia } from './media.interface';
 import { Media } from './media.model';
 import { SettingsService } from '../settings/settings.service';
@@ -6,7 +11,30 @@ import path from 'path';
 import FormData from 'form-data';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 
-const uploadMedia = async (file: Express.Multer.File, hostUrl: string, templateId?: string): Promise<IMedia> => {
+const uploadMedia = async (
+  file: Express.Multer.File,
+  hostUrl: string,
+  templateId: string | undefined,
+  userId: string,
+  role: string,
+): Promise<IMedia> => {
+  const usage = await Media.aggregate([
+    { $match: { uploadedBy: userId } },
+    { $group: { _id: null, size: { $sum: '$size' } } },
+  ]);
+  if ((usage[0]?.size || 0) + file.size > 100 * 1024 * 1024)
+    throw new ApiError(413, 'Your media storage limit is 100 MB');
+  const design =
+    templateId && /^[a-f0-9]{24}$/.test(templateId)
+      ? await UserDesign.findById(templateId)
+      : null;
+  const administrator = ROLE_GROUPS.administrators.some(
+    value => value === role,
+  );
+  if (design && !administrator && String(design.userId) !== userId)
+    throw new ApiError(403, 'Design access denied');
+  const owner = design ? String(design.userId) : userId;
+  const shared = ROLE_GROUPS.designers.some(value => value === role) && !design;
   const settings = await SettingsService.getSettings();
   const provider = settings?.activeStorageProvider || 'local';
 
@@ -15,8 +43,7 @@ const uploadMedia = async (file: Express.Multer.File, hostUrl: string, templateI
   if (provider === 'local') {
     // File is already saved to 'uploads/' by multer (configured in route)
     url = `${hostUrl}/uploads/${file.filename}`;
-  } 
-  else if (provider === 'imgbb') {
+  } else if (provider === 'imgbb') {
     // ImgBB Upload
     const apiKey = settings?.imgbbConfig?.apiKey;
     if (!apiKey) throw new Error('ImgBB API key is not configured');
@@ -25,23 +52,31 @@ const uploadMedia = async (file: Express.Multer.File, hostUrl: string, templateI
     const form = new FormData();
     form.append('image', fileBuffer.toString('base64'));
 
-    const response = await fetch(`https://api.imgbb.com/1/upload?key=${apiKey}`, {
-      method: 'POST',
-      body: form as any,
-    });
-    
+    const response = await fetch(
+      `https://api.imgbb.com/1/upload?key=${apiKey}`,
+      {
+        method: 'POST',
+        body: form as any,
+      },
+    );
+
     const data = await response.json();
     if (!data.success) {
       throw new Error(data.error?.message || 'Failed to upload to ImgBB');
     }
     url = data.data.url;
-    
+
     // Clean up local file
     fs.unlinkSync(file.path);
-  }
-  else if (provider === 's3' || provider === 'r2') {
-    const config: any = provider === 's3' ? settings?.s3Config : settings?.r2Config;
-    if (!config || !config.accessKeyId || !config.secretAccessKey || !config.bucket) {
+  } else if (provider === 's3' || provider === 'r2') {
+    const config: any =
+      provider === 's3' ? settings?.s3Config : settings?.r2Config;
+    if (
+      !config ||
+      !config.accessKeyId ||
+      !config.secretAccessKey ||
+      !config.bucket
+    ) {
       throw new Error(`${provider} is not fully configured`);
     }
 
@@ -60,19 +95,22 @@ const uploadMedia = async (file: Express.Multer.File, hostUrl: string, templateI
     });
 
     const fileStream = fs.createReadStream(file.path);
-    const key = `media/${Date.now()}-${file.originalname}`;
+    const key = `media/${file.filename}`;
 
-    await s3Client.send(new PutObjectCommand({
-      Bucket: config.bucket,
-      Key: key,
-      Body: fileStream,
-      ContentType: file.mimetype,
-      // ACL: 'public-read' // Note: R2/S3 might require bucket policies instead of ACLs
-    }));
+    publicObjectUrl(provider, config, key);
+    await s3Client.send(
+      new PutObjectCommand({
+        Bucket: config.bucket,
+        Key: key,
+        Body: fileStream,
+        ContentType: file.mimetype,
+        // ACL: 'public-read' // Note: R2/S3 might require bucket policies instead of ACLs
+      }),
+    );
 
     if (provider === 'r2') {
       // Need a public custom domain configured for R2 in reality, but this is a placeholder format
-      url = `${endpoint}/${config.bucket}/${key}`; 
+      url = publicObjectUrl('r2', config, key);
     } else {
       url = `https://${config.bucket}.s3.${config.region}.amazonaws.com/${key}`;
     }
@@ -88,19 +126,38 @@ const uploadMedia = async (file: Express.Multer.File, hostUrl: string, templateI
     mimeType: file.mimetype,
     provider,
     templateId,
+    uploadedBy: owner,
+    visibility: shared ? 'shared' : 'private',
   });
 
   return media;
 };
 
-const getAllMedia = async (templateId?: string) => {
-  const query = templateId ? { templateId } : {};
+const getAllMedia = async (
+  templateId: string | undefined,
+  userId: string,
+  role: string,
+) => {
+  const administrator = ROLE_GROUPS.administrators.some(
+    value => value === role,
+  );
+  const query = {
+    ...(templateId ? { templateId } : {}),
+    ...(!administrator
+      ? { $or: [{ uploadedBy: userId }, { visibility: 'shared' }] }
+      : {}),
+  };
   return await Media.find(query).sort({ createdAt: -1 });
 };
 
-const deleteMedia = async (id: string) => {
+const deleteMedia = async (id: string, userId: string, role: string) => {
   const media = await Media.findById(id);
-  if (!media) throw new Error('Media not found');
+  if (!media) throw new ApiError(404, 'Media not found');
+  if (
+    !ROLE_GROUPS.administrators.some(value => value === role) &&
+    media.uploadedBy !== userId
+  )
+    throw new ApiError(403, 'Media access denied');
 
   if (media.provider === 'local') {
     const filename = media.url.split('/').pop();

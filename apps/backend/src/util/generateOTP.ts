@@ -1,5 +1,3 @@
-const generateOTP = () => {
-  return Math.floor(Math.random() * (9999 - 1000 + 1) + 1000);
-};
+import { randomInt } from 'crypto';
 
-export default generateOTP;
+export default () => randomInt(1000, 10000);

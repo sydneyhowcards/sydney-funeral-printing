@@ -1,3 +1,5 @@
+import validateRequest from '../../middlewares/validateRequest';
+import { checkoutSchema } from './order.validation';
 import express from 'express';
 import { OrderController } from './order.controller';
 import auth from '../../middlewares/auth';
@@ -11,49 +13,56 @@ router.post('/webhook', OrderController.handleWebhook);
 router.post(
   '/create-checkout-session',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.USER),
-  OrderController.createCheckoutSession
+  validateRequest(checkoutSchema),
+  OrderController.createCheckoutSession,
 );
 
 router.get(
   '/verify-session/:sessionId',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.USER),
-  OrderController.verifySession
+  OrderController.verifySession,
+);
+
+router.post(
+  '/cancel-session/:sessionId',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.USER),
+  OrderController.cancelSession,
 );
 
 router.get(
   '/my-orders',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.USER),
-  OrderController.getMyOrders
+  OrderController.getMyOrders,
 );
 
 router.get(
   '/admin/all-orders',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
-  OrderController.getAllOrders
+  OrderController.getAllOrders,
 );
 
 router.patch(
   '/admin/:id/status',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
-  OrderController.updateOrderStatus
+  OrderController.updateOrderStatus,
 );
 
 router.patch(
   '/admin/:orderId/item/:designId/printing-status',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
-  OrderController.togglePrintingStatus
+  OrderController.togglePrintingStatus,
 );
 
 router.delete(
   '/admin/:id',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
-  OrderController.deleteOrder
+  OrderController.deleteOrder,
 );
 
 router.post(
   '/admin/:id/refund',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
-  OrderController.refundOrder
+  OrderController.refundOrder,
 );
 
 export const OrderRoutes = router;

@@ -36,6 +36,7 @@ export interface StorageSettings {
   r2Config?: {
     bucket?: string;
     accountId?: string;
+    publicBaseUrl?: string;
     accessKeyId?: string;
     secretAccessKey?: string;
     hasAccessKeyId?: boolean;

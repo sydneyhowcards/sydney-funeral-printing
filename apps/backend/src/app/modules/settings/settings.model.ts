@@ -21,6 +21,7 @@ const settingsSchema = new Schema<ISettings>(
     r2Config: {
       bucket: { type: String },
       accountId: { type: String },
+      publicBaseUrl: { type: String },
       accessKeyId: { type: String },
       secretAccessKey: { type: String },
     },
@@ -30,7 +31,7 @@ const settingsSchema = new Schema<ISettings>(
     toJSON: {
       virtuals: true,
     },
-  }
+  },
 );
 
 export const Settings = model<ISettings>('Settings', settingsSchema);

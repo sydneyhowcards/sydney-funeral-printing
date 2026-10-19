@@ -55,14 +55,14 @@ export function AdminLoginForm({
       if (data.success && data.data?.accessToken) {
         const token = data.data.accessToken
         const decoded = parseJwt(token)
-        
-        if (!decoded || (decoded.role !== "SUPER_ADMIN" && decoded.role !== "ADMIN")) {
+
+        if (!decoded || (decoded.role !== "SUPER_ADMIN" && decoded.role !== "ADMIN" && decoded.role !== "EDITOR")) {
           throw new Error("Unauthorized. Only admins can access this portal.")
         }
 
         // Map backend role to frontend role
-        const frontendRole = decoded.role === "SUPER_ADMIN" ? "Super Admin" : "Admin"
-        
+        const frontendRole = decoded.role === "SUPER_ADMIN" ? "Super Admin" : decoded.role === "EDITOR" ? "Editor" : "Admin"
+
         // Save tokens and update auth context
         authLogin(token, data.data.refreshToken)
 
@@ -74,7 +74,7 @@ export function AdminLoginForm({
         })
 
         // Redirect to admin dashboard
-        router.push("/admin")
+        router.push(decoded.role === "EDITOR" ? "/admin/add-design" : "/admin")
       } else {
         throw new Error("Invalid response from server")
       }
@@ -101,30 +101,30 @@ export function AdminLoginForm({
         )}
         <Field>
           <FieldLabel htmlFor="email">Admin Email</FieldLabel>
-          <Input 
-            id="email" 
-            type="email" 
-            placeholder="admin@example.com" 
-            required 
+          <Input
+            id="email"
+            type="email"
+            placeholder="admin@example.com"
+            required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent" 
+            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent"
           />
         </Field>
         <Field>
           <FieldLabel htmlFor="password">Password</FieldLabel>
-          <Input 
-            id="password" 
-            type="password" 
-            required 
+          <Input
+            id="password"
+            type="password"
+            required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent" 
+            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent"
           />
         </Field>
         <Field>
-          <Button 
-            type="submit" 
+          <Button
+            type="submit"
             disabled={loading}
             className="bg-slate-900 hover:bg-slate-800 text-white h-11 rounded-xl shadow-lg w-full mt-2 font-bold tracking-widest uppercase"
           >

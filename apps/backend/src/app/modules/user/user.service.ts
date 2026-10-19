@@ -8,19 +8,29 @@ import unlinkFile from '../../../shared/unlinkFile';
 import generateOTP from '../../../util/generateOTP';
 import { IUser } from './user.interface';
 import { User } from './user.model';
+import { UserValidation } from './user.validation';
 import { debug } from '../../../shared/debug';
 
-const createUserToDB = async (payload: Partial<IUser>): Promise<IUser> => {
+const createUserToDB = async (
+  payload: Partial<IUser>,
+): Promise<Partial<IUser>> => {
   //set role
-  payload.role = USER_ROLES.USER;
-  const createUser = await User.create(payload);
+  const parsed = UserValidation.createUserZodSchema.parse({
+    body: payload,
+  }).body;
+  const createUser = await User.create({
+    ...parsed,
+    role: USER_ROLES.USER,
+    verified: false,
+    tokenVersion: 0,
+  });
   if (!createUser) {
     throw new ApiError(StatusCodes.BAD_REQUEST, 'Failed to create user');
   }
 
   //send email
   const otp = generateOTP();
-  debug('user.register.otp_created', { email: createUser.email, otp });
+  debug('user.register.otp_created', { email: createUser.email });
   const values = {
     name: createUser.name,
     otp: otp,
@@ -32,12 +42,13 @@ const createUserToDB = async (payload: Partial<IUser>): Promise<IUser> => {
 
   //save to DB
   const authentication = {
+    attempts: 0,
     oneTimeCode: otp,
     expireAt: new Date(Date.now() + 3 * 60000),
   };
   await User.findOneAndUpdate(
     { _id: createUser._id },
-    { $set: { authentication } }
+    { $set: { authentication } },
   );
   debug('user.register.otp_saved', { email: createUser.email });
 
@@ -45,7 +56,7 @@ const createUserToDB = async (payload: Partial<IUser>): Promise<IUser> => {
 };
 
 const getUserProfileFromDB = async (
-  user: JwtPayload
+  user: JwtPayload,
 ): Promise<Partial<IUser>> => {
   const { id } = user;
   const isExistUser = await User.isExistUserById(id);
@@ -58,7 +69,7 @@ const getUserProfileFromDB = async (
 
 const updateProfileToDB = async (
   user: JwtPayload,
-  payload: Partial<IUser>
+  payload: Partial<IUser>,
 ): Promise<Partial<IUser | null>> => {
   const { id } = user;
   const isExistUser = await User.isExistUserById(id);
@@ -66,17 +77,33 @@ const updateProfileToDB = async (
     throw new ApiError(StatusCodes.BAD_REQUEST, "User doesn't exist!");
   }
 
-  //unlink file here
-  if (payload.image) {
-    if (isExistUser.image) {
-      unlinkFile(isExistUser.image);
-    }
+  const editable = UserValidation.updateUserZodSchema.parse(payload);
+  // Changing the login address needs a separate verified-email flow.
+  if (editable.email && editable.email !== isExistUser.email) {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'Email changes require verification.',
+    );
   }
 
-  const updateDoc = await User.findOneAndUpdate({ _id: id }, payload, {
-    new: true,
-  });
+  if (
+    editable.image &&
+    !new RegExp(`^/image/${id}-[0-9]+-[0-9]+\\.(png|jpg)$`).test(editable.image)
+  ) {
+    throw new ApiError(400, 'Use a profile image upload');
+  }
 
+  const updateDoc = await User.findOneAndUpdate(
+    { _id: id },
+    { $set: editable },
+    {
+      runValidators: true,
+      new: true,
+    },
+  );
+
+  if (payload.image && isExistUser.image && payload.image !== isExistUser.image)
+    unlinkFile(isExistUser.image);
   return updateDoc;
 };
 

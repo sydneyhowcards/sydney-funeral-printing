@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getCartItems, removeCartItem } from "@/lib/cart-api";
 import { getUserProfile } from "@/lib/profile-api";
-import { createCheckoutSession, verifyStripeSession } from "@/lib/orders-api";
+import { createCheckoutSession, verifyStripeSession, cancelStripeSession } from "@/lib/orders-api";
 import { useAuth } from "@/context/AuthContext";
 import { Loader2, Check, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [verificationPending, setVerificationPending] = useState(false);
 
   // Form state
   const [firstName, setFirstName] = useState(user?.name?.split(' ')[0] || "");
@@ -169,34 +170,41 @@ export default function CheckoutPage() {
     const verifyOrder = async () => {
       if (isSuccess && sessionId) {
         try {
-          await verifyStripeSession(sessionId);
-          setSuccess(true);
-          toast.success("Payment succeeded! Order confirmed.");
+          const result = await verifyStripeSession(sessionId);
+          if (result.paymentStatus === 'Paid') {
+            setSuccess(true);
+            toast.success("Payment succeeded! Order confirmed.");
+          } else {
+            setVerificationPending(true);
+          }
         } catch (error) {
           console.error("Failed to verify session:", error);
+          setVerificationPending(true);
           toast.error("Order verification pending. Check your orders shortly.");
         } finally {
           setLoading(false);
         }
       } else if (isSuccess) {
-        setSuccess(true);
-        toast.success("Payment succeeded! Order confirmed.");
+        setVerificationPending(true);
         setLoading(false);
       } else if (isFailure) {
-        toast.error("Payment failed. Please try again.");
+        if (sessionId) {
+          try { await cancelStripeSession(sessionId); }
+          catch { toast.error("Could not confirm cancellation. Check your orders before retrying."); }
+        }
+        toast.error("Checkout cancelled. Your designs are still available.");
       }
     };
 
-    if (!isAuthLoading && !user) {
+    if (isAuthLoading) return;
+    if (!user) {
       router.push("/login?redirect=/checkout");
       return;
     }
-    
-    if (user && !isSuccess) {
-      fetchCart();
-      fetchProfileData();
-    } else if (isSuccess) {
-      verifyOrder();
+
+    if (user) {
+      if (!isSuccess) { fetchCart(); fetchProfileData(); }
+      if (isSuccess || isFailure) verifyOrder();
     }
   }, [user, isAuthLoading, router]);
 
@@ -280,7 +288,7 @@ export default function CheckoutPage() {
       router.push("/cart");
       return;
     }
-    
+
     setSubmitting(true);
     try {
       const cartItemIds = cartItems.map((item) => item._id);
@@ -300,7 +308,7 @@ export default function CheckoutPage() {
         cartItemIds,
         originUrl,
       };
-      
+
       console.log("[Checkout] Sending payload to createCheckoutSession:", payload);
 
       const sessionUrl = await createCheckoutSession(payload);
@@ -324,6 +332,19 @@ export default function CheckoutPage() {
     return (
       <div className="flex h-[60vh] items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-[#1C75BC]" />
+      </div>
+    );
+  }
+
+  if (verificationPending) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="max-w-md text-center space-y-4">
+          <h1 className="text-2xl font-bold">Payment confirmation pending</h1>
+          <p>Your payment has not been confirmed. Check your orders before making another payment.</p>
+          <Button onClick={() => window.location.reload()}>Check again</Button>
+          <Button variant="outline" onClick={() => router.push('/profile')}>View my orders</Button>
+        </div>
       </div>
     );
   }
@@ -356,7 +377,7 @@ export default function CheckoutPage() {
     <div className="min-h-screen bg-gray-50 py-12">
       <div className="container mx-auto px-4 max-w-6xl">
         <h1 className="text-3xl font-bold text-[#1C75BC] mb-8">Checkout</h1>
-        
+
         <div className="flex flex-col lg:flex-row gap-8">
           {/* Checkout Form */}
           <div className="flex-1 space-y-6">
@@ -586,7 +607,7 @@ export default function CheckoutPage() {
                 </div>
               </div>
             </div>
-            
+
             <Button
               onClick={handleCheckout}
               disabled={submitting}

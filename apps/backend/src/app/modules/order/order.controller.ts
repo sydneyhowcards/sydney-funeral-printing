@@ -1,30 +1,55 @@
+import config from '../../../config';
+import ApiError from '../../../errors/ApiError';
 import { Request, Response } from 'express';
 import catchAsync from '../../../shared/catchAsync';
 import sendResponse from '../../../shared/sendResponse';
 import { StatusCodes } from 'http-status-codes';
 import { OrderService } from './order.service';
 
-const createCheckoutSession = catchAsync(async (req: Request, res: Response) => {
-  const userId = req.user.id;
-  const { customerName, email, phone, shippingAddress, cartItemIds, originUrl } = req.body;
+const createCheckoutSession = catchAsync(
+  async (req: Request, res: Response) => {
+    const userId = req.user.id;
+    const {
+      customerName,
+      email,
+      phone,
+      shippingAddress,
+      cartItemIds,
+      originUrl,
+    } = req.body;
 
-  const result = await OrderService.createCheckoutSession(
-    userId,
-    customerName,
-    email,
-    phone,
-    shippingAddress,
-    cartItemIds,
-    originUrl
-  );
+    const origin = new URL(originUrl);
+    const serverOrigin = `${req.protocol}://${req.get('host')}`;
+    if (
+      originUrl !== origin.origin ||
+      !['http:', 'https:'].includes(origin.protocol) ||
+      (origin.origin !== serverOrigin &&
+        !config.cors_origins.includes(origin.origin) &&
+        !(
+          !config.is_production &&
+          /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin.origin)
+        ))
+    ) {
+      throw new ApiError(400, 'Invalid checkout return origin');
+    }
+    const result = await OrderService.createCheckoutSession(
+      userId,
+      customerName,
+      email,
+      phone,
+      shippingAddress,
+      cartItemIds,
+      originUrl,
+    );
 
-  sendResponse(res, {
-    statusCode: StatusCodes.OK,
-    success: true,
-    message: 'Stripe checkout session created successfully',
-    data: result,
-  });
-});
+    sendResponse(res, {
+      statusCode: StatusCodes.OK,
+      success: true,
+      message: 'Stripe checkout session created successfully',
+      data: result,
+    });
+  },
+);
 
 const handleWebhook = catchAsync(async (req: Request, res: Response) => {
   const sig = req.headers['stripe-signature'] as string;
@@ -37,7 +62,10 @@ const handleWebhook = catchAsync(async (req: Request, res: Response) => {
 
 const verifySession = catchAsync(async (req: Request, res: Response) => {
   const { sessionId } = req.params;
-  const result = await OrderService.verifyCheckoutSession(sessionId);
+  const result = await OrderService.verifyCheckoutSession(
+    sessionId,
+    req.user.id,
+  );
 
   sendResponse(res, {
     statusCode: StatusCodes.OK,
@@ -87,7 +115,11 @@ const togglePrintingStatus = catchAsync(async (req: Request, res: Response) => {
   const { orderId, designId } = req.params;
   const { printingStatus } = req.body;
 
-  const result = await OrderService.togglePrintingStatus(orderId, designId, printingStatus);
+  const result = await OrderService.togglePrintingStatus(
+    orderId,
+    designId,
+    printingStatus,
+  );
 
   sendResponse(res, {
     statusCode: StatusCodes.OK,
@@ -121,7 +153,13 @@ const refundOrder = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const cancelSession = catchAsync(async (req: Request, res: Response) => {
+  await OrderService.cancelCheckoutSession(req.params.sessionId, req.user.id);
+  res.json({ success: true });
+});
+
 export const OrderController = {
+  cancelSession,
   createCheckoutSession,
   verifySession,
   handleWebhook,

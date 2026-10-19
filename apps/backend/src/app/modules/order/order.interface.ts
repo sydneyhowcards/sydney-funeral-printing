@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 
 export interface IOrderItem {
+  sourceDesignId?: Types.ObjectId;
   designId: Types.ObjectId;
   title: string;
   category: string;
@@ -27,9 +28,12 @@ export interface IOrder {
   shippingAddress: IShippingAddress;
   items: IOrderItem[];
   totalPrice: number;
-  paymentStatus: 'Pending' | 'Paid' | 'Failed';
+  paymentStatus: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
   status: 'Pending' | 'Processing' | 'Dispatched' | 'Cancelled' | 'Refunded';
   stripeSessionId?: string;
+  stripePaymentIntentId?: string;
+  stripeRefundId?: string;
+  cartItemIds?: Types.ObjectId[];
   createdAt?: Date;
   updatedAt?: Date;
 }

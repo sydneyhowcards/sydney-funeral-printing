@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { canAccessAdminPath } from "@sfp/shared-types";
+import { useAuth } from "@/context/AuthContext";
 import {
   IconBrush,
   IconDashboard,
@@ -75,6 +77,7 @@ const data = {
 };
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+  const { user } = useAuth();
   const [currentUser, setCurrentUser] = React.useState({
     name: "Adnan Mahmud",
     email: "adnan@sydneyfuneralprinting.com.au",
@@ -127,8 +130,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} />
-        <NavSecondary items={data.navSecondary} className="mt-auto" />
+        <NavMain items={data.navMain.filter(item => canAccessAdminPath(user?.role || "", item.url))} />
+        <NavSecondary items={data.navSecondary.filter(item => canAccessAdminPath(user?.role || "", item.url))} className="mt-auto" />
       </SidebarContent>
       <SidebarFooter>
         <NavUser user={currentUser} />

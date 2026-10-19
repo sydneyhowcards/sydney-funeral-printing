@@ -2,10 +2,36 @@ import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
 
-const envPath = fs.existsSync(path.join(process.cwd(), '.env'))
-  ? path.join(process.cwd(), '.env')
-  : path.join(process.cwd(), '..', '.env');
-dotenv.config({ path: envPath });
+const findEnvPath = (): string | undefined => {
+  const candidates = [
+    path.join(process.cwd(), '.env'),
+    path.resolve(process.cwd(), '../..', '.env'),
+    path.resolve(process.cwd(), '..', '.env'),
+    path.resolve(__dirname, '../../../../.env'),
+    path.resolve(__dirname, '../../../.env'),
+    path.resolve(__dirname, '../../.env'),
+  ];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  let curr = process.cwd();
+  while (curr && curr !== path.dirname(curr)) {
+    const candidate = path.join(curr, '.env');
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+    curr = path.dirname(curr);
+  }
+
+  return undefined;
+};
+
+const envPath = findEnvPath();
+dotenv.config(envPath ? { path: envPath } : undefined);
 
 const node_env = process.env.NODE_ENV || 'development';
 const isProduction = node_env === 'production';
@@ -40,7 +66,7 @@ const jwt_refresh_secret = required(
 );
 
 // Required in production only, so local development can run the editor and
-// admin surfaces without Stripe credentials. Checkout will throw at call time
+// admin surfaces without Stripe credentials. Payment operations initialize Stripe lazily and throw at call time
 // in development if they are absent, which is the appropriate blast radius.
 const stripe_secret_key = isProduction
   ? required('STRIPE_SECRET_KEY', process.env.STRIPE_SECRET_KEY)

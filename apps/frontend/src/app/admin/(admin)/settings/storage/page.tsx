@@ -164,6 +164,12 @@ export default function StorageSettingsPage() {
           <div className="space-y-4 pt-4 border-t">
             <h3 className="font-semibold">Cloudflare R2 Configuration</h3>
             <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2 col-span-2">
+                <Label>Public delivery URL</Label>
+                <Input type="url" placeholder="https://media.example.com"
+                  value={settings.r2Config?.publicBaseUrl || ""}
+                  onChange={(e) => setSettings({ ...settings, r2Config: { ...settings.r2Config, publicBaseUrl: e.target.value } })} />
+              </div>
               <div className="space-y-2">
                 <Label>Account ID</Label>
                 <Input
@@ -211,7 +217,7 @@ export default function StorageSettingsPage() {
             </div>
           </div>
         )}
-        
+
         {settings.activeStorageProvider === 'local' && (
           <div className="pt-4 border-t text-sm text-muted-foreground">
             Images will be saved to the <code>/uploads</code> directory on the backend server.

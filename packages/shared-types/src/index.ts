@@ -44,3 +44,15 @@ export enum USER_ROLES {
   EDITOR = 'EDITOR',
   USER = 'USER',
 }
+
+export const ROLE_GROUPS = {
+  administrators: [USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN],
+  designers: [USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.EDITOR],
+  accounts: [USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.EDITOR, USER_ROLES.USER],
+};
+
+export const canAccessAdminPath = (role: string, pathname: string): boolean => {
+  if (ROLE_GROUPS.administrators.some(item => item === role)) return true;
+  if (role !== USER_ROLES.EDITOR) return false;
+  return ['/admin/add-design', '/admin/admin-editor', '/admin/admin-editor-v2', '/admin/gallery'].some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
+};

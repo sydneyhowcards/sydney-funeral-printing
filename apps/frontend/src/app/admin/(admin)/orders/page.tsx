@@ -2,24 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { 
-  adminGetAllOrders, 
-  adminUpdateOrderStatus, 
+import {
+  adminGetAllOrders,
+  adminUpdateOrderStatus,
   adminDeleteOrder,
   adminTogglePrintingStatus,
   adminRefundOrder
 } from "@/lib/orders-api";
 import { getUserDesign } from "@/lib/user-designs-api";
 import { toast } from "react-hot-toast";
-import { 
-  IconShoppingCart, 
-  IconHourglass, 
-  IconLoader, 
-  IconTruck, 
-  IconSearch, 
-  IconTrash, 
-  IconBrush, 
-  IconEye, 
+import {
+  IconShoppingCart,
+  IconHourglass,
+  IconLoader,
+  IconTruck,
+  IconSearch,
+  IconTrash,
+  IconBrush,
+  IconEye,
   IconCalendar,
   IconUser,
   IconMail,
@@ -84,12 +84,12 @@ export default function OrdersPage() {
   const handleRefund = async (orderId: string) => {
     if (confirm("Are you sure you want to refund this order via Stripe? This action cannot be undone.")) {
       try {
-        await adminRefundOrder(orderId);
+        const updatedOrder = await adminRefundOrder(orderId);
         refreshOrders();
         if (selectedOrder?._id === orderId) {
-          setSelectedOrder((prev: any) => prev ? { ...prev, status: 'Refunded' } : null);
+          setSelectedOrder(updatedOrder);
         }
-        toast.success("Order refunded successfully");
+        toast.success("Refund submitted. The order updates when Stripe confirms it.");
       } catch (err: any) {
         console.error(err);
         toast.error(err.message || "Failed to refund order");
@@ -103,7 +103,7 @@ export default function OrdersPage() {
         const loadToast = toast.loading("Loading design into editor...");
         const designData = await getUserDesign(item.designId);
         toast.dismiss(loadToast);
-        
+
         if (!designData) {
           toast.error("Design data not found");
           return;
@@ -115,7 +115,7 @@ export default function OrdersPage() {
         localStorage.setItem("admin_editing_order_id", order._id);
         localStorage.setItem("admin_editing_order_number", order.orderNumber);
         localStorage.setItem("admin_editing_design_id", item.designId);
-        
+
         // Pass bleed and unit settings so the editor loads them correctly
         localStorage.setItem("admin_editor_bleed", (designData.bleed || 5).toString());
         localStorage.setItem("admin_editor_unit", "mm");
@@ -139,7 +139,7 @@ export default function OrdersPage() {
       if (selectedOrder?._id === orderId) {
         setSelectedOrder((prev: any) => {
           if (!prev) return null;
-          const updatedItems = prev.items.map((i: any) => 
+          const updatedItems = prev.items.map((i: any) =>
             i.designId === designId ? { ...i, printingStatus: nextStatus } : i
           );
           return { ...prev, items: updatedItems };
@@ -154,13 +154,13 @@ export default function OrdersPage() {
 
   // Filter & Search Logic
   const filteredOrders = orders.filter((order) => {
-    const matchesSearch = 
+    const matchesSearch =
       order.customerName.toLowerCase().includes(search.toLowerCase()) ||
       order.email.toLowerCase().includes(search.toLowerCase()) ||
       order.orderNumber.toLowerCase().includes(search.toLowerCase());
-    
+
     const matchesStatus = statusFilter === "All" || order.status === statusFilter;
-    
+
     return matchesSearch && matchesStatus;
   });
 
@@ -407,14 +407,14 @@ export default function OrdersPage() {
                   Placed on {formatDate(selectedOrder.date)}
                 </p>
               </div>
-              <button 
+              <button
                 onClick={() => setSelectedOrder(null)}
                 className="p-1.5 hover:bg-slate-100 rounded-xl transition-colors text-slate-400 hover:text-slate-700"
               >
                 <IconX className="w-5 h-5" />
               </button>
             </div>
-            
+
             <div className="p-6 space-y-6">
               {/* Customer details */}
               <div className="space-y-3">
@@ -477,8 +477,8 @@ export default function OrdersPage() {
             </div>
 
             <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end">
-              <Button 
-                variant="outline" 
+              <Button
+                variant="outline"
                 onClick={() => setSelectedOrder(null)}
                 className="text-xs font-bold uppercase tracking-wider rounded-xl py-5 border-slate-200"
               >

@@ -1,3 +1,4 @@
+import ApiError from '../../../errors/ApiError';
 import { ISettings, ISettingsPublic } from './settings.interface';
 import { Settings } from './settings.model';
 
@@ -42,6 +43,7 @@ const getPublicSettings = async (): Promise<ISettingsPublic> => {
     r2Config: {
       bucket: settings?.r2Config?.bucket,
       accountId: settings?.r2Config?.accountId,
+      publicBaseUrl: settings?.r2Config?.publicBaseUrl,
       hasAccessKeyId: Boolean(settings?.r2Config?.accessKeyId),
       accessKeyIdLast4: last4(settings?.r2Config?.accessKeyId),
       hasSecretAccessKey: Boolean(settings?.r2Config?.secretAccessKey),
@@ -64,11 +66,17 @@ const SECRET_FIELDS: Record<ConfigGroup, string[]> = {
 const EDITABLE_FIELDS: Record<ConfigGroup, string[]> = {
   imgbbConfig: ['apiKey'],
   s3Config: ['bucket', 'region', 'accessKeyId', 'secretAccessKey'],
-  r2Config: ['bucket', 'accountId', 'accessKeyId', 'secretAccessKey'],
+  r2Config: [
+    'bucket',
+    'accountId',
+    'publicBaseUrl',
+    'accessKeyId',
+    'secretAccessKey',
+  ],
 };
 
 const updateSettings = async (
-  payload: Partial<ISettings>
+  payload: Partial<ISettings>,
 ): Promise<ISettingsPublic> => {
   let settings = await Settings.findOne();
   if (!settings) {
@@ -104,11 +112,35 @@ const updateSettings = async (
     }
   }
 
+  const provider =
+    updates.activeStorageProvider || settings.activeStorageProvider;
+  if (!['local', 'imgbb', 's3', 'r2'].includes(String(provider)))
+    throw new ApiError(400, 'Invalid storage provider');
+  if (provider === 'r2') {
+    const value =
+      updates['r2Config.publicBaseUrl'] ?? settings.r2Config?.publicBaseUrl;
+    let url: URL;
+    try {
+      url = new URL(String(value));
+    } catch {
+      throw new ApiError(400, 'Configure an R2 public delivery URL');
+    }
+    if (
+      url.protocol !== 'https:' ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      url.hostname.endsWith('.r2.cloudflarestorage.com')
+    ) {
+      throw new ApiError(400, 'R2 requires a public HTTPS delivery URL');
+    }
+  }
   if (Object.keys(updates).length > 0) {
     await Settings.findOneAndUpdate(
       { _id: settings._id },
       { $set: updates },
-      { new: true }
+      { new: true },
     );
   }
 

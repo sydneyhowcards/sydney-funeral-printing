@@ -1,4 +1,5 @@
 export interface IMedia {
+  visibility?: 'private' | 'shared';
   url: string;
   filename: string;
   size: number;

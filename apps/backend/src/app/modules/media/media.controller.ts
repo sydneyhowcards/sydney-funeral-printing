@@ -11,7 +11,13 @@ const uploadMedia = catchAsync(async (req: Request, res: Response) => {
 
   const hostUrl = `${req.protocol}://${req.get('host')}`;
   const templateId = req.body.templateId; // Optional
-  const result = await MediaService.uploadMedia(req.file, hostUrl, templateId);
+  const result = await MediaService.uploadMedia(
+    req.file,
+    hostUrl,
+    templateId,
+    req.user.id,
+    req.user.role,
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -23,7 +29,11 @@ const uploadMedia = catchAsync(async (req: Request, res: Response) => {
 
 const getAllMedia = catchAsync(async (req: Request, res: Response) => {
   const templateId = req.query.templateId as string | undefined;
-  const result = await MediaService.getAllMedia(templateId);
+  const result = await MediaService.getAllMedia(
+    templateId,
+    req.user.id,
+    req.user.role,
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -34,7 +44,11 @@ const getAllMedia = catchAsync(async (req: Request, res: Response) => {
 });
 
 const deleteMedia = catchAsync(async (req: Request, res: Response) => {
-  const result = await MediaService.deleteMedia(req.params.id);
+  const result = await MediaService.deleteMedia(
+    req.params.id,
+    req.user.id,
+    req.user.role,
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,

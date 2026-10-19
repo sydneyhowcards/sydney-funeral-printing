@@ -12,9 +12,11 @@ const TemplatePageValidationSchema = z.object({
 
 const createTemplateZodSchema = z.object({
   body: z.object({
-    id: z.string({
-      required_error: 'Template ID is required',
-    }),
+    id: z
+      .string({
+        required_error: 'Template ID is required',
+      })
+      .regex(/^[A-Za-z0-9_-]+$/),
     title: z.string({
       required_error: 'Title is required',
     }),
@@ -40,25 +42,31 @@ const createTemplateZodSchema = z.object({
 });
 
 const updateTemplateZodSchema = z.object({
-  body: z.object({
-    title: z.string().optional(),
-    description: z.string().optional(),
-    category: z.string().optional(),
-    categoryId: z.string().optional(),
-    canvasSize: z.object({
-      width: z.number(),
-      height: z.number(),
-    }).optional(),
-    bleed: z.number().optional(),
-    finalSize: z.object({
-      width: z.number(),
-      height: z.number(),
-    }).optional(),
-    pages: z.array(TemplatePageValidationSchema).optional(),
-    isPublic: z.boolean().optional(),
-    version: z.string().optional(),
-    thumbnailUrl: z.string().optional(),
-  }).deepPartial(),
+  body: z
+    .object({
+      title: z.string().optional(),
+      description: z.string().optional(),
+      category: z.string().optional(),
+      categoryId: z.string().optional(),
+      canvasSize: z
+        .object({
+          width: z.number(),
+          height: z.number(),
+        })
+        .optional(),
+      bleed: z.number().optional(),
+      finalSize: z
+        .object({
+          width: z.number(),
+          height: z.number(),
+        })
+        .optional(),
+      pages: z.array(TemplatePageValidationSchema).optional(),
+      isPublic: z.boolean().optional(),
+      version: z.string().optional(),
+      thumbnailUrl: z.string().optional(),
+    })
+    .deepPartial(),
 });
 
 export const TemplateValidation = {

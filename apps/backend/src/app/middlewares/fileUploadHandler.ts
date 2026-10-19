@@ -41,15 +41,8 @@ const fileUploadHandler = () => {
       cb(null, uploadDir);
     },
     filename: (req, file, cb) => {
-      const fileExt = path.extname(file.originalname);
-      const fileName =
-        file.originalname
-          .replace(fileExt, '')
-          .toLowerCase()
-          .split(' ')
-          .join('-') +
-        '-' +
-        Date.now();
+      const fileExt = file.mimetype === 'image/png' ? '.png' : '.jpg';
+      const fileName = `${req.user.id}-${Date.now()}-${Math.round(Math.random() * 1e9)}`;
       cb(null, fileName + fileExt);
     },
   });
@@ -58,7 +51,7 @@ const fileUploadHandler = () => {
   const filterFilter = (
     req: Request,
     file: Express.Multer.File,
-    cb: FileFilterCallback
+    cb: FileFilterCallback,
   ) => {
     if (file.fieldname === 'image') {
       if (
@@ -71,8 +64,8 @@ const fileUploadHandler = () => {
         cb(
           new ApiError(
             StatusCodes.BAD_REQUEST,
-            'Only .jpeg, .png, .jpg file supported'
-          )
+            'Only .jpeg, .png, .jpg file supported',
+          ),
         );
       }
     } else if (file.fieldname === 'media') {
@@ -82,8 +75,8 @@ const fileUploadHandler = () => {
         cb(
           new ApiError(
             StatusCodes.BAD_REQUEST,
-            'Only .mp4, .mp3, file supported'
-          )
+            'Only .mp4, .mp3, file supported',
+          ),
         );
       }
     } else if (file.fieldname === 'doc') {
@@ -100,11 +93,13 @@ const fileUploadHandler = () => {
   const upload = multer({
     storage: storage,
     fileFilter: filterFilter,
-  }).fields([
-    { name: 'image', maxCount: 3 },
-    { name: 'media', maxCount: 3 },
-    { name: 'doc', maxCount: 3 },
-  ]);
+    limits: {
+      fileSize: 5 * 1024 * 1024,
+      files: 1,
+      fields: 10,
+      fieldSize: 64 * 1024,
+    },
+  }).fields([{ name: 'image', maxCount: 1 }]);
   return upload;
 };
 
