@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import FormData from 'form-data';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { WebsiteContent } from '../websiteContent/websiteContent.model';
 
 const uploadMedia = async (
   file: Express.Multer.File,
@@ -158,6 +159,36 @@ const deleteMedia = async (id: string, userId: string, role: string) => {
     media.uploadedBy !== userId
   )
     throw new ApiError(403, 'Media access denied');
+
+  // Saved template copies may share images. Fail closed if a template cannot be read.
+  const { mediaUsedByTemplate } =
+    await import('../../../helpers/templateMedia');
+  if (await mediaUsedByTemplate(media.url))
+    throw new ApiError(
+      409,
+      'This image is used by a saved template. Remove it from the templates before deleting it.',
+    );
+
+  const pageImageUrls = [media.url];
+  // The content editor stores local uploads as relative paths for portability.
+  if (media.provider === 'local') {
+    try {
+      pageImageUrls.push(new URL(media.url, 'http://localhost').pathname);
+    } catch {
+      /* Check the original URL. */
+    }
+  }
+  if (
+    await WebsiteContent.exists({
+      key: 'artwork',
+      'content.sections.imageUrl': { $in: pageImageUrls },
+    })
+  ) {
+    throw new ApiError(
+      409,
+      'This image is published on Using AI & Artwork Specifications. Replace it in Website Content and save before deleting it.',
+    );
+  }
 
   if (media.provider === 'local') {
     const filename = media.url.split('/').pop();

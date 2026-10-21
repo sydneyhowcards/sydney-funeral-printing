@@ -4,6 +4,8 @@ import catchAsync from '../../../shared/catchAsync';
 import sendResponse from '../../../shared/sendResponse';
 import { ITemplate } from './template.interface';
 import { TemplateService } from './template.service';
+import { ROLE_GROUPS } from '@sfp/shared-types';
+import ApiError from '../../../errors/ApiError';
 
 const createTemplate = catchAsync(async (req: Request, res: Response) => {
   const result = await TemplateService.createTemplate(req.body);
@@ -17,7 +19,10 @@ const createTemplate = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getAllTemplates = catchAsync(async (req: Request, res: Response) => {
-  const result = await TemplateService.getAllTemplates(req.query);
+  const result = await TemplateService.getAllTemplates(
+    req.query,
+    ROLE_GROUPS.designers.some(role => role === req.user?.role),
+  );
 
   sendResponse<ITemplate[]>(res, {
     statusCode: httpStatus.OK,
@@ -30,6 +35,11 @@ const getAllTemplates = catchAsync(async (req: Request, res: Response) => {
 const getSingleTemplate = catchAsync(async (req: Request, res: Response) => {
   const id = req.params.id;
   const result = await TemplateService.getSingleTemplate(id);
+  if (
+    result?.isPublic === false &&
+    !ROLE_GROUPS.designers.some(role => role === req.user?.role)
+  )
+    throw new ApiError(404, 'Template not found');
 
   sendResponse<ITemplate | null>(res, {
     statusCode: httpStatus.OK,

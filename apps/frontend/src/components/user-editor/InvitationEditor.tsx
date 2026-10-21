@@ -89,6 +89,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import * as fabric from "fabric";
+import { pageLabel } from "@/lib/website-editor";
+import { captureCanvas, reorderSelection, nudgeSelection } from "@/lib/editor-canvas";
 import { useDraggable } from "@/hooks/use-draggable";
 import { ImageEditModal } from "./ImageEditModal";
 import { ImageElement, TextElement, ShapeElement, Page } from "./typs";
@@ -121,7 +123,8 @@ interface InvitationEditorProps {
   /** Flag to indicate if the editor is in admin mode */
   isAdminMode?: boolean;
   /** Callback for admin to save the template */
-  onAdminSave?: (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any, thumbnailUrl?: string) => void;
+  onAdminSave?: (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any, thumbnailUrl?: string, saveAsNew?: boolean) => void;
+  adminSaving?: boolean;
   /** Fixed category if navigated from a category page */
   initialCategory?: string;
   /** Category ID for looking up configuration */
@@ -131,7 +134,7 @@ interface InvitationEditorProps {
   isUserDesign?: boolean;
 }
 
-export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCategory, initialCategoryId, designId, isUserDesign }: InvitationEditorProps) {
+export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCategory, initialCategoryId, designId, isUserDesign, adminSaving }: InvitationEditorProps) {
   const router = useRouter();
   const { user } = useAuth();
   const {
@@ -184,15 +187,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const handlePageChange = (newId: number) => {
     if (currentPage && canvasInstances[currentPage]) {
       const activeCanvas = canvasInstances[currentPage];
-      const json = (activeCanvas as any).toJSON([
-        "id", "name", "selectable", "lockMovementX", "lockMovementY",
-        "lockRotation", "lockScalingX", "lockScalingY", "lockUniScaling",
-        "hasControls", "hasBorders", "hoverCursor", "moveCursor",
-        "fontFamily", "fontWeight", "fontSize", "textAlign",
-        "textDecoration", "fontStyle", "fill", "stroke", "strokeWidth",
-        "shadow", "opacity", "clipPath", "absolutePositioned",
-        "customType", "src", "filters",
-      ]);
+      const json = captureCanvas(activeCanvas);
       setPages((prev) => prev.map((p) => (p.id === currentPage ? { ...p, canvasData: json } : p)));
     }
     setCurrentPage(newId);
@@ -395,11 +390,31 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   // Cache page thumbnails so they show even for unmounted pages
   const [pageThumbnails, setPageThumbnails] = useState<Record<number, string>>({});
 
+  const snapshotPage = (page: Page, data: ReturnType<typeof captureCanvas>): Page => {
+    const previous = new Map((page.elements || []).map(element => [element.id, element]));
+    const elements = data.objects.map((object: any) => {
+      const old = previous.get(object.id);
+      return { ...old, ...object, id: object.id, type: old?.type || object.type?.toLowerCase(), rotation: object.angle || 0,
+        ...(old?.type === 'text' ? { content: object.text, color: object.fill } : {}) };
+    });
+    return { ...page, canvasData: data, elements };
+  };
+  const commitCanvas = (canvas: fabric.Canvas) => {
+    const data = captureCanvas(canvas);
+    setPages(previous => {
+      const updated = previous.map(page => page.id === currentPage ? snapshotPage(page, data) : page);
+      saveToHistory(updated);
+      return updated;
+    });
+    setHasUnsavedChanges(true);
+  };
+  const isBookletProduct = /booklet/i.test(categoryConfig?.name || initialCategory || template?.category || '') || ['cat-001', 'cat-174'].includes(categoryConfig?.id || initialCategoryId || template?.categoryId || '');
+
   const syncAllPagesData = useCallback((): Page[] => {
     const updated = pages.map((p, index) => {
       const canvas = canvasInstances[p.id];
       const canvasData = canvas && !(canvas as any).destroyed
-        ? (canvas as any).toJSON(["id"])
+        ? captureCanvas(canvas)
         : p.canvasData || { version: "5.3.0", objects: [] };
       return {
         ...p,
@@ -417,6 +432,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   // }, [pages, selectedBackground, bleed, unit, user, isAdminMode, loading]);
 
   const handleManualSave = async () => {
+    if (isAdminMode && !isUserDesign) { setCurrentStep(3); return; }
     setSaveStatus("Saving...");
 
     const updatedPages = syncAllPagesData();
@@ -705,23 +721,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         return { ...prev, [pageId]: canvas };
       });
 
-      canvas.off("selection:created");
-      canvas.off("selection:updated");
-
-      const enforceSingleSelection = (e: any) => {
-        if (e.selected && e.selected.length > 1) {
-          canvas.discardActiveObject();
-          canvas.requestRenderAll();
-        }
-      };
-
-      canvas.on("selection:created", enforceSingleSelection);
-      canvas.on("selection:updated", enforceSingleSelection);
-
       canvas.off("object:modified");
       canvas.on("object:modified", (e) => {
         const target = e.target as any;
         if (!target) return;
+        if (target.type?.toLowerCase() === "activeselection") {
+          const data = captureCanvas(canvas);
+          setPages(previous => {
+            const updated = previous.map(page => page.id === pageId ? snapshotPage(page, data) : page);
+            setTimeout(() => saveToHistory(updated), 0);
+            return updated;
+          });
+          return;
+        }
 
         if (
           target.type === "text" ||
@@ -939,6 +951,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   };
 
   const undo = () => {
+    Object.values(canvasInstances).forEach(canvas => canvas.discardActiveObject());
+    setSelectedElement(null);
     setHistoryState((prev) => {
       if (prev.index <= 0) return prev;
 
@@ -957,6 +971,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   };
 
   const redo = () => {
+    Object.values(canvasInstances).forEach(canvas => canvas.discardActiveObject());
+    setSelectedElement(null);
     setHistoryState((prev) => {
       if (prev.index >= prev.history.length - 1) return prev;
 
@@ -1166,6 +1182,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const handleAlignCenter = () => {
     const canvas = canvasInstances[currentPage];
     if (!canvas) return;
+    if (canvas.getActiveObjects().length > 1) {
+      const active = canvas.getActiveObject();
+      if (active) { canvas.centerObject(active); active.setCoords(); canvas.requestRenderAll(); commitCanvas(canvas); }
+      return;
+    }
 
     const activeObjects = canvas.getActiveObjects();
     if (!activeObjects.length) return;
@@ -1179,7 +1200,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
     // Capture the new canvas state as JSON
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const newCanvasJson = (canvas as any).toJSON(["id"]);
+    const newCanvasJson = captureCanvas(canvas);
 
     setPages((prevPages) => {
       const updated = prevPages.map((p) => {
@@ -1246,7 +1267,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
     // 2. Capture the new canvas state as JSON
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const newCanvasJson = (canvas as any).toJSON(["id"]);
+    const newCanvasJson = captureCanvas(canvas);
 
     // 3. Update React state for pages
     setPages((prevPages) => {
@@ -1278,8 +1299,16 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       // Don't trigger if user is typing in an input or textarea
       if (
         e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
+        e.target instanceof HTMLTextAreaElement ||
+        (e.target instanceof HTMLElement && !!e.target.closest('[contenteditable="true"],select,[role="dialog"],[data-drag-panel]')) ||
+        editingText !== null || editingImage !== null || editingShape !== null
       ) {
+        return;
+      }
+
+      if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const canvas = canvasInstances[currentPage];
+        if (canvas && nudgeSelection(canvas, e.key)) { e.preventDefault(); commitCanvas(canvas); }
         return;
       }
 
@@ -1313,7 +1342,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentPage, canvasInstances, historyState, clipboard, pages]);
+  }, [currentPage, canvasInstances, historyState, clipboard, pages, editingText, editingImage, editingShape]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -2104,7 +2133,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   }, []);
 
   const handleOpenEditModal = useCallback(() => {
-    if (!selectedElement) return;
+    if (!selectedElement || selectedElement === "__selection__") return;
     const canvas = canvasInstances[currentPage];
     if (!canvas) return;
     const activeObject = canvas.getActiveObject();
@@ -2631,92 +2660,17 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     activeObject.setCoords();
     canvas.renderAll();
 
-    // Sync to state manually since programmatic changes don't always trigger object:modified
-    const objectId = (activeObject as any).id;
-    if (objectId) {
-      setPages((prevPages) => {
-        const updated = prevPages.map((p) => {
-          if (p.id !== currentPage) return p;
-          return {
-            ...p,
-            elements: p.elements.map((el: any) => {
-              if (el.id !== objectId) return el;
-              return {
-                ...el,
-                left: activeObject.left,
-                top: activeObject.top,
-                scaleX: activeObject.scaleX,
-                scaleY: activeObject.scaleY,
-                rotation: activeObject.angle,
-              };
-            }),
-          };
-        });
-        saveToHistory(updated);
-        return updated;
-      });
-    }
+    commitCanvas(canvas);
   };
 
-  const handleBringToFront = () => {
+  const changeLayer = (direction: 'front' | 'back') => {
     const canvas = canvasInstances[currentPage];
-    if (!canvas) return;
-    const activeObject = canvas.getActiveObject();
-    if (!activeObject) return;
-
-    canvas.bringObjectToFront(activeObject);
-    canvas.renderAll();
-
-    const objectId = (activeObject as any).id;
-    if (objectId) {
-      setPages((prevPages) => {
-        const updated = prevPages.map((p) => {
-          if (p.id !== currentPage) return p;
-          const element = p.elements.find((el: any) => el.id === objectId);
-          if (!element) return p;
-          const otherElements = p.elements.filter(
-            (el: any) => el.id !== objectId,
-          );
-          return {
-            ...p,
-            elements: [...otherElements, element],
-          };
-        });
-        saveToHistory(updated);
-        return updated;
-      });
-    }
+    if (!canvas?.getActiveObjects().length) return;
+    reorderSelection(canvas, direction);
+    commitCanvas(canvas);
   };
-
-  const handleSendToBack = () => {
-    const canvas = canvasInstances[currentPage];
-    if (!canvas) return;
-    const activeObject = canvas.getActiveObject();
-    if (!activeObject) return;
-
-    canvas.sendObjectToBack(activeObject);
-    canvas.renderAll();
-
-    const objectId = (activeObject as any).id;
-    if (objectId) {
-      setPages((prevPages) => {
-        const updated = prevPages.map((p) => {
-          if (p.id !== currentPage) return p;
-          const element = p.elements.find((el: any) => el.id === objectId);
-          if (!element) return p;
-          const otherElements = p.elements.filter(
-            (el: any) => el.id !== objectId,
-          );
-          return {
-            ...p,
-            elements: [element, ...otherElements],
-          };
-        });
-        saveToHistory(updated);
-        return updated;
-      });
-    }
-  };
+  const handleBringToFront = () => changeLayer('front');
+  const handleSendToBack = () => changeLayer('back');
 
   const handleTextPropertyChange = (property: string, value: any) => {
     const canvas = canvasInstances[currentPage];
@@ -3087,8 +3041,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       {thumbSrc ? (
                         <img
                           src={thumbSrc}
-                          alt={`Page ${p.id} preview`}
-                          className="w-full h-full object-cover"
+                          alt={`${pageLabel(index, pages.length, isBookletProduct)} preview`}
+                          className="w-full h-full object-contain"
                         />
                       ) : (
                         <div className="w-full h-full bg-slate-100 flex items-center justify-center">
@@ -3107,7 +3061,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       className={`mt-1 text-[10px] font-medium ${currentPage === p.id ? "text-blue-500" : "text-gray-400"
                         }`}
                     >
-                      Page {index + 1}
+                      {pageLabel(index, pages.length, isBookletProduct)}
                     </div>
                   </div>
                 );
@@ -3359,7 +3313,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
               <button
                 onClick={handleOpenEditModal}
-                disabled={!selectedElement}
+                disabled={!selectedElement || selectedElement === "__selection__"}
                 className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-blue-600 disabled:opacity-30"
               >
                 <Settings2 className="w-5 h-5" />
@@ -3416,7 +3370,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   <div key={p.id} className="flex flex-col items-center">
                     <div className="aspect-[3/4.2] w-full bg-slate-50 border-2 border-slate-200 rounded-xl overflow-hidden shadow-sm relative group hover:border-[#1C75BC] transition-all">
                       {thumbSrc ? (
-                        <img src={thumbSrc} alt={`Page ${idx + 1}`} className="w-full h-full object-cover" />
+                        <img src={thumbSrc} alt={`Page ${idx + 1}`} className="w-full h-full object-contain" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
                           <div className="w-8 h-8 border-3 border-blue-200 border-t-[#1C75BC] rounded-full animate-spin" />
@@ -3435,7 +3389,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                         </Button>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-slate-500 mt-2">Page {idx + 1}</span>
+                    <span className="text-xs font-bold text-slate-500 mt-2">{pageLabel(idx, pages.length, isBookletProduct)}</span>
                   </div>
                 );
               })}
@@ -3600,7 +3554,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         </div>
       )}
 
-      {currentStep === 3 && isAdminMode && (
+      {currentStep === 3 && isAdminMode && !isUserDesign && (
         <div className="flex-1 flex flex-col items-center justify-center p-4 md:p-8 bg-gray-100 overflow-y-auto">
           <div className="w-full max-w-2xl bg-white p-8 md:p-12 rounded-3xl border border-gray-200 shadow-xl space-y-8">
             <div className="text-center space-y-3">
@@ -3617,6 +3571,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   placeholder="e.g. Elegant Floral Booklet"
                   className="bg-slate-50 border-slate-200 h-12 rounded-xl px-4 font-semibold"
                   value={adminTemplateTitle}
+                  maxLength={200}
                   onChange={(e) => setAdminTemplateTitle(e.target.value)}
                 />
               </div>
@@ -3679,22 +3634,29 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               </div>
 
               <Button
+                disabled={adminSaving}
                 onClick={() => {
                   if (!adminTemplateTitle.trim()) {
                     alert("Please enter a title for the template.");
                     return;
                   }
-                  if (onAdminSave) {
+                  if (onAdminSave && !adminSaving) {
                     const syncedPages = syncAllPagesData();
                     const firstPageThumb = syncedPages.length > 0 ? pageThumbnails[syncedPages[0].id] : undefined;
                     const finalThumb = adminTemplateCustomThumbnail || firstPageThumb;
-                    onAdminSave(adminTemplateTitle, adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, finalThumb);
+                    onAdminSave(adminTemplateTitle.trim(), adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, finalThumb);
                   }
                 }}
                 className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold h-14 rounded-xl text-lg uppercase tracking-wider shadow-lg hover:shadow-xl transition-all active:scale-95 mt-4"
               >
-                Save Template Now
+                {adminSaving ? "Saving..." : "Save Template Now"}
               </Button>
+              {template?.id && <Button disabled={adminSaving || !adminTemplateTitle.trim()} variant="outline" className="w-full" onClick={() => {
+                if (!onAdminSave || adminSaving) return;
+                const syncedPages = syncAllPagesData();
+                const thumb = adminTemplateCustomThumbnail || (syncedPages.length ? pageThumbnails[syncedPages[0].id] : undefined);
+                onAdminSave(adminTemplateTitle.trim(), adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, thumb, true);
+              }}>Save as new template</Button>}
             </div>
           </div>
         </div>

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fetchCategories, ID_TO_SLUG } from "@/lib/categories-store";
+import { previewRatio } from "@/lib/website-editor";
 import { loadTemplate, TemplateDesign } from "@/lib/template-storage";
 
 export default function DesignOverviewPage() {
@@ -142,14 +143,14 @@ export default function DesignOverviewPage() {
           <div className="flex flex-col md:flex-row gap-12">
             
             {/* Visual Schematic Layout Preview Container */}
-            <div className={`w-full md:w-1/2 aspect-[3/4] bg-slate-50 rounded-2xl flex items-center justify-center border border-slate-150 shadow-inner relative overflow-hidden`}>
+            <div style={{ aspectRatio: previewRatio(template) }} className={`w-full md:w-1/2 self-start bg-slate-50 rounded-2xl flex items-center justify-center border border-slate-150 shadow-inner relative overflow-hidden`}>
               <div className="absolute inset-0 bg-radial-gradient from-transparent to-black/5 opacity-40 pointer-events-none z-10" />
               {template.thumbnailUrl ? (
                 <Image 
                   src={template.thumbnailUrl} 
                   alt={template.title}
                   fill
-                  className="object-cover"
+                  className="object-contain p-3"
                 />
               ) : (
                 <div className="text-slate-400 font-bold uppercase tracking-widest text-xs z-20">No Preview</div>

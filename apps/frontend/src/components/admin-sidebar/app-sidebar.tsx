@@ -42,7 +42,7 @@ const data = {
       icon: IconLayoutGrid,
     },
     {
-      title: "Add Design",
+      title: "Templates",
       url: "/admin/add-design",
       icon: IconBrush,
     },
@@ -63,6 +63,7 @@ const data = {
     },
   ],
   navSecondary: [
+    { title: "Website Content", url: "/admin/website-content", icon: IconSettings },
     {
       title: "Settings",
       url: "/admin/settings",

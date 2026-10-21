@@ -52,7 +52,9 @@ const uploadsOrigin = (): string => {
 
 const nextConfig: NextConfig = {
   reactCompiler: false,
-  output: 'standalone',
+  // Docker runs on Linux and needs the standalone server. Local Windows uses
+  // `next start`; tracing pnpm symlinks into standalone can exceed Windows limits.
+  output: process.platform === 'win32' ? undefined : 'standalone',
   allowedDevOrigins: [
     'localhost:5000',
     'localhost:5001',

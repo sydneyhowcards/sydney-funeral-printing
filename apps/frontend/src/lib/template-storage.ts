@@ -109,7 +109,7 @@ export async function saveTemplate(template: TemplateDesign): Promise<void> {
 /** Load a single template design by ID. Returns null if not found / corrupt. */
 export async function loadTemplate(designId: string): Promise<TemplateDesign | null> {
   try {
-    const res = await fetch(`${API_URL}/templates/${designId}`);
+    const res = await fetch(`${API_URL}/templates/${designId}`, { headers: getAuthHeaders(), cache: 'no-store' });
     if (!res.ok) return null;
     const json = await handleApiResponse(res);
     const data = json.data;
@@ -128,7 +128,7 @@ export async function loadTemplate(designId: string): Promise<TemplateDesign | n
 
 /** Get the index of all saved templates (lightweight – no canvas data). */
 export async function getTemplateIndex(categoryId?: string): Promise<
-  { id: string; title: string; category: string; updatedAt: number; thumbnailUrl?: string }[]
+  { id: string; title: string; category: string; updatedAt: number; thumbnailUrl?: string; categoryId?: string; canvasSize?: { width: number; height: number } }[]
 > {
   try {
     const url = categoryId 
@@ -143,6 +143,8 @@ export async function getTemplateIndex(categoryId?: string): Promise<
       category: t.category,
       updatedAt: new Date(t.updatedAt).getTime(),
       thumbnailUrl: t.thumbnailUrl,
+      canvasSize: t.canvasSize,
+      categoryId: t.categoryId,
     }));
   } catch (e) {
     console.error("Failed to fetch template index from API", e);

@@ -303,7 +303,8 @@ function EditorContent() {
     );
   }
 
-  const handleAdminSave = async (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any, thumbnailUrl?: string) => {
+  const handleAdminSave = async (title: string, description: string, category: string, isPublic: boolean, customDimensions?: { width: number; height: number }, pagesData?: any, thumbnailUrl?: string, saveAsNew = false) => {
+    if (saving) return;
     setSaving(true);
     try {
       if (userDesignId) {
@@ -327,22 +328,23 @@ function EditorContent() {
       }
 
       const designData = buildTemplateDesign({
-        id: currentDesignId,
+        id: saveAsNew ? `template-${crypto.randomUUID()}` : currentDesignId,
         title,
         description,
         category,
-        categoryId: initialCategoryId,
+        categoryId: template?.categoryId || initialCategoryId,
         isPublic,
         pages: pagesData,
-        bleedMm: bleed || 5,
+        bleedMm: bleed ?? 5,
         thumbnailUrl
       });
 
       await saveTemplate(designData);
       setSavedDesignId(designData.id);
       
-      if (initialCategoryId) {
-        router.push(`/admin/add-design/${initialCategoryId}`);
+      const destinationCategoryId = template?.categoryId || initialCategoryId;
+      if (destinationCategoryId) {
+        router.push(`/admin/add-design/${destinationCategoryId}`);
       } else {
         setShowSuccess(true);
       }
@@ -371,6 +373,7 @@ function EditorContent() {
         template={template || undefined}
         isAdminMode={true}
         onAdminSave={handleAdminSave}
+        adminSaving={saving}
         initialCategory={initialCategory}
         initialCategoryId={initialCategoryId}
         designId={userDesignId || currentDesignId}

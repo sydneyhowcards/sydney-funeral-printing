@@ -1,6 +1,6 @@
 # Website fixing plan
 
-Status: planning only. No application changes have been made for this request.
+Status: implemented locally; validation and remaining activation requirements are recorded in WEBSITE_FIX_STATUS.md. Direct social-account imports were selected by the user. Meta configuration and live provider acceptance testing remain required before those imports can be released as working production features.
 
 Source: SFP Website.pdf, supplied by the client, reviewed through text extraction and a full-page rendering. The PDF contains one large page with Website, Admin and General sections, followed by the proposed AI/artwork guidance page.
 

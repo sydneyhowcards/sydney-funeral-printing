@@ -11,6 +11,21 @@ import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import fs from 'fs';
 import path from 'path';
 import FormData from 'form-data';
+import { Category } from '../category/category.model';
+import ApiError from '../../../errors/ApiError';
+
+const resolveProduct = async (payload: Partial<ITemplate>) => {
+  if (!payload.categoryId && !payload.category) return;
+  const categories = await Category.find(
+    payload.categoryId
+      ? { id: payload.categoryId }
+      : { name: payload.category },
+  );
+  if (categories.length !== 1)
+    throw new ApiError(400, 'Choose an existing product category');
+  payload.categoryId = categories[0].id;
+  payload.category = categories[0].name;
+};
 
 // Helper function to save JSON to configured storage
 const saveJsonToCloud = async (id: string, pagesData: any): Promise<string> => {
@@ -176,6 +191,7 @@ const saveBase64ImageToCloud = async (
 };
 
 const createTemplate = async (payload: ITemplate): Promise<ITemplate> => {
+  await resolveProduct(payload);
   // If pages exist, extract them and save to cloud
   if (payload.pages && payload.pages.length > 0) {
     const cloudUrl = await saveJsonToCloud(payload.id, payload.pages);
@@ -208,8 +224,10 @@ const createTemplate = async (payload: ITemplate): Promise<ITemplate> => {
 
 const getAllTemplates = async (
   query: Record<string, unknown>,
+  includePrivate = false,
 ): Promise<ITemplate[]> => {
   const filter: any = {};
+  if (!includePrivate) filter.isPublic = { $ne: false };
   if (query.categoryId) {
     filter.categoryId = query.categoryId;
   } else if (query.category) {
@@ -219,7 +237,7 @@ const getAllTemplates = async (
   // If the query asks for light version, only return fields needed for the index
   if (query.light === 'true') {
     const result = await Template.find(filter)
-      .select('id title category categoryId updatedAt thumbnailUrl')
+      .select('id title category categoryId canvasSize updatedAt thumbnailUrl')
       .sort({ createdAt: -1 });
     return result;
   }
@@ -249,6 +267,7 @@ const updateTemplate = async (
   id: string,
   payload: Partial<ITemplate>,
 ): Promise<ITemplate | null> => {
+  await resolveProduct(payload);
   if (payload.pages && payload.pages.length > 0) {
     const cloudUrl = await saveJsonToCloud(id, payload.pages);
     payload.cloudJsonUrl = cloudUrl;

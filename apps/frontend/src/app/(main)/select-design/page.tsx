@@ -9,6 +9,8 @@ import {
   ChevronLeft
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { previewRatio } from "@/lib/website-editor";
+import { fetchSingleCategory } from "@/lib/categories-store";
 import { getTemplateIndex } from "@/lib/template-storage";
 import { useEditor } from "@/context/EditorContext";
 
@@ -21,9 +23,10 @@ function SelectDesignContent() {
   const categoryId = searchParams.get("categoryId") || undefined;
   const urlCategoryName = searchParams.get("category") || undefined;
   
-  const [templates, setTemplates] = useState<{ id: string; title: string; category: string; thumbnailUrl?: string }[]>([]);
+  const [templates, setTemplates] = useState<{ id: string; title: string; category: string; thumbnailUrl?: string; categoryId?: string; canvasSize?: { width: number; height: number } }[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
+  const [description, setDescription] = useState("");
 
   // Determine the best category name to use (from URL or first template)
   const categoryName = urlCategoryName || (templates.length > 0 ? templates[0].category : undefined);
@@ -31,7 +34,8 @@ function SelectDesignContent() {
   useEffect(() => {
     const fetchTemplates = async () => {
       setLoading(true);
-      const data = await getTemplateIndex(categoryId);
+      const [data, product] = await Promise.all([getTemplateIndex(categoryId), categoryId ? fetchSingleCategory(categoryId) : Promise.resolve(null)]);
+      setDescription(product?.description || "");
       setTemplates(data);
       setLoading(false);
     };
@@ -70,7 +74,7 @@ function SelectDesignContent() {
             Select Template Design
           </h1>
           <p className="text-slate-500 text-sm font-medium mt-3">
-            Choose a tailored layout structure to begin personalizing your funeral service printing program.
+            {description || "Choose a tailored layout structure to begin personalizing your funeral service printing program."}
           </p>
         </div>
 
@@ -127,7 +131,7 @@ function SelectDesignContent() {
                   className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border border-slate-100 shadow-md hover:shadow-xl hover:border-[#1C75BC] transition-all duration-300 flex flex-col hover:-translate-y-1"
                 >
                   {/* Visual template preview card */}
-                  <div className="aspect-[3/2.2] bg-slate-50 border-b flex items-center justify-center relative overflow-hidden">
+                  <div style={{ aspectRatio: previewRatio(template) }} className="w-full bg-slate-50 border-b flex items-center justify-center relative overflow-hidden">
                     <div className="absolute inset-0 bg-radial-gradient from-transparent to-black/5 opacity-40 pointer-events-none z-10" />
                     
                     {template.thumbnailUrl ? (
@@ -135,7 +139,7 @@ function SelectDesignContent() {
                         src={template.thumbnailUrl} 
                         alt={template.title}
                         fill
-                        className="object-cover scale-100 transition-transform duration-500 group-hover:scale-105"
+                        className="object-contain p-3"
                       />
                     ) : (
                       <div className="text-slate-400 font-bold uppercase tracking-widest text-xs z-20">No Preview</div>

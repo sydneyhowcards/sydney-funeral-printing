@@ -5,10 +5,11 @@ import { Server as HttpServer } from 'http';
 import app from './app';
 import config from './config';
 import { seedSuperAdmin } from './DB/seedAdmin';
+import { backfillPaperDescriptions } from './DB/adminMigration';
 import { socketHelper } from './helpers/socketHelper';
 
 //uncaught exception
-process.on('uncaughtException', (error) => {
+process.on('uncaughtException', error => {
   console.error('Uncaught Exception:', error);
   process.exit(1);
 });
@@ -29,6 +30,7 @@ async function main() {
 
     //Seed Super Admin after database connection is successful
     await seedSuperAdmin();
+    await backfillPaperDescriptions();
 
     const port =
       typeof config.port === 'number' ? config.port : Number(config.port);
@@ -77,7 +79,7 @@ async function main() {
   }
 
   //handle unhandleRejection
-  process.on('unhandledRejection', (error) => {
+  process.on('unhandledRejection', error => {
     console.error('Unhandled Rejection:', error);
     if (server) {
       server.close(() => {

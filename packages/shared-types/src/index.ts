@@ -11,6 +11,7 @@ export interface ICategoryBase {
   id: string;
   name: string;
   description?: string;
+  paperDescription?: string;
   longDescription?: string;
   features?: string[];
   specifications?: {
@@ -56,3 +57,5 @@ export const canAccessAdminPath = (role: string, pathname: string): boolean => {
   if (role !== USER_ROLES.EDITOR) return false;
   return ['/admin/add-design', '/admin/admin-editor', '/admin/admin-editor-v2', '/admin/gallery'].some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
 };
+
+export * from "./artwork-content";

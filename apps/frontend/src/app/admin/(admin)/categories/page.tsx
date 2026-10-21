@@ -539,6 +539,11 @@ export default function CategoriesPage() {
                     />
                   </div>
                   <div className="space-y-2 col-span-2">
+                    <Label htmlFor="edit-paper">Print stock / paper description</Label>
+                    <Input id="edit-paper" maxLength={500} placeholder="e.g. Printed on 350gsm card and laminated" value={currentCategory.paperDescription ?? ""} onChange={e => setCurrentCategory({ ...currentCategory, paperDescription: e.target.value })} />
+                    <p className="text-xs text-gray-500">Shown with product specifications. Leave blank to hide.</p>
+                  </div>
+                  <div className="space-y-2 col-span-2">
                     <Label htmlFor="edit-long" className="text-xs font-bold text-gray-700">Detailed Long Description</Label>
                     <Textarea
                       id="edit-long"
@@ -556,6 +561,7 @@ export default function CategoriesPage() {
                 </div>
               </div>
 
+              {currentCategory.paperDescription && <p className="text-sm text-[#1C75BC]">Print stock preview: {currentCategory.paperDescription}</p>}
               {/* Layout Visualizer Settings */}
               <div className="space-y-4 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
                 <h3 className="text-sm font-bold text-[#1C75BC] uppercase tracking-wider border-b pb-1.5 flex items-center gap-1.5">

@@ -18,6 +18,7 @@ interface CategoryInfo {
   paper: string;
   requirements: string;
   sideText: string;
+  shortDescription?: string;
   image: string;
   subImages: string[];
   options: {
@@ -26,75 +27,6 @@ interface CategoryInfo {
   };
   pricing: any;
 }
-
-const categoriesInfo: Record<string, CategoryInfo> = {
-  booklets: {
-    title: "Booklets/Order of ceremony",
-    subTitle: "A5 Finished Size",
-    dimensions: "148mm wide x 210mm high (A4 folded in half)",
-    paper: "Printed on 150gsm paper",
-    requirements: "Your booklet must contain a minimum of four pages, with the total page count in multiples of four to prevent any blank pages. Each booklet is bound with 2 staples.",
-    sideText: "Funeral Booklets can act as a beautiful keepsake for family and friends as the booklet collates the photos and memories of someone's life. As the Order of Ceremony it allows guests to stay informed regarding the most important details and proceedure of the funeral or memorial service. Often details of the wake are included on the back page.",
-    image: "/home/booklets.jpg",
-    subImages: ["/home/booklets.jpg", "/home/floral-booklet.png", "/home/folded-memorial.png"],
-    options: {
-      pages: ["4", "8", "12", "16", "20", "24", "28", "32"],
-      quantities: ["50", "100", "200", "500", "1000"]
-    },
-    pricing: {
-      "4": { 50: 132, 100: 161, 200: 217, 500: 387, 1000: 612 },
-      "8": { 50: 160, 100: 215, 200: 324, 500: 594, 1000: 1092 },
-      "12": { 50: 224, 100: 305, 200: 458, 500: 867, 1000: 1602 },
-      "16": { 50: 252, 100: 322, 200: 536, 500: 1074, 1000: 2048 },
-      "20": { 50: 280, 100: 413, 200: 667, 500: 1347, 1000: 2560 },
-      "24": { 50: 308, 100: 433, 200: 755, 500: 1567, 1000: 3032 },
-      "28": { 50: 337, 100: 524, 200: 882, 500: 1840, 1000: 3543 },
-      "32": { 50: 349, 100: 541, 200: 967, 500: 2047, 1000: 3989 },
-    }
-  },
-  foldedCards: {
-    title: "Folded A5 Cards",
-    subTitle: "A4 Folded to A5",
-    dimensions: "148mm wide x 210mm high (A4 folded in half)",
-    paper: "Printed on premium 300gsm cardstock",
-    requirements: "Our folded cards provide ample space for photos and multiple pages of text. Perfect for longer memorial messages.",
-    sideText: "Memorial folded cards are a traditional way to honor your loved one. They provide a tactile and lasting memory that friends and family can keep for years to come.",
-    image: "/home/folded-card.jpg",
-    subImages: ["/home/folded-card.jpg", "/home/folded-memorial.png", "/home/flat-memorial.png"],
-    options: {
-      quantities: ["50", "100", "200", "500", "1000"]
-    },
-    pricing: { 50: 155, 100: 176, 200: 218, 500: 342, 1000: 548 }
-  },
-  flatCards: {
-    title: "Flat A5 Cards",
-    subTitle: "Memorial/Thank you Cards",
-    dimensions: "148mm wide x 210mm high",
-    paper: "Printed on high-quality 300gsm silk card",
-    requirements: "Sleek and professional flat cards. Single or double sided printing available to suit your design needs.",
-    sideText: "Flat cards are ideal for simple memorial services or as thank you cards sent out after the funeral. They offer a clean, modern look while keeping the focus on your photos and message.",
-    image: "/home/flat-cards.png",
-    subImages: ["/home/flat-cards.png", "/home/flat-memorial.png", "/home/floral-booklet.png"],
-    options: {
-      quantities: ["50", "100", "200", "500", "1000"]
-    },
-    pricing: { 50: 95, 100: 116, 200: 160, 500: 287, 1000: 501 }
-  },
-  bookmarks: {
-    title: "Memorial Bookmarks",
-    subTitle: "Custom Printed Bookmarks",
-    dimensions: "50mm wide x 200mm high",
-    paper: "Printed on 350gsm card and laminated",
-    requirements: "Durable and beautiful keepsakes. All bookmarks come with professional lamination for a long-lasting finish.",
-    sideText: "Bookmarks are one of our most popular items. They serve as a daily reminder and a functional keepsake that people will use and cherish. They can be fully customized with photos and meaningful verses.",
-    image: "/home/bookmarks.jpg",
-    subImages: ["/home/bookmarks.jpg", "/home/flat-memorial.png", "/home/folded-memorial.png"],
-    options: {
-      quantities: ["50", "100", "200", "500", "1000"]
-    },
-    pricing: { 50: 77, 100: 81, 200: 90, 500: 115, 1000: 155 }
-  }
-};
 
 import { fetchCategories, fetchSingleCategory, Category } from "@/lib/categories-store";
 
@@ -153,12 +85,10 @@ function PricingContent() {
           title: targetCat.name,
           subTitle: targetCat.specifications?.title || "Product Size",
           dimensions: targetCat.specifications?.details || "",
-          paper: targetCat.name.toLowerCase().includes("booklet") ? "Printed on 150gsm paper" : 
-                 targetCat.name.toLowerCase().includes("folded") ? "Printed on premium 300gsm cardstock" :
-                 targetCat.name.toLowerCase().includes("flat") ? "Printed on high-quality 300gsm silk card" : 
-                 "Printed on 350gsm card and laminated",
+          paper: targetCat.paperDescription ?? "",
+          shortDescription: targetCat.description || "",
           requirements: targetCat.features?.[0] || "Select options to preview price.",
-          sideText: targetCat.longDescription || targetCat.description || "",
+          sideText: targetCat.longDescription || "",
           image: defaultImg,
           subImages,
           options: {
@@ -242,6 +172,7 @@ function PricingContent() {
               <div className="space-y-1">
                 <h2 className="text-[#1C75BC] text-2xl font-black leading-tight tracking-tight uppercase">{info.title}</h2>
                 <div className="h-1 w-12 bg-blue-400/50 rounded-full" />
+                {info.shortDescription && <p className="text-[#1C75BC] whitespace-pre-line pt-3">{info.shortDescription}</p>}
               </div>
               <div className="space-y-5">
                 <h3 className="text-[#1C75BC] text-xl font-bold flex items-center gap-2">
@@ -249,7 +180,7 @@ function PricingContent() {
                 </h3>
                 <p className="text-[#1C75BC]/90 text-lg font-medium leading-relaxed bg-white/30 backdrop-blur-sm p-4 rounded-2xl border border-white/60">
                   <span className="block mb-1">{info.dimensions}</span>
-                  <span className="text-sm opacity-80">{info.paper}</span>
+                  {info.paper && <span className="text-sm opacity-80">{info.paper}</span>}
                 </p>
                 <div className="flex gap-3">
                     <FileText className="w-5 h-5 text-[#1C75BC] shrink-0 mt-1 opacity-60" />
@@ -265,13 +196,12 @@ function PricingContent() {
                 {info.sideText}
               </p>
               
-              <Link href="/help-with-text" className="block w-full">
+              <Link href="/using-ai-artwork-specifications" className="block w-full">
                 <div className="bg-gradient-to-br from-[#1C75BC] to-[#155a8f] text-white p-8 text-center rounded-3xl shadow-2xl shadow-blue-900/20 group hover:shadow-blue-500/40 hover:-translate-y-1.5 transition-all cursor-pointer relative overflow-hidden">
                   <div className="absolute top-0 right-0 p-4 opacity-10">
                     <HelpCircle className="w-20 h-20" />
                   </div>
-                  <h3 className="text-2xl font-black mb-1 uppercase tracking-wider relative z-10">Need help with</h3>
-                  <h3 className="text-4xl font-black mb-4 relative z-10">what to say?</h3>
+                  <h3 className="text-2xl font-black mb-4 relative z-10">Using AI &amp; Artwork Specifications</h3>
                   <div className="inline-flex items-center gap-2 bg-white/20 px-6 py-2 rounded-full text-sm font-black uppercase tracking-widest group-hover:bg-white group-hover:text-[#1C75BC] transition-all relative z-10">
                     Click here <ChevronRight className="w-4 h-4" />
                   </div>
@@ -344,7 +274,7 @@ function PricingContent() {
                 }}
                 className="w-full h-16 bg-gradient-to-r from-[#1C75BC] to-[#4A86E8] hover:from-[#155a8f] hover:to-[#3b6dc2] text-white rounded-2xl font-black text-xl uppercase tracking-[0.2em] shadow-xl shadow-blue-500/20 active:scale-95 transition-all"
               >
-                Start Formatting
+                Personalise
               </Button>
               
               {price !== null && (

@@ -228,7 +228,7 @@ function PricingRow({ label, inputs, price, onAdd }: {
           onClick={onAdd}
           className="bg-gradient-to-r from-[#1C75BC] to-[#4A86E8] hover:from-[#155a8f] hover:to-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest h-14 px-8 rounded-2xl shadow-lg shadow-blue-500/20 active:scale-95 transition-all"
         >
-          Start Formatting
+          Personalise
         </Button>
       </div>
     </div>

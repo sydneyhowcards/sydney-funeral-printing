@@ -50,7 +50,7 @@ export default function Home() {
 
   const [loading, setLoading] = useState(false);
 
-  const [categories, setCategories] = useState([
+  const [categories, setCategories] = useState<{ title: string; image: string; link: string; description?: string }[]>([
     {
       title: "A5 Booklets/Order of Ceremony",
       image: "/home/booklets.jpg",
@@ -79,6 +79,7 @@ export default function Home() {
       setCategories(
         loaded.map((cat) => ({
           title: cat.name,
+          description: cat.description,
           image: cat.image || '',
           link: `/pricing?type=${cat.slug || ID_TO_SLUG[cat.id] || cat.id}`,
         }))
@@ -214,6 +215,7 @@ export default function Home() {
                   </div>
                 </div>
               </Link>
+              {category.description && <p className="mt-4 text-center text-[#1C75BC] whitespace-pre-line">{category.description}</p>}
               <Button
                 asChild
                 className="mt-6 bg-gradient-to-r from-[#4A86E8] to-[#1C75BC] hover:from-[#3b6dc2] hover:to-[#155a8f] text-white rounded-full px-10 py-6 flex items-center gap-2 font-bold shadow-lg shadow-blue-500/20 transition-all duration-300 transform group-hover:scale-105"
@@ -533,8 +535,8 @@ export default function Home() {
             asChild
             className="group relative overflow-hidden bg-white hover:bg-white text-[#1C75BC] py-10 text-2xl font-black uppercase tracking-wider rounded-3xl border-2 border-[#1C75BC] shadow-2xl shadow-blue-900/10 transition-all duration-500"
           >
-            <Link href="/help-with-text">
-              <span className="relative z-10 transition-colors duration-500 group-hover:text-white">NEED HELP WITH WHAT TO SAY?</span>
+            <Link href="/using-ai-artwork-specifications">
+              <span className="relative z-10 transition-colors duration-500 group-hover:text-white">Using AI & Artwork Specifications</span>
               <div className="absolute inset-0 bg-[#1C75BC] translate-y-full group-hover:translate-y-0 transition-transform duration-500 ease-out" />
             </Link>
           </Button>

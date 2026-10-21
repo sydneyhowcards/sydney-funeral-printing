@@ -10,7 +10,11 @@ import { UserDesignRoutes } from '../app/modules/userDesign/userDesign.route';
 import { CartRoutes } from '../app/modules/cart/cart.route';
 import { OrderRoutes } from '../app/modules/order/order.route';
 import { HealthRoutes } from '../app/modules/health/health.route';
+import { SocialRoutes } from '../app/modules/social/social.route';
+import { WebsiteContentRoutes } from '../app/modules/websiteContent/websiteContent.route';
 const router = express.Router();
+router.use('/website-content', WebsiteContentRoutes);
+router.use('/social', SocialRoutes);
 
 const apiRoutes = [
   {

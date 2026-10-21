@@ -17,9 +17,13 @@ const createTemplateZodSchema = z.object({
         required_error: 'Template ID is required',
       })
       .regex(/^[A-Za-z0-9_-]+$/),
-    title: z.string({
-      required_error: 'Title is required',
-    }),
+    title: z
+      .string({
+        required_error: 'Title is required',
+      })
+      .trim()
+      .min(1)
+      .max(200),
     description: z.string().optional(),
     category: z.string({
       required_error: 'Category is required',
@@ -44,7 +48,7 @@ const createTemplateZodSchema = z.object({
 const updateTemplateZodSchema = z.object({
   body: z
     .object({
-      title: z.string().optional(),
+      title: z.string().trim().min(1).max(200).optional(),
       description: z.string().optional(),
       category: z.string().optional(),
       categoryId: z.string().optional(),

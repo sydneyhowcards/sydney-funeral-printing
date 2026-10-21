@@ -74,9 +74,10 @@ export function ShapeEditModal({
   const initialY =
     typeof window !== "undefined" ? (window.innerHeight - 400) / 2 : 100;
 
-  const { position: modalPos, onMouseDown: handleMouseDown } = useDraggable(
+  const { position: modalPos, onPointerDown, onPointerMove, onPointerUp } = useDraggable(
     initialX,
     initialY,
+    "sfp-shape-panel",
   );
 
   const [isMobile, setIsMobile] = useState(false);
@@ -236,11 +237,12 @@ export function ShapeEditModal({
 
   return (
     <div
-      className={`fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col z-[1000] transition-all duration-200 ${
+      className={`fixed bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col z-[1000] transition-shadow duration-200 ${
         isMobile 
           ? "inset-4 w-auto h-auto max-w-none max-h-none" 
           : "w-[600px] max-w-[95vw] max-h-[90vh]"
       } overflow-hidden`}
+      data-drag-panel="sfp-shape-panel"
       style={!isMobile ? {
         left: `${modalPos.x}px`,
         top: `${modalPos.y}px`,
@@ -249,7 +251,11 @@ export function ShapeEditModal({
       {/* Header */}
       <div
         className={`px-4 py-3 flex items-center justify-between bg-slate-50 border-b border-slate-200 ${!isMobile ? "cursor-move" : ""}`}
-        onMouseDown={!isMobile ? handleMouseDown : undefined}
+        onPointerDown={!isMobile ? onPointerDown : undefined}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        style={{ touchAction: "none" }}
       >
         <div className="flex items-center gap-2 text-slate-700">
           {renderShapeIcon()}

@@ -163,7 +163,8 @@ export function PageCanvas({
       height: canvasHeight,
       backgroundColor: page.backgroundColor || "#ffffff",
       preserveObjectStacking: true,
-      selection: false,
+      selection: true,
+      selectionKey: "shiftKey",
     });
 
     fabricCanvasRef.current = canvas;
@@ -331,14 +332,14 @@ export function PageCanvas({
 
     // Handle object selection
     canvas.on("selection:created", (e) => {
-      const obj = e.selected?.[0];
+      const obj = canvas.getActiveObject();
       if (obj) {
         handleObjectSelection(obj);
       }
     });
 
     canvas.on("selection:updated", (e) => {
-      const obj = e.selected?.[0];
+      const obj = canvas.getActiveObject();
       if (obj) {
         handleObjectSelection(obj);
       }
@@ -417,7 +418,7 @@ export function PageCanvas({
 
       const bound = obj.getBoundingRect();
       const currentZoom = canvas.getZoom();
-      const id = (obj as any).id || "unknown";
+      const id = obj.type.toLowerCase() === "activeselection" ? "__selection__" : (obj as any).id || "unknown";
 
       onElementDoubleClickRef.current(
         id,
@@ -482,7 +483,7 @@ export function PageCanvas({
       const bound = obj.getBoundingRect();
       const currentZoom = canvas.getZoom();
       // Ensure we get the ID from the object, checking custom properties if needed
-      const id = (obj as any).id || (obj.get && (obj.get as any)("id"));
+      const id = obj.type.toLowerCase() === "activeselection" ? "__selection__" : (obj as any).id || (obj.get && (obj.get as any)("id"));
       console.log("Object selected in canvas:", obj.type, "ID:", id);
 
       onElementSelectRef.current(id || "unknown", {
@@ -509,6 +510,7 @@ export function PageCanvas({
     if (!fabricCanvasRef.current) return;
 
     const canvas = fabricCanvasRef.current;
+    if (page.canvasData) loadedFromCanvasDataRef.current = true;
 
     // CRITICAL: If page.elements is defined, it is our source of truth for what SHOULD exist.
     if (!page.elements) return;
@@ -521,6 +523,9 @@ export function PageCanvas({
       const canvas = fabricCanvasRef.current;
       const currentObjects = canvas.getObjects();
 
+      const orderedIds = page.elements.map((element: { id: string }) => element.id);
+      const orderedObjects = [...currentObjects].sort((a, b) => orderedIds.indexOf((a as typeof a & { id: string }).id) - orderedIds.indexOf((b as typeof b & { id: string }).id));
+      orderedObjects.forEach((object, index) => canvas.moveObjectTo(object, index));
       // Collect ALL valid IDs from page.elements, including any nested IDs if they were expanded
       const elementIds = new Set(
         page.elements.map((el: any) => el.id).filter(Boolean),
@@ -560,7 +565,7 @@ export function PageCanvas({
         );
       } else {
         canvasObjects.forEach((obj) => {
-          const id = (obj as any).id || (obj.get && obj.get("id"));
+          const id = obj.type.toLowerCase() === "activeselection" ? "__selection__" : (obj as any).id || (obj.get && obj.get("id"));
 
           // Only process objects with a tracking ID
           if (id && id !== "unknown") {
