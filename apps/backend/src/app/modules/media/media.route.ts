@@ -51,7 +51,7 @@ const upload = multer({
   limits: {
     files: 1,
     fields: 5,
-    fileSize: 10 * 1024 * 1024, // 10MB limit
+    fileSize: 50 * 1024 * 1024, // 50MB limit (allows print-ready PDFs)
   },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();

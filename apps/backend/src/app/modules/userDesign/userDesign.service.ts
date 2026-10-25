@@ -96,6 +96,8 @@ const createUserDesign = async (
 
   if (pages && pages.length > 0) {
     (designData as any).pageCount = pages.length;
+  } else if (payload.pageCount) {
+    (designData as any).pageCount = payload.pageCount;
   }
 
   const result = await UserDesign.create(designData);

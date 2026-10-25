@@ -35,6 +35,10 @@ const userDesignSchema = new Schema<IUserDesign>(
     pageCount: { type: Number, required: false },
     thumbnailUrl: { type: String, required: false },
     cloudJsonUrl: { type: String, required: false },
+    pdfUrl: { type: String, required: false },
+    pdfOriginalName: { type: String, required: false },
+    isPdfUpload: { type: Boolean, default: false },
+    previewUrls: { type: [String], required: false, default: [] },
   },
   { timestamps: true },
 );

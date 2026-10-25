@@ -6,13 +6,15 @@ import Image from "next/image";
 import { 
   ArrowLeft, 
   ChevronRight,
-  ChevronLeft
+  ChevronLeft,
+  FileUp
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { previewRatio } from "@/lib/website-editor";
 import { fetchSingleCategory } from "@/lib/categories-store";
 import { getTemplateIndex } from "@/lib/template-storage";
 import { useEditor } from "@/context/EditorContext";
+import { PdfUploadModal } from "@/components/user-editor/PdfUploadModal";
 
 const ITEMS_PER_PAGE = 6;
 
@@ -27,6 +29,7 @@ function SelectDesignContent() {
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [description, setDescription] = useState("");
+  const [isPdfModalOpen, setIsPdfModalOpen] = useState(searchParams.get("uploadPdf") === "true");
 
   // Determine the best category name to use (from URL or first template)
   const categoryName = urlCategoryName || (templates.length > 0 ? templates[0].category : undefined);
@@ -83,15 +86,24 @@ function SelectDesignContent() {
             <h3 className="text-xl font-bold text-slate-700 mb-2">No templates found</h3>
             <p className="text-slate-500 mb-6">There are currently no templates available for this category.</p>
             {categoryId && (
-              <Button 
-                onClick={() => {
-                  resetEditor();
-                  router.push(`/editor?categoryId=${categoryId}${categoryName ? `&category=${encodeURIComponent(categoryName)}` : ''}`);
-                }} 
-                className="bg-[#1C75BC] hover:bg-[#165a8f] text-white font-bold mb-4 mx-2"
-              >
-                Create Blank Design
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-6">
+                <Button 
+                  onClick={() => {
+                    resetEditor();
+                    router.push(`/editor?categoryId=${categoryId}${categoryName ? `&category=${encodeURIComponent(categoryName)}` : ''}`);
+                  }} 
+                  className="bg-[#1C75BC] hover:bg-[#165a8f] text-white font-bold"
+                >
+                  Create Blank Design
+                </Button>
+                <Button 
+                  onClick={() => setIsPdfModalOpen(true)} 
+                  className="bg-white hover:bg-slate-50 text-[#1C75BC] border-2 border-[#1C75BC] font-bold"
+                >
+                  <FileUp className="w-4 h-4 mr-2" />
+                  Upload PDF Design (+ $30 fee)
+                </Button>
+              </div>
             )}
             <Button onClick={() => router.push("/pricing")} variant="outline" className="text-[#1C75BC] border-[#1C75BC]/20">
               Browse other categories
@@ -108,7 +120,7 @@ function SelectDesignContent() {
                     resetEditor();
                     router.push(`/editor?categoryId=${categoryId}${categoryName ? `&category=${encodeURIComponent(categoryName)}` : ''}`);
                   }}
-                  className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border-2 border-dashed border-[#1C75BC]/40 shadow-sm hover:shadow-xl hover:border-[#1C75BC] transition-all duration-300 flex flex-col hover:-translate-y-1 items-center justify-center p-8"
+                  className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border-2 border-dashed border-[#1C75BC]/40 shadow-sm hover:shadow-xl hover:border-[#1C75BC] transition-all duration-300 flex flex-col hover:-translate-y-1 items-center justify-center p-8 text-center"
                 >
                   <div className="w-16 h-16 rounded-full bg-[#E8F1F8] flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300">
                     <svg className="w-8 h-8 text-[#1C75BC]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -120,6 +132,27 @@ function SelectDesignContent() {
                   </h3>
                   <p className="text-sm text-slate-500 text-center mt-2 font-medium">
                     Start from scratch and create your own custom design
+                  </p>
+                </div>
+              )}
+
+              {/* Upload Your Own PDF Card */}
+              {categoryId && currentPage === 1 && (
+                <div
+                  onClick={() => setIsPdfModalOpen(true)}
+                  className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border-2 border-dashed border-red-200/80 hover:border-red-500 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col hover:-translate-y-1 items-center justify-center p-8 text-center"
+                >
+                  <div className="absolute top-4 right-4 bg-amber-100 text-amber-800 text-[9px] font-black uppercase px-2.5 py-1 rounded-full border border-amber-200">
+                    +$30 Fee
+                  </div>
+                  <div className="w-16 h-16 rounded-full bg-red-50 text-red-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300 border border-red-100">
+                    <FileUp className="w-8 h-8 text-red-600" />
+                  </div>
+                  <h3 className="font-black text-slate-800 text-lg group-hover:text-red-600 transition-colors uppercase leading-none text-center">
+                    Upload PDF Design
+                  </h3>
+                  <p className="text-sm text-slate-500 text-center mt-2 font-medium">
+                    Supply your own print-ready PDF artwork directly
                   </p>
                 </div>
               )}
@@ -233,6 +266,14 @@ function SelectDesignContent() {
           Back
         </Button>
       </div>
+
+      {/* PDF Upload Modal */}
+      <PdfUploadModal
+        isOpen={isPdfModalOpen}
+        onClose={() => setIsPdfModalOpen(false)}
+        categoryId={categoryId}
+        categoryName={categoryName}
+      />
     </div>
   );
 }

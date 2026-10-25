@@ -41,7 +41,7 @@ const uploadMedia = async (
 
   let url = '';
 
-  if (provider === 'local') {
+  if (provider === 'local' || (provider === 'imgbb' && file.mimetype === 'application/pdf')) {
     // File is already saved to 'uploads/' by multer (configured in route)
     url = `${hostUrl}/uploads/${file.filename}`;
   } else if (provider === 'imgbb') {

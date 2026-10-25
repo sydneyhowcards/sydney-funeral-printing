@@ -20,4 +20,8 @@ export interface IUserDesign {
   pageCount?: number;
   thumbnailUrl?: string;
   cloudJsonUrl?: string;
+  pdfUrl?: string;
+  pdfOriginalName?: string;
+  isPdfUpload?: boolean;
+  previewUrls?: string[];
 }

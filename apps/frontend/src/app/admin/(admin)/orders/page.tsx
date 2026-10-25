@@ -29,6 +29,7 @@ import {
 } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -36,6 +37,12 @@ export default function OrdersPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+  const [previewingPdf, setPreviewingPdf] = useState<{
+    url: string;
+    title: string;
+    category?: string;
+    pageCount?: number;
+  } | null>(null);
 
   // Load orders on mount
   useEffect(() => {
@@ -106,6 +113,17 @@ export default function OrdersPage() {
 
         if (!designData) {
           toast.error("Design data not found");
+          return;
+        }
+
+        // If design is an uploaded PDF, open the PDF preview & download modal
+        if (designData.isPdfUpload && designData.pdfUrl) {
+          setPreviewingPdf({
+            url: designData.pdfUrl,
+            title: designData.title || item.title,
+            category: designData.category || item.category,
+            pageCount: designData.pageCount || item.pageCount,
+          });
           return;
         }
 
@@ -463,12 +481,11 @@ export default function OrdersPage() {
                       <button
                         onClick={() => {
                           handleViewDesign(selectedOrder, item);
-                          setSelectedOrder(null);
                         }}
                         className="self-start sm:self-center flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded-lg text-[9px] font-bold uppercase transition-all shadow-sm active:scale-95"
                       >
                         <IconBrush className="w-3 h-3" />
-                        <span>Edit Design</span>
+                        <span>View / Edit</span>
                       </button>
                     </div>
                   ))}
@@ -488,6 +505,16 @@ export default function OrdersPage() {
           </div>
         </div>
       )}
+
+      {/* PDF Artwork Preview & Download Modal */}
+      <PdfPreviewModal
+        isOpen={!!previewingPdf}
+        onClose={() => setPreviewingPdf(null)}
+        pdfUrl={previewingPdf?.url}
+        title={previewingPdf?.title}
+        category={previewingPdf?.category}
+        pageCount={previewingPdf?.pageCount}
+      />
     </div>
   );
 }

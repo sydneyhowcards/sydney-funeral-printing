@@ -55,7 +55,7 @@ const createCheckoutSession = async (
         unit_amount: quote.totalCents,
         product_data: {
           name: quote.design.title,
-          description: `${item.quantity} copies`,
+          description: `${item.quantity} copies${quote.design.isPdfUpload ? ' (incl. $30 PDF setup fee)' : ''}`,
         },
       },
       quantity: 1,

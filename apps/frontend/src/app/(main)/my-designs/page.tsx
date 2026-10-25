@@ -5,11 +5,12 @@ import { getUserDesigns, deleteUserDesign, duplicateUserDesign } from "@/lib/use
 import { addToCart, getCartItems } from "@/lib/cart-api";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
-import { Loader2, Trash2, ShoppingCart, LayoutTemplate, Edit, Copy, CheckCircle } from "lucide-react";
+import { Loader2, Trash2, ShoppingCart, LayoutTemplate, Edit, Copy, CheckCircle, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "react-hot-toast";
 import NextImage from "next/image";
 import { fetchCategories, fetchSingleCategory } from "@/lib/categories-store";
+import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
 
 export default function MyDesignsPage() {
   const { user, isLoading: isAuthLoading } = useAuth();
@@ -18,6 +19,12 @@ export default function MyDesignsPage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [cartDesignIds, setCartDesignIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  const [previewingPdf, setPreviewingPdf] = useState<{
+    url: string;
+    title: string;
+    category?: string;
+    pageCount?: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!isAuthLoading && !user) {
@@ -124,6 +131,10 @@ export default function MyDesignsPage() {
         }
       }
 
+      if (design.isPdfUpload) {
+        price += 30; // $30 AUD flat fee for PDF uploads
+      }
+
       const unitPrice = qty > 0 ? price / qty : price;
 
       await addToCart({
@@ -180,6 +191,11 @@ export default function MyDesignsPage() {
                       Ordered
                     </div>
                   )}
+                  {design.isPdfUpload && !design.isOrdered && (
+                    <div className="absolute top-3 left-3 bg-red-600 text-white text-[10px] font-black uppercase px-2 py-1 rounded-md shadow-sm z-10">
+                      PDF Artwork
+                    </div>
+                  )}
                   {cartDesignIds.has(design._id) && !design.isOrdered && (
                     <div className="absolute top-3 right-3 bg-green-500 text-white text-xs font-bold px-2 py-1 rounded-md shadow-sm z-10 flex items-center">
                       <ShoppingCart className="w-3 h-3 mr-1" />
@@ -218,13 +234,32 @@ export default function MyDesignsPage() {
                           <ShoppingCart className="w-4 h-4 mr-2" />
                           Order
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => router.push(`/editor?userDesignId=${design._id}`)}
-                        >
-                          <Edit className="w-4 h-4" />
-                        </Button>
+                        {design.isPdfUpload ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              setPreviewingPdf({
+                                url: design.pdfUrl,
+                                title: design.title,
+                                category: design.category,
+                                pageCount: design.pageCount || design.pages?.length,
+                              })
+                            }
+                            title="Preview PDF Artwork"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => router.push(`/editor?userDesignId=${design._id}`)}
+                            title="Edit Design"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                        )}
                         <Button 
                           size="sm"
                           variant="secondary"
@@ -237,6 +272,7 @@ export default function MyDesignsPage() {
                           size="sm"
                           variant="destructive"
                           onClick={() => handleDelete(design._id)}
+                          title="Delete"
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
@@ -257,6 +293,16 @@ export default function MyDesignsPage() {
           </div>
         )}
       </div>
+
+      {/* PDF Preview Modal */}
+      <PdfPreviewModal
+        isOpen={!!previewingPdf}
+        onClose={() => setPreviewingPdf(null)}
+        pdfUrl={previewingPdf?.url}
+        title={previewingPdf?.title}
+        category={previewingPdf?.category}
+        pageCount={previewingPdf?.pageCount}
+      />
     </div>
   );
 }

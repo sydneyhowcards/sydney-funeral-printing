@@ -47,12 +47,15 @@ const quoteSavedDesign = async (design: IUserDesign, quantity: number) => {
   const quantities = category.fields?.find(
     field => field.key === 'quantity',
   )?.values;
-  const totalCents = priceInCents(
+  let totalCents = priceInCents(
     pricing.prices as unknown as Record<string, unknown>,
     quantity,
     pageCount,
     quantities,
   );
+  if (design.isPdfUpload) {
+    totalCents += 3000; // Flat $30 AUD fee for uploaded PDF designs
+  }
   return { design, totalCents, price: totalCents / 100 / quantity };
 };
 

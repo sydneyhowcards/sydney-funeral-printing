@@ -3,8 +3,11 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState, Suspense } from "react";
 import { useEditor } from "@/context/EditorContext";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { loadTemplate, type TemplateDesign } from "@/lib/template-storage";
+import { FileText, Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
 
 const InvitationEditor = dynamic(
   () => import("@/components/user-editor/InvitationEditor").then((mod) => mod.InvitationEditor),
@@ -12,6 +15,7 @@ const InvitationEditor = dynamic(
 );
 
 function EditorContent() {
+  const router = useRouter();
   const { setCurrentStep, resetEditor } = useEditor();
   const searchParams = useSearchParams();
   const designId = searchParams.get("designId");
@@ -20,6 +24,8 @@ function EditorContent() {
   const [template, setTemplate] = useState<TemplateDesign | null>(null);
   const [loadingTemplate, setLoadingTemplate] = useState(!!designId || !!userDesignId);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [pdfDesignInfo, setPdfDesignInfo] = useState<any | null>(null);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
   useEffect(() => {
     resetEditor();
@@ -44,6 +50,11 @@ function EditorContent() {
           const { getUserDesign } = await import("@/lib/user-designs-api");
           const userDesign = await getUserDesign(userDesignId);
           if (userDesign) {
+            if (userDesign.isPdfUpload) {
+              setPdfDesignInfo(userDesign);
+              setLoadingTemplate(false);
+              return;
+            }
             // Map user design to TemplateDesign format
             data = {
               title: userDesign.title,
@@ -103,6 +114,65 @@ function EditorContent() {
             Loading template…
           </p>
         </div>
+      </div>
+    );
+  }
+
+  // PDF Design (Non-Editable) Guard View
+  if (pdfDesignInfo) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#E8F1F8] p-4">
+        <div className="bg-white rounded-[32px] shadow-2xl border border-slate-100 p-8 sm:p-10 max-w-lg w-full text-center space-y-6">
+          <div className="w-16 h-16 rounded-3xl bg-red-50 text-red-600 flex items-center justify-center mx-auto border border-red-100">
+            <FileText className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <span className="text-[10px] font-black uppercase tracking-wider bg-red-100 text-red-700 px-3 py-1 rounded-full border border-red-200">
+              Print-Ready PDF Artwork
+            </span>
+            <h2 className="text-2xl font-black text-slate-800 uppercase tracking-tight pt-2">
+              {pdfDesignInfo.title}
+            </h2>
+            <p className="text-sm text-slate-500 font-medium leading-relaxed max-w-sm mx-auto">
+              This artwork was uploaded directly as a print-ready PDF and cannot be edited in the online canvas editor.
+            </p>
+          </div>
+
+          <div className="space-y-3 pt-2">
+            <Button
+              onClick={() => setIsPreviewOpen(true)}
+              className="w-full bg-[#1C75BC] hover:bg-[#165a8f] text-white font-bold py-6 rounded-2xl uppercase tracking-wider text-xs shadow-md"
+            >
+              <Eye className="w-4 h-4 mr-2" />
+              Preview PDF Artwork
+            </Button>
+            <div className="flex gap-3">
+              <Button
+                variant="outline"
+                onClick={() => router.push("/cart")}
+                className="flex-1 border-[#1C75BC]/30 text-[#1C75BC] hover:bg-blue-50 font-bold rounded-2xl py-5 text-xs uppercase tracking-wider"
+              >
+                Go to Cart
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => router.push("/my-designs")}
+                className="flex-1 border-slate-200 text-slate-700 hover:bg-slate-50 font-bold rounded-2xl py-5 text-xs uppercase tracking-wider"
+              >
+                My Designs
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <PdfPreviewModal
+          isOpen={isPreviewOpen}
+          onClose={() => setIsPreviewOpen(false)}
+          pdfUrl={pdfDesignInfo.pdfUrl}
+          title={pdfDesignInfo.title}
+          category={pdfDesignInfo.category}
+          pageCount={pdfDesignInfo.pageCount}
+        />
       </div>
     );
   }

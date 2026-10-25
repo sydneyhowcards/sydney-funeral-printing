@@ -8,7 +8,12 @@ export interface UserDesignPayload {
   canvasSize?: { width: number; height: number };
   bleed?: number;
   finalSize?: { width: number; height: number };
-  pages: any[];
+  pages?: any[];
+  pageCount?: number;
+  pdfUrl?: string;
+  pdfOriginalName?: string;
+  isPdfUpload?: boolean;
+  previewUrls?: string[];
   thumbnailUrl?: string;
 }
 

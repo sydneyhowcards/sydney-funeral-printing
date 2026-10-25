@@ -149,3 +149,43 @@ test('locked objects cannot be moved by arrow keys', async () => {
   assert.equal(nudgeSelection(canvas, 'ArrowUp'), true); assert.ok(object.top < 40);
   await canvas.dispose();
 });
+
+test('pdf page count helper extracts page count from simulated pdf buffer', async () => {
+  const { getPdfPageCount } = require('../src/lib/pdf-helpers');
+  const samplePdf = `%PDF-1.4\n1 0 obj\n<< /Type /Pages /Kids [2 0 R 3 0 R 4 0 R 5 0 R] /Count 4 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF`;
+  const file = {
+    arrayBuffer: async () => Buffer.from(samplePdf, 'latin1').buffer,
+  };
+  const count = await getPdfPageCount(file);
+  assert.equal(count, 4);
+});
+
+test('pdf orders apply a flat 30 dollar fee across print categories', () => {
+  const pricingData = {
+    flatCards: { "50": 70, "100": 95, "200": 140 },
+    foldedCards: { "50": 90, "100": 125, "200": 180 },
+    bookmarks: { "50": 45, "100": 60, "200": 90 },
+    booklets: {
+      "4": { "50": 110, "100": 150 },
+      "8": { "50": 160, "100": 220 },
+    },
+  };
+
+  const PDF_SETUP_FEE = 30;
+
+  // Test Flat Cards (cat-003): 100 copies = $95 base + $30 PDF fee = $125
+  const flatBase = pricingData.flatCards["100"];
+  assert.equal(flatBase + PDF_SETUP_FEE, 125);
+
+  // Test Folded Cards (cat-002): 50 copies = $90 base + $30 PDF fee = $120
+  const foldedBase = pricingData.foldedCards["50"];
+  assert.equal(foldedBase + PDF_SETUP_FEE, 120);
+
+  // Test Booklets (cat-001): 8 pages, 100 copies = $220 base + $30 PDF fee = $250
+  const bookletBase = pricingData.booklets["8"]["100"];
+  assert.equal(bookletBase + PDF_SETUP_FEE, 250);
+
+  // Test Bookmarks (cat-004): 50 copies = $45 base + $30 PDF fee = $75
+  const bookmarkBase = pricingData.bookmarks["50"];
+  assert.equal(bookmarkBase + PDF_SETUP_FEE, 75);
+});

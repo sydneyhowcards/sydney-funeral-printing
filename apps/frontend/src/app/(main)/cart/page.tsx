@@ -4,10 +4,11 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getCartItems, removeCartItem, updateCartItemQuantity } from "@/lib/cart-api";
 import { useAuth } from "@/context/AuthContext";
-import { Loader2, Trash2, Plus, Minus, ArrowRight, Edit } from "lucide-react";
+import { Loader2, Trash2, Plus, Minus, ArrowRight, Edit, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "react-hot-toast";
 import NextImage from "next/image";
+import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
 
 export default function CartPage() {
   const { user, isLoading: isAuthLoading } = useAuth();
@@ -16,6 +17,12 @@ export default function CartPage() {
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [previewingPdf, setPreviewingPdf] = useState<{
+    url: string;
+    title: string;
+    category?: string;
+    pageCount?: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!isAuthLoading && !user) {
@@ -35,7 +42,11 @@ export default function CartPage() {
       setCartItems(data || []);
       setSelectedIds((data || []).map((item: any) => item._id));
     } catch (e: any) {
-      if (e?.message === "Session Expired" || e?.message === "jwt expired" || e?.message?.includes("not authorized")) {
+      if (
+        e?.message === "Session Expired" ||
+        e?.message === "jwt expired" ||
+        e?.message?.includes("not authorized")
+      ) {
         toast.error("Session expired. Please log in again.");
         localStorage.removeItem("sfp-access-token");
         router.push("/login?redirect=/cart");
@@ -69,7 +80,13 @@ export default function CartPage() {
       setUpdatingId(id);
 
       const result = await updateCartItemQuantity(id, newQuantity);
-      setCartItems((prev) => prev.map((item) => item._id === id ? { ...item, quantity: result.data.quantity, price: result.data.price } : item));
+      setCartItems((prev) =>
+        prev.map((item) =>
+          item._id === id
+            ? { ...item, quantity: result.data.quantity, price: result.data.price }
+            : item
+        )
+      );
       toast.success("Quantity updated");
     } catch (e) {
       console.error(e);
@@ -88,7 +105,10 @@ export default function CartPage() {
   }
 
   const selectedItems = cartItems.filter((item) => selectedIds.includes(item._id));
-  const subtotal = selectedItems.reduce((acc, item) => acc + (item.price || 0) * item.quantity, 0);
+  const subtotal = selectedItems.reduce(
+    (acc, item) => acc + (item.price || 0) * item.quantity,
+    0
+  );
 
   return (
     <div className="container mx-auto px-4 py-12 max-w-5xl">
@@ -103,8 +123,13 @@ export default function CartPage() {
           <div className="md:col-span-2 space-y-6">
             {cartItems.map((item) => {
               const isSelected = selectedIds.includes(item._id);
+              const isPdf = item.designId?.isPdfUpload;
+
               return (
-                <div key={item._id} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex flex-col sm:flex-row gap-6 relative items-center">
+                <div
+                  key={item._id}
+                  className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex flex-col sm:flex-row gap-6 relative items-center"
+                >
                   {/* Custom Checkbox */}
                   <div className="flex items-center justify-center pr-2">
                     <input
@@ -112,92 +137,131 @@ export default function CartPage() {
                       checked={isSelected}
                       onChange={() => {
                         setSelectedIds((prev) =>
-                          isSelected ? prev.filter((id) => id !== item._id) : [...prev, item._id]
+                          isSelected
+                            ? prev.filter((id) => id !== item._id)
+                            : [...prev, item._id]
                         );
                       }}
                       className="w-5 h-5 text-[#1C75BC] border-gray-300 rounded focus:ring-[#1C75BC] cursor-pointer"
                     />
                   </div>
 
-                  <div className="w-full sm:w-32 h-32 bg-gray-50 rounded-xl flex items-center justify-center overflow-hidden border border-gray-100">
-                  {item.designId?.thumbnailUrl ? (
-                    <NextImage
-                      src={item.designId.thumbnailUrl}
-                      alt="Design preview"
-                      width={128}
-                      height={128}
-                      className="object-contain w-full h-full"
-                    />
-                  ) : (
-                    <span className="text-gray-400 text-sm">No Preview</span>
-                  )}
-                </div>
+                  <div className="w-full sm:w-32 h-32 bg-gray-50 rounded-xl flex items-center justify-center overflow-hidden border border-gray-100 relative">
+                    {item.designId?.thumbnailUrl ? (
+                      <NextImage
+                        src={item.designId.thumbnailUrl}
+                        alt="Design preview"
+                        width={128}
+                        height={128}
+                        className="object-contain w-full h-full p-1"
+                      />
+                    ) : (
+                      <span className="text-gray-400 text-sm">No Preview</span>
+                    )}
+                  </div>
 
-                <div className="flex-1 flex flex-col">
-                  <div className="flex justify-between items-start mb-2">
-                    <div>
-                      <h3 className="text-lg font-bold text-gray-800">
-                        {item.designId?.title || "Custom Design"}
-                      </h3>
-                      <p className="text-sm text-gray-500">
-                        {item.designId?.category || "Unknown Category"}
-                        {(item.designId?.pages?.length || item.designId?.pageCount) ? ` - ${item.designId?.pages?.length || item.designId?.pageCount} Pages` : ""}
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => router.push(`/editor?userDesignId=${item.designId?._id}`)}
-                        className="text-gray-400 hover:text-blue-500 transition-colors p-2"
-                        title="Edit Design"
-                      >
-                        <Edit className="w-5 h-5" />
-                      </button>
-                      <button
-                        onClick={() => handleRemove(item._id)}
-                        disabled={updatingId === item._id}
-                        className="text-gray-400 hover:text-red-500 transition-colors p-2 -mr-2"
-                        title="Remove Item"
-                      >
-                        {updatingId === item._id ? (
-                          <Loader2 className="w-5 h-5 animate-spin" />
+                  <div className="flex-1 flex flex-col w-full">
+                    <div className="flex justify-between items-start mb-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-lg font-bold text-gray-800">
+                            {item.designId?.title || "Custom Design"}
+                          </h3>
+                          {isPdf && (
+                            <span className="text-[10px] font-black uppercase px-2 py-0.5 bg-red-100 text-red-700 rounded-md shrink-0">
+                              PDF Artwork
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm text-gray-500 mt-0.5">
+                          {item.designId?.category || "Unknown Category"}
+                          {item.designId?.pages?.length || item.designId?.pageCount
+                            ? ` - ${item.designId?.pages?.length || item.designId?.pageCount} Pages`
+                            : ""}
+                          {isPdf && " • (Includes $30 PDF setup fee)"}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        {isPdf ? (
+                          <button
+                            onClick={() =>
+                              setPreviewingPdf({
+                                url: item.designId?.pdfUrl,
+                                title: item.designId?.title,
+                                category: item.designId?.category,
+                                pageCount:
+                                  item.designId?.pageCount || item.designId?.pages?.length,
+                              })
+                            }
+                            className="text-[#1C75BC] hover:text-[#165a8f] hover:bg-blue-50 transition-colors p-2 rounded-lg"
+                            title="Preview PDF Artwork"
+                          >
+                            <Eye className="w-5 h-5" />
+                          </button>
                         ) : (
-                          <Trash2 className="w-5 h-5" />
+                          <button
+                            onClick={() =>
+                              router.push(`/editor?userDesignId=${item.designId?._id}`)
+                            }
+                            className="text-gray-400 hover:text-blue-500 transition-colors p-2 rounded-lg"
+                            title="Edit Design"
+                          >
+                            <Edit className="w-5 h-5" />
+                          </button>
                         )}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="mt-auto flex items-center justify-between pt-4 border-t border-gray-100">
-                    <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-1 border border-gray-200">
-                      <button
-                        onClick={() => {
-                          const VALID_QUANTITIES = [50, 100, 200, 500, 1000];
-                          const next = [...VALID_QUANTITIES].reverse().find(q => q < item.quantity);
-                          if (next) handleUpdateQuantity(item._id, next);
-                        }}
-                        disabled={item.quantity <= 50 || updatingId === item._id}
-                        className="p-1 text-gray-500 hover:text-gray-800 disabled:opacity-50"
-                      >
-                        <Minus className="w-4 h-4" />
-                      </button>
-                      <span className="w-8 text-center font-medium">{item.quantity}</span>
-                      <button
-                        onClick={() => {
-                          const VALID_QUANTITIES = [50, 100, 200, 500, 1000];
-                          const next = VALID_QUANTITIES.find(q => q > item.quantity);
-                          if (next) handleUpdateQuantity(item._id, next);
-                        }}
-                        disabled={item.quantity >= 1000 || updatingId === item._id}
-                        className="p-1 text-gray-500 hover:text-gray-800 disabled:opacity-50"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
+
+                        <button
+                          onClick={() => handleRemove(item._id)}
+                          disabled={updatingId === item._id}
+                          className="text-gray-400 hover:text-red-500 transition-colors p-2 rounded-lg"
+                          title="Remove Item"
+                        >
+                          {updatingId === item._id ? (
+                            <Loader2 className="w-5 h-5 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-5 h-5" />
+                          )}
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="text-lg font-bold text-[#1C75BC]">
-                      ${((item.price || 0) * item.quantity).toFixed(2)}
+                    <div className="mt-auto flex items-center justify-between pt-4 border-t border-gray-100">
+                      <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-1 border border-gray-200">
+                        <button
+                          onClick={() => {
+                            const VALID_QUANTITIES = [50, 100, 200, 500, 1000];
+                            const next = [...VALID_QUANTITIES]
+                              .reverse()
+                              .find((q) => q < item.quantity);
+                            if (next) handleUpdateQuantity(item._id, next);
+                          }}
+                          disabled={item.quantity <= 50 || updatingId === item._id}
+                          className="p-1 text-gray-500 hover:text-gray-800 disabled:opacity-50"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <span className="w-8 text-center font-medium">
+                          {item.quantity}
+                        </span>
+                        <button
+                          onClick={() => {
+                            const VALID_QUANTITIES = [50, 100, 200, 500, 1000];
+                            const next = VALID_QUANTITIES.find((q) => q > item.quantity);
+                            if (next) handleUpdateQuantity(item._id, next);
+                          }}
+                          disabled={item.quantity >= 1000 || updatingId === item._id}
+                          className="p-1 text-gray-500 hover:text-gray-800 disabled:opacity-50"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="text-lg font-bold text-[#1C75BC]">
+                        ${((item.price || 0) * item.quantity).toFixed(2)}
+                      </div>
                     </div>
                   </div>
-                </div>
                 </div>
               );
             })}
@@ -226,7 +290,9 @@ export default function CartPage() {
               </div>
 
               <Button
-                onClick={() => router.push(`/checkout?items=${selectedIds.join(",")}`)}
+                onClick={() =>
+                  router.push(`/checkout?items=${selectedIds.join(",")}`)
+                }
                 disabled={selectedIds.length === 0}
                 className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white py-6 text-lg rounded-xl flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -237,6 +303,16 @@ export default function CartPage() {
           </div>
         </div>
       )}
+
+      {/* PDF Artwork Preview Modal */}
+      <PdfPreviewModal
+        isOpen={!!previewingPdf}
+        onClose={() => setPreviewingPdf(null)}
+        pdfUrl={previewingPdf?.url}
+        title={previewingPdf?.title}
+        category={previewingPdf?.category}
+        pageCount={previewingPdf?.pageCount}
+      />
     </div>
   );
 }
