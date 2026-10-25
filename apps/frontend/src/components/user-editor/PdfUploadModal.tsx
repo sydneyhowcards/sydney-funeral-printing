@@ -26,6 +26,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "react-hot-toast";
 import { fetchCategories, ID_TO_SLUG, fetchSingleCategory } from "@/lib/categories-store";
+import { categoriesData } from "@/lib/categoriesData";
 import { getCategoryConfig } from "@/lib/category-config";
 import { uploadMedia } from "@/lib/media-client";
 import { saveUserDesign } from "@/lib/user-designs-api";
@@ -77,15 +78,27 @@ export function PdfUploadModal({
           categoryId ? fetchSingleCategory(categoryId) : Promise.resolve(null),
         ]);
 
-        if (singleCat?.name) {
-          setCategoryName(singleCat.name);
+        const resolvedCat = singleCat || categories.find((c) => c.id === categoryId);
+        if (resolvedCat?.name) {
+          setCategoryName(resolvedCat.name);
         }
 
-        const pricing: Record<string, any> = {};
-        categories.forEach((cat) => {
-          pricing[cat.slug || ID_TO_SLUG[cat.id] || cat.id] = cat.pricing?.prices;
-        });
-        setPricingData(pricing);
+        // Direct pricing matrix from populated single category (MongoDB Pricing document)
+        let resolvedPrices: any = (singleCat?.pricing && typeof singleCat.pricing === "object")
+          ? (singleCat.pricing as any).prices
+          : undefined;
+
+        // If not populated from API, check categoriesData fallback
+        if (!resolvedPrices || Object.keys(resolvedPrices).length === 0) {
+          const fallbackCat = categoriesData.find((c) => c.id === categoryId) ||
+            (categoryId === "cat-174" || (categoryName || "").toLowerCase().includes("booklet") ? categoriesData.find((c) => c.id === "cat-001") :
+             categoryId === "cat-916" || (categoryName || "").toLowerCase().includes("folded") ? categoriesData.find((c) => c.id === "cat-002") :
+             categoryId === "cat-357" || (categoryName || "").toLowerCase().includes("flat") ? categoriesData.find((c) => c.id === "cat-003") :
+             categoryId === "cat-375" || (categoryName || "").toLowerCase().includes("bookmark") ? categoriesData.find((c) => c.id === "cat-004") : undefined);
+          resolvedPrices = fallbackCat?.pricing?.prices;
+        }
+
+        setPricingData(resolvedPrices || null);
 
         // Default page count based on category
         if (isBooklet) {
@@ -112,20 +125,41 @@ export function PdfUploadModal({
 
   // Calculate pricing
   const calculatePrice = (currentQty: string, currentPages: string) => {
-    if (!pricingData) return { basePrice: 0, fee: PDF_SETUP_FEE, total: PDF_SETUP_FEE };
-
-    const catKey = (categoryName || "").toLowerCase();
     let base = 0;
 
-    if (catKey.includes("booklet") || categoryId === "cat-001") {
-      const bookData = pricingData.booklets?.[currentPages];
-      if (bookData) base = bookData[currentQty] || 0;
-    } else if (catKey.includes("folded") || categoryId === "cat-002") {
-      base = pricingData.foldedCards?.[currentQty] || 0;
-    } else if (catKey.includes("flat") || categoryId === "cat-003") {
-      base = pricingData.flatCards?.[currentQty] || 0;
-    } else if (catKey.includes("bookmark") || categoryId === "cat-004") {
-      base = pricingData.bookmarks?.[currentQty] || 0;
+    // 1. Try resolving from loaded pricingData
+    if (pricingData) {
+      if (isBooklet) {
+        const pageRow = pricingData[currentPages];
+        if (pageRow && typeof pageRow === "object") {
+          base = Number(pageRow[currentQty]) || 0;
+        } else if (pricingData[currentQty] && typeof pricingData[currentQty] === "object") {
+          base = Number(pricingData[currentQty][currentPages]) || 0;
+        }
+      } else {
+        base = Number(pricingData[currentQty]) || 0;
+      }
+    }
+
+    // 2. If base is still 0, fall back to categoriesData definition
+    if (base === 0) {
+      const catKey = (categoryName || "").toLowerCase();
+      const fallbackCat = categoriesData.find((c) => c.id === categoryId) ||
+        (isBooklet || catKey.includes("booklet") ? categoriesData.find((c) => c.id === "cat-001") :
+         isFolded || catKey.includes("folded") ? categoriesData.find((c) => c.id === "cat-002") :
+         catKey.includes("bookmark") ? categoriesData.find((c) => c.id === "cat-004") :
+         categoriesData.find((c) => c.id === "cat-003"));
+
+      if (fallbackCat?.pricing?.prices) {
+        if (isBooklet || catKey.includes("booklet")) {
+          const fbRow = (fallbackCat.pricing.prices as any)[currentPages];
+          if (fbRow && typeof fbRow === "object") {
+            base = Number(fbRow[currentQty]) || 0;
+          }
+        } else {
+          base = Number((fallbackCat.pricing.prices as any)[currentQty]) || 0;
+        }
+      }
     }
 
     const total = base + PDF_SETUP_FEE;

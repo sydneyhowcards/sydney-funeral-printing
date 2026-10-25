@@ -7,7 +7,8 @@ import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { fetchCategories, ID_TO_SLUG } from "@/lib/categories-store";
+import { fetchCategories, ID_TO_SLUG, fetchSingleCategory } from "@/lib/categories-store";
+import { categoriesData } from "@/lib/categoriesData";
 import { previewRatio } from "@/lib/website-editor";
 import { loadTemplate, TemplateDesign } from "@/lib/template-storage";
 
@@ -63,22 +64,40 @@ export default function DesignOverviewPage() {
   }, [quote]);
 
   const calculateNewPrice = (newQty: string, newPages: string) => {
-    if (!quote || !pricingData) return "$0.00";
-    
-    const category = quote.category.toLowerCase();
+    const category = (quote?.category || template?.category || "").toLowerCase();
     let calculated = 0;
     
-    if (category.includes("booklet")) {
-      const bookData = pricingData.booklets?.[newPages];
-      if (bookData) {
-        calculated = bookData[newQty] || 0;
+    if (pricingData) {
+      if (category.includes("booklet")) {
+        const bookData = pricingData.booklets?.[newPages];
+        if (bookData) {
+          calculated = bookData[newQty] || 0;
+        }
+      } else if (category.includes("folded")) {
+        calculated = pricingData.foldedCards?.[newQty] || 0;
+      } else if (category.includes("flat")) {
+        calculated = pricingData.flatCards?.[newQty] || 0;
+      } else if (category.includes("bookmark")) {
+        calculated = pricingData.bookmarks?.[newQty] || 0;
       }
-    } else if (category.includes("folded")) {
-      calculated = pricingData.foldedCards?.[newQty] || 0;
-    } else if (category.includes("flat")) {
-      calculated = pricingData.flatCards?.[newQty] || 0;
-    } else if (category.includes("bookmark")) {
-      calculated = pricingData.bookmarks?.[newQty] || 0;
+    }
+
+    // Fallback matching from hardcoded categoriesData
+    if (calculated === 0) {
+      const fallbackCat = categoriesData.find((c) => c.id === template?.categoryId) ||
+        (category.includes("booklet") ? categoriesData.find((c) => c.id === "cat-001") :
+         category.includes("folded") ? categoriesData.find((c) => c.id === "cat-002") :
+         category.includes("bookmark") ? categoriesData.find((c) => c.id === "cat-004") :
+         categoriesData.find((c) => c.id === "cat-003"));
+
+      if (fallbackCat?.pricing?.prices) {
+        if (category.includes("booklet")) {
+          const row = (fallbackCat.pricing.prices as any)[newPages];
+          if (row) calculated = Number(row[newQty]) || 0;
+        } else {
+          calculated = Number((fallbackCat.pricing.prices as any)[newQty]) || 0;
+        }
+      }
     }
     
     return calculated ? `$${calculated}` : "$0.00";
