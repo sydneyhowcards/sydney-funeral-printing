@@ -164,6 +164,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   } = useEditor();
 
   const [categoryConfig, setCategoryConfig] = useState<any>(null);
+  const currentCategoryIdentifier = categoryConfig?.name || initialCategory || template?.category || quote?.category || categoryConfig?.id || initialCategoryId || template?.categoryId || quote?.categoryId || '';
+  const isBookletProduct = /booklet/i.test(currentCategoryIdentifier) || ['cat-001', 'cat-174'].includes(currentCategoryIdentifier);
 
   useEffect(() => {
     async function loadConfig() {
@@ -217,7 +219,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
       const sanitizedPages = updatedPages.map((p, index) => ({
         ...p,
-        name: p.name || `Page ${index + 1}`,
+        name: p.name || pageLabel(index, updatedPages.length, currentCategoryIdentifier || isBookletProduct),
         canvasData: p.canvasData || { version: "5.3.0", objects: [] },
       }));
 
@@ -340,8 +342,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   // Auto-update price when pages change for Booklets
   useEffect(() => {
-    if (template?.categoryId === "cat-174" || template?.category?.toLowerCase().includes("booklet") || initialCategory?.toLowerCase().includes("booklet")) {
-      const catData = getCategoryData(template?.categoryId || initialCategoryId, template?.category || initialCategory);
+    if (isBookletProduct || template?.categoryId === "cat-174" || template?.categoryId === "cat-001" || /booklet/i.test(template?.category || initialCategory || quote?.category || "")) {
+      const catData = getCategoryData(template?.categoryId || initialCategoryId || quote?.categoryId || "cat-001", template?.category || initialCategory || quote?.category || "Booklets");
       if (catData && ((catData as any)?.id === "cat-001" || (catData as any)?.id === "cat-174" || (catData as any)?.slug === "booklets") && catData.pricing?.prices) {
         const pagesStr = pages.length.toString();
         const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
@@ -363,13 +365,14 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         }
       }
     }
-  }, [pages.length, quote?.qty]);
+  }, [pages.length, quote?.qty, isBookletProduct]);
   const [selectedElement, setSelectedElement] = useState<string | null>(null);
   const [canvasInstances, setCanvasInstances] = useState<
     Record<number, fabric.Canvas>
   >({});
   const [editingText, setEditingText] = useState<TextElement | null>(null);
   const [editingImage, setEditingImage] = useState<ImageElement | null>(null);
+  const initialEditingImageRef = useRef<ImageElement | null>(null);
   const [editingShape, setEditingShape] = useState<ShapeElement | null>(null);
   const [isImagePickerOpen, setIsImagePickerOpen] = useState(false);
   const [replaceImageId, setReplaceImageId] = useState<string | null>(null);
@@ -408,7 +411,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     });
     setHasUnsavedChanges(true);
   };
-  const isBookletProduct = /booklet/i.test(categoryConfig?.name || initialCategory || template?.category || '') || ['cat-001', 'cat-174'].includes(categoryConfig?.id || initialCategoryId || template?.categoryId || '');
 
   const syncAllPagesData = useCallback((): Page[] => {
     const updated = pages.map((p, index) => {
@@ -418,13 +420,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         : p.canvasData || { version: "5.3.0", objects: [] };
       return {
         ...p,
-        name: p.name || `Page ${index + 1}`,
+        name: p.name || pageLabel(index, pages.length, currentCategoryIdentifier || isBookletProduct),
         canvasData,
       };
     });
     setPages(updated);
     return updated;
-  }, [pages, canvasInstances]);
+  }, [pages, canvasInstances, currentCategoryIdentifier, isBookletProduct]);
 
   // Auto-Save Effect (Removed per request)
   // useEffect(() => {
@@ -441,7 +443,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       // Ensure all pages have required fields before saving
       const sanitizedPages = updatedPages.map((p, index) => ({
         ...p,
-        name: p.name || `Page ${index + 1}`,
+        name: p.name || pageLabel(index, updatedPages.length, currentCategoryIdentifier || isBookletProduct),
         canvasData: p.canvasData || { version: "5.3.0", objects: [] },
       }));
 
@@ -879,6 +881,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             width: rect.width,
             height: rect.height,
           });
+          initialEditingImageRef.current = { ...imageElement };
           setEditingImage(imageElement);
         } else if (
           target && (
@@ -1108,6 +1111,64 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const handleAddPage = () => {
     if (categoryConfig && !categoryConfig.canAddPages) return;
 
+    if (isBookletProduct) {
+      if (pages.length >= 32) {
+        toast.error("Maximum booklet size is 32 pages.");
+        return;
+      }
+      const increment = 4;
+      const baseId = Date.now();
+      const firstPage = pages[0] || {};
+      const width = categoryConfig ? categoryConfig.canvasWidth : (firstPage.width || 419.53);
+      const height = categoryConfig ? categoryConfig.canvasHeight : (firstPage.height || 595.28);
+      const bg = pages[1]?.backgroundColor || firstPage.backgroundColor || "#ffffff";
+
+      const newPages = Array.from({ length: increment }).map((_, i) => ({
+        id: baseId + i,
+        elements: [],
+        backgroundColor: bg,
+        width,
+        height,
+      }));
+
+      // In booklets, insert before the back cover (last page)
+      const updated = pages.length >= 2
+        ? [
+            ...pages.slice(0, pages.length - 1),
+            ...newPages,
+            pages[pages.length - 1]
+          ]
+        : [...pages, ...newPages];
+
+      setPages(updated);
+      setCurrentPage(newPages[0].id);
+      saveToHistory(updated);
+
+      // Recalculate price
+      const catData = getCategoryData(template?.categoryId || initialCategoryId || quote?.categoryId, template?.category || initialCategory || quote?.category);
+      if (catData && catData.pricing?.prices) {
+        const pagesStr = updated.length.toString();
+        const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
+        const currentQty = quote?.qty || "100";
+        if (pagePrices && pagePrices[currentQty]) {
+          const newPriceStr = `$${Number(pagePrices[currentQty]).toFixed(2)}`;
+          setQuote(prev => ({
+            ...(prev || {
+              category: template?.category || initialCategory || "Booklets",
+              categoryId: template?.categoryId || initialCategoryId || "cat-001",
+              qty: currentQty
+            }),
+            pages: pagesStr,
+            price: newPriceStr
+          }));
+          toast.success(`Added 4 pages. Booklet is now ${updated.length} pages (${newPriceStr}).`);
+          return;
+        }
+      }
+      toast.success(`Added 4 pages. Booklet is now ${updated.length} pages.`);
+      return;
+    }
+
     const increment = categoryConfig?.pageIncrement || 1;
     const baseId = Date.now();
     const firstPage = pages[0] || {};
@@ -1128,8 +1189,67 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     saveToHistory(updated);
   };
 
+  const handleRemove4Pages = () => {
+    if (!isBookletProduct) return;
+    if (pages.length <= 4) {
+      toast.error("A booklet must have at least 4 pages.");
+      return;
+    }
+
+    // Remove 4 inside pages immediately preceding the back cover
+    const keepInsideCount = pages.length - 1 - 4;
+    const updated = [
+      ...pages.slice(0, keepInsideCount),
+      pages[pages.length - 1]
+    ];
+
+    setPages(updated);
+
+    if (updated.length > 0 && !updated.some(p => p.id === currentPage)) {
+      setCurrentPage(updated[0].id);
+    }
+
+    saveToHistory(updated);
+
+    // Recalculate price
+    const catData = getCategoryData(template?.categoryId || initialCategoryId || quote?.categoryId, template?.category || initialCategory || quote?.category);
+    if (catData && catData.pricing?.prices) {
+      const pagesStr = updated.length.toString();
+      const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
+      const currentQty = quote?.qty || "100";
+      if (pagePrices && pagePrices[currentQty]) {
+        const newPriceStr = `$${Number(pagePrices[currentQty]).toFixed(2)}`;
+        setQuote(prev => ({
+          ...(prev || {
+            category: template?.category || initialCategory || "Booklets",
+            categoryId: template?.categoryId || initialCategoryId || "cat-001",
+            qty: currentQty
+          }),
+          pages: pagesStr,
+          price: newPriceStr
+        }));
+        toast.success(`Removed 4 pages. Booklet is now ${updated.length} pages (${newPriceStr}).`);
+        return;
+      }
+    }
+    toast.success(`Removed 4 pages. Booklet is now ${updated.length} pages.`);
+  };
+
   const handleRemovePage = (id: number) => {
     if (pages.length <= 1) return;
+
+    if (isBookletProduct) {
+      if (id === pages[0].id || id === pages[pages.length - 1].id) {
+        return;
+      }
+      if (pages.length <= 4) {
+        toast.error("A booklet must have at least 4 pages.");
+        return;
+      }
+      handleRemove4Pages();
+      return;
+    }
+
     if (categoryConfig) {
       if (!categoryConfig.canDeletePages) return;
       if (pages.length <= categoryConfig.minPages) return;
@@ -1160,6 +1280,16 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const handleMovePage = (id: number, direction: "left" | "right") => {
     const index = pages.findIndex((p) => p.id === id);
+    if (index === -1) return;
+
+    if (isBookletProduct) {
+      // In booklets, Page 0 is Front Cover and Page (length-1) is Back Cover
+      // Neither cover can be moved, and inside pages cannot swap past the covers!
+      if (index === 0 || index === pages.length - 1) return;
+      if (direction === "left" && index <= 1) return;
+      if (direction === "right" && index >= pages.length - 2) return;
+    }
+
     if (direction === "left" && index > 0) {
       const updated = [...pages];
       [updated[index], updated[index - 1]] = [
@@ -1639,29 +1769,61 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
       let finalPages = [...initializedPages];
 
-      // If loading an admin template (not a saved user design) and we have a quote specifying pages
+      // If loading an admin template (not a saved user design) and we have a quote or URL param specifying pages
       // Admin should not be restricted by quote when creating a template.
-      if (!isAdminMode && !(template as any).isUserDesign && quote && quote.pages && categoryConfig?.canAddPages !== false) {
-        const parsedPages = parseInt(quote.pages, 10);
-        if (!isNaN(parsedPages) && parsedPages > 0 && parsedPages !== finalPages.length) {
+      if (!isAdminMode && !(template as any).isUserDesign && categoryConfig?.canAddPages !== false) {
+        let parsedPages: number | null = null;
+        if (quote && quote.pages) {
+          const p = parseInt(quote.pages, 10);
+          if (!isNaN(p) && p > 0) parsedPages = p;
+        }
+        if (!parsedPages && typeof window !== "undefined") {
+          const params = new URLSearchParams(window.location.search);
+          const p = parseInt(params.get("pages") || "", 10);
+          if (!isNaN(p) && p > 0) parsedPages = p;
+        }
+
+        if (parsedPages && parsedPages > 0 && parsedPages !== finalPages.length) {
+          const isBooklet = isBookletProduct || categoryConfig?.pageIncrement === 4;
+
           if (parsedPages > finalPages.length) {
-            // Need to add pages. We can clone the dimensions of the last page but make it blank
-            const lastPage = finalPages[finalPages.length - 1];
             const extraCount = parsedPages - finalPages.length;
+            const refPage = finalPages[1] || finalPages[0];
+            const width = refPage?.width || 419.53;
+            const height = refPage?.height || 595.28;
+            const bg = refPage?.backgroundColor || "#ffffff";
             
+            const newPages = [];
             for (let i = 0; i < extraCount; i++) {
-              finalPages.push({
+              newPages.push({
                 id: `page-${Date.now()}-${i}`,
-                width: lastPage?.width || 210,
-                height: lastPage?.height || 297,
-                backgroundColor: "#ffffff",
+                width,
+                height,
+                backgroundColor: bg,
                 elements: [],
                 canvasData: null
               });
             }
+
+            if (isBooklet && finalPages.length >= 2) {
+              // In booklets: keep Front Cover and inside template pages, insert newPages,
+              // then place the Back Cover as the final page!
+              const frontAndInside = finalPages.slice(0, finalPages.length - 1);
+              const backCover = finalPages[finalPages.length - 1];
+              finalPages = [...frontAndInside, ...newPages, backCover];
+            } else {
+              finalPages.push(...newPages);
+            }
           } else if (parsedPages < finalPages.length) {
-            // Need to remove pages from the end
-            finalPages = finalPages.slice(0, parsedPages);
+            if (isBooklet && finalPages.length >= 2) {
+              const keepInsideCount = Math.max(0, parsedPages - 2);
+              const frontCover = finalPages[0];
+              const insidePages = finalPages.slice(1, finalPages.length - 1).slice(0, keepInsideCount);
+              const backCover = finalPages[finalPages.length - 1];
+              finalPages = [frontCover, ...insidePages, backCover];
+            } else {
+              finalPages = finalPages.slice(0, parsedPages);
+            }
           }
         }
       }
@@ -1682,9 +1844,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
         // Initialize quote if it's missing (e.g. loaded directly from URL)
         if (!quote && setQuote) {
-          const defaultQty = "100";
+          const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+          const defaultQty = urlParams?.get("qty") || "100";
           let initialPrice = 0;
-          const pagesStr = initializedPages.length.toString();
+          const pagesStr = finalPages.length.toString();
 
           const catData = getCategoryData(template.categoryId, template.category);
 
@@ -1705,11 +1868,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             price: `$${initialPrice.toFixed(2)}`
           });
         } else if (quote && setQuote && parseInt(quote.pages || "0", 10) !== finalPages.length) {
-          // Sync quote pages with actual template pages if category doesn't allow adding pages
-          // or if they somehow fell out of sync
+          const pagesStr = finalPages.length.toString();
+          const catData = getCategoryData(template?.categoryId || quote.categoryId, template?.category || quote.category);
+          let newPriceStr = quote.price;
+          if (catData && catData.pricing?.prices && ((catData as any).id === "cat-001" || (catData as any).id === "cat-174" || (catData as any).slug === "booklets")) {
+            const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
+            if (pagePrices && pagePrices[quote.qty || "100"]) {
+              newPriceStr = `$${Number(pagePrices[quote.qty || "100"]).toFixed(2)}`;
+            }
+          }
           setQuote({
             ...quote,
-            pages: finalPages.length.toString()
+            pages: pagesStr,
+            price: newPriceStr
           });
         }
       }
@@ -1755,6 +1926,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
         const newPages = Array.from({ length: initialPages }).map((_, i) => ({
           id: i + 1,
+          name: pageLabel(i, initialPages, categoryConfig),
           elements: [],
           backgroundColor: "#ffffff",
           width: categoryConfig.canvasWidth,
@@ -1982,6 +2154,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         if (element.type === "text") {
           setEditingText(element as TextElement);
         } else if (element.type === "image") {
+          initialEditingImageRef.current = { ...(element as ImageElement) };
           setEditingImage(element as ImageElement);
         } else if (element.type === "shape") {
           setEditingShape(element as ShapeElement);
@@ -2037,16 +2210,35 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const handleImageUpdate = useCallback(
     (updatedImage: ImageElement) => {
+      const canvas = canvasInstances[currentPage];
+      let currentUpdated = { ...updatedImage };
+      if (canvas && !(canvas as any).destroyed) {
+        const obj = canvas.getObjects().find(
+          (o: any) => o.id === updatedImage.id || (o.get && o.get("id") === updatedImage.id)
+        );
+        if (obj) {
+          if (updatedImage.rotation !== undefined && Math.abs((obj.angle || 0) - updatedImage.rotation) > 0.1) {
+            const center = obj.getCenterPoint();
+            obj.set({ angle: updatedImage.rotation });
+            obj.setPositionByOrigin(center, "center", "center");
+            obj.setCoords();
+            currentUpdated.left = obj.left;
+            currentUpdated.top = obj.top;
+          }
+          canvas.requestRenderAll();
+        }
+      }
+
       setPages((prevPages) => {
         return prevPages.map((p) => {
           if (p.id === currentPage) {
             const elements = p.elements || [];
-            const exists = elements.some((e: any) => e.id === updatedImage.id);
+            const exists = elements.some((e: any) => e.id === currentUpdated.id);
             const updatedElements = exists
               ? elements.map((e: any) =>
-                e.id === updatedImage.id ? { ...updatedImage } : e,
+                e.id === currentUpdated.id ? { ...currentUpdated } : e,
               )
-              : [...elements, { ...updatedImage }];
+              : [...elements, { ...currentUpdated }];
 
             return {
               ...p,
@@ -2056,10 +2248,101 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           return p;
         });
       });
-      setEditingImage({ ...updatedImage });
+      setEditingImage({ ...currentUpdated });
     },
-    [currentPage],
+    [currentPage, canvasInstances],
   );
+
+  const handleImageSave = useCallback(
+    (savedImage: ImageElement) => {
+      const canvas = canvasInstances[currentPage];
+      let finalImage = { ...savedImage };
+      if (canvas && !(canvas as any).destroyed) {
+        const obj = canvas.getObjects().find(
+          (o: any) => o.id === savedImage.id || (o.get && o.get("id") === savedImage.id)
+        );
+        if (obj) {
+          if (savedImage.rotation !== undefined && Math.abs((obj.angle || 0) - savedImage.rotation) > 0.1) {
+            const center = obj.getCenterPoint();
+            obj.set({ angle: savedImage.rotation });
+            obj.setPositionByOrigin(center, "center", "center");
+            obj.setCoords();
+            finalImage.left = obj.left;
+            finalImage.top = obj.top;
+          }
+          canvas.requestRenderAll();
+        }
+      }
+
+      setPages((prevPages) => {
+        const updated = prevPages.map((p) => {
+          if (p.id === currentPage) {
+            const elements = p.elements || [];
+            const exists = elements.some((e: any) => e.id === finalImage.id);
+            const updatedElements = exists
+              ? elements.map((e: any) =>
+                e.id === finalImage.id ? { ...finalImage } : e,
+              )
+              : [...elements, { ...finalImage }];
+
+            return {
+              ...p,
+              elements: updatedElements,
+            };
+          }
+          return p;
+        });
+        setTimeout(() => saveToHistory(updated), 0);
+        return updated;
+      });
+
+      initialEditingImageRef.current = null;
+      setEditingImage(null);
+      setSelectedElement(null);
+    },
+    [currentPage, canvasInstances, saveToHistory],
+  );
+
+  const handleImageCancel = useCallback(() => {
+    const initial = initialEditingImageRef.current;
+    if (initial) {
+      const canvas = canvasInstances[currentPage];
+      if (canvas && !(canvas as any).destroyed) {
+        const obj = canvas.getObjects().find(
+          (o: any) => o.id === initial.id || (o.get && o.get("id") === initial.id)
+        );
+        if (obj) {
+          const center = obj.getCenterPoint();
+          obj.set({
+            angle: initial.rotation || 0,
+            left: initial.left,
+            top: initial.top,
+          });
+          obj.setPositionByOrigin(center, "center", "center");
+          obj.setCoords();
+          canvas.requestRenderAll();
+        }
+      }
+
+      setPages((prevPages) => {
+        return prevPages.map((p) => {
+          if (p.id === currentPage) {
+            return {
+              ...p,
+              elements: (p.elements || []).map((e: any) =>
+                e.id === initial.id ? { ...initial } : e,
+              ),
+            };
+          }
+          return p;
+        });
+      });
+    }
+
+    initialEditingImageRef.current = null;
+    setEditingImage(null);
+    setSelectedElement(null);
+  }, [currentPage, canvasInstances]);
 
   const handleImageDelete = useCallback(
     (imageId: string) => {
@@ -2074,6 +2357,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           return p;
         });
       });
+      initialEditingImageRef.current = null;
       setEditingImage(null);
       setSelectedElement(null);
     },
@@ -2082,16 +2366,35 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const handleShapeUpdate = useCallback(
     (updatedShape: ShapeElement) => {
+      const canvas = canvasInstances[currentPage];
+      let currentUpdated = { ...updatedShape };
+      if (canvas && !(canvas as any).destroyed) {
+        const obj = canvas.getObjects().find(
+          (o: any) => o.id === updatedShape.id || (o.get && o.get("id") === updatedShape.id)
+        );
+        if (obj) {
+          if (updatedShape.rotation !== undefined && Math.abs((obj.angle || 0) - updatedShape.rotation) > 0.1) {
+            const center = obj.getCenterPoint();
+            obj.set({ angle: updatedShape.rotation });
+            obj.setPositionByOrigin(center, "center", "center");
+            obj.setCoords();
+            currentUpdated.left = obj.left;
+            currentUpdated.top = obj.top;
+          }
+          canvas.requestRenderAll();
+        }
+      }
+
       setPages((prevPages) => {
         return prevPages.map((p) => {
           if (p.id === currentPage) {
             const elements = p.elements || [];
-            const exists = elements.some((e: any) => e.id === updatedShape.id);
+            const exists = elements.some((e: any) => e.id === currentUpdated.id);
             const updatedElements = exists
               ? elements.map((e: any) =>
-                e.id === updatedShape.id ? { ...updatedShape } : e,
+                e.id === currentUpdated.id ? { ...currentUpdated } : e,
               )
-              : [...elements, { ...updatedShape }];
+              : [...elements, { ...currentUpdated }];
 
             return {
               ...p,
@@ -2101,9 +2404,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           return p;
         });
       });
-      setEditingShape({ ...updatedShape });
+      setEditingShape({ ...currentUpdated });
     },
-    [currentPage],
+    [currentPage, canvasInstances],
   );
 
   const handleShapeDelete = useCallback(
@@ -2126,6 +2429,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   );
 
   const handleModalClose = useCallback(() => {
+    initialEditingImageRef.current = null;
     setEditingText(null);
     setEditingImage(null);
     setEditingShape(null);
@@ -2384,10 +2688,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         const price = quote?.price || "$268.00";
 
         // Map context pages to canvas objects
-        const designPages = pages.map((page) => {
+        const designPages = pages.map((page, index) => {
           return {
             id: page.id,
-            name: page.name || `Page ${page.id}`,
+            name: page.name || pageLabel(index, pages.length, currentCategoryIdentifier || isBookletProduct),
             width: page.width,
             height: page.height,
             backgroundImage: page.backgroundImage,
@@ -2993,8 +3297,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         <div style={{ display: isReviewMode ? 'none' : 'contents' }}>
 
           {/* Page Thumbnails */}
-          <div className="w-full min-w-0 overflow-x-auto custom-scrollbar">
-            <div className="flex items-center gap-4 pt-4 pb-2 px-4 w-fit mx-auto">
+          <div className="w-full min-w-0 overflow-x-auto custom-scrollbar border-b border-gray-100 bg-white/70 backdrop-blur-sm">
+            {isBookletProduct && (
+              <div className="flex items-center justify-center gap-3 pt-3 px-4">
+                <div className="inline-flex items-center gap-2.5 bg-blue-50/90 border border-blue-200/80 px-3.5 py-1 rounded-full text-xs shadow-xs">
+                  <span className="font-bold text-[#1C75BC]">{pages.length} Pages</span>
+                  <span className="text-blue-300">•</span>
+                  <span className="text-slate-600 font-medium">{quote?.qty || 100} copies</span>
+                  <span className="text-blue-300">•</span>
+                  <span className="font-extrabold text-emerald-600">{quote?.price || "$0.00"}</span>
+                </div>
+              </div>
+            )}
+            <div className="flex items-center gap-4 pt-3 pb-3 px-4 w-fit mx-auto">
               {pages.map((p, index) => {
                 const thumbSrc = pageThumbnails[p.id];
                 const isPageCompleted = (p.elements?.length || 0) > 0;
@@ -3006,25 +3321,30 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   >
                     <div className="absolute -top-2 left-0 right-0 flex justify-between px-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
                       <button
-                        disabled={index === 0}
+                        disabled={index === 0 || (isBookletProduct && index <= 1)}
                         onClick={() => handleMovePage(p.id, "left")}
                         className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
+                        title="Move Left"
                       >
                         <ChevronLeft className="w-3 h-3" />
                       </button>
                       <div className="flex gap-1">
-                        {pages.length > 1 && (!categoryConfig || (categoryConfig.canDeletePages && pages.length > categoryConfig.minPages)) && (
+                        {pages.length > 1 &&
+                          (!isBookletProduct || (index > 0 && index < pages.length - 1 && pages.length > 4)) &&
+                          (!categoryConfig || (categoryConfig.canDeletePages && pages.length > (categoryConfig.minPages || 1))) && (
                           <button
                             onClick={() => handleRemovePage(p.id)}
                             className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-red-400 hover:text-red-600"
+                            title={isBookletProduct ? "Remove 4 Pages" : "Remove Page"}
                           >
                             <X className="w-2.5 h-2.5" />
                           </button>
                         )}
                         <button
-                          disabled={index === pages.length - 1}
+                          disabled={index === pages.length - 1 || (isBookletProduct && index >= pages.length - 2)}
                           onClick={() => handleMovePage(p.id, "right")}
                           className="w-5 h-5 bg-white rounded-full shadow-md flex items-center justify-center text-gray-600 hover:text-blue-500 disabled:opacity-30 disabled:hover:text-gray-600"
+                          title="Move Right"
                         >
                           <ChevronRight className="w-3 h-3" />
                         </button>
@@ -3041,7 +3361,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       {thumbSrc ? (
                         <img
                           src={thumbSrc}
-                          alt={`${pageLabel(index, pages.length, isBookletProduct)} preview`}
+                          alt={`${pageLabel(index, pages.length, currentCategoryIdentifier || isBookletProduct)} preview`}
                           className="w-full h-full object-contain"
                         />
                       ) : (
@@ -3061,23 +3381,39 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       className={`mt-1 text-[10px] font-medium ${currentPage === p.id ? "text-blue-500" : "text-gray-400"
                         }`}
                     >
-                      {pageLabel(index, pages.length, isBookletProduct)}
+                      {pageLabel(index, pages.length, currentCategoryIdentifier || isBookletProduct)}
                     </div>
                   </div>
                 );
               })}
 
               {(!categoryConfig || categoryConfig.canAddPages) && (
-                <button
-                  onClick={handleAddPage}
-                  className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded hover:border-blue-400 hover:bg-blue-50 transition-all group flex-shrink-0"
-                  title="Add New Page"
-                >
-                  <Plus className="w-6 h-6 text-gray-400 group-hover:text-blue-500" />
-                  <span className="text-[10px] mt-1 text-gray-400 group-hover:text-blue-500 font-medium">
-                    Add Page
-                  </span>
-                </button>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    onClick={handleAddPage}
+                    disabled={isBookletProduct && pages.length >= 32}
+                    className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded hover:border-blue-400 hover:bg-blue-50 transition-all group flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                    title={isBookletProduct ? "Add 4 Pages (Next Booklet Tier)" : "Add New Page"}
+                  >
+                    <Plus className="w-5 h-5 text-gray-400 group-hover:text-blue-500" />
+                    <span className="text-[9px] mt-0.5 text-gray-500 group-hover:text-blue-500 font-semibold text-center leading-tight">
+                      {isBookletProduct ? "+ 4 Pages" : "Add Page"}
+                    </span>
+                  </button>
+
+                  {isBookletProduct && pages.length > 4 && (
+                    <button
+                      onClick={handleRemove4Pages}
+                      className="w-14 h-[72px] flex flex-col items-center justify-center border-2 border-dashed border-red-200 rounded hover:border-red-400 hover:bg-red-50 transition-all group flex-shrink-0"
+                      title="Remove 4 Pages"
+                    >
+                      <Minus className="w-5 h-5 text-red-400 group-hover:text-red-500" />
+                      <span className="text-[9px] mt-0.5 text-red-400 group-hover:text-red-500 font-semibold text-center leading-tight">
+                        - 4 Pages
+                      </span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -3370,7 +3706,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   <div key={p.id} className="flex flex-col items-center">
                     <div className="aspect-[3/4.2] w-full bg-slate-50 border-2 border-slate-200 rounded-xl overflow-hidden shadow-sm relative group hover:border-[#1C75BC] transition-all">
                       {thumbSrc ? (
-                        <img src={thumbSrc} alt={`Page ${idx + 1}`} className="w-full h-full object-contain" />
+                        <img src={thumbSrc} alt={`${pageLabel(idx, pages.length, currentCategoryIdentifier || isBookletProduct)} preview`} className="w-full h-full object-contain" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
                           <div className="w-8 h-8 border-3 border-blue-200 border-t-[#1C75BC] rounded-full animate-spin" />
@@ -3389,7 +3725,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                         </Button>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-slate-500 mt-2">{pageLabel(idx, pages.length, isBookletProduct)}</span>
+                    <span className="text-xs font-bold text-slate-500 mt-2">{pageLabel(idx, pages.length, currentCategoryIdentifier || isBookletProduct)}</span>
                   </div>
                 );
               })}
@@ -3924,6 +4260,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           image={editingImage}
           position={elementPosition}
           onUpdate={handleImageUpdate}
+          onSave={handleImageSave}
+          onCancel={handleImageCancel}
           onDelete={handleImageDelete}
           onClose={handleModalClose}
           onRequestReplace={() => {

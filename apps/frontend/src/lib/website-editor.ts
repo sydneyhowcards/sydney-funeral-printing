@@ -1,6 +1,42 @@
 export const NUDGE_PT = 0.5 * 72 / 25.4;
-export function pageLabel(index: number, count: number, booklet: boolean) {
-  return `Page ${index + 1}${booklet && index === 0 ? ' (Front Cover)' : booklet && index === count - 1 ? ' (Back Cover)' : ''}`;
+export function pageLabel(
+  index: number,
+  count: number,
+  category?: string | { name?: string; id?: string; isBooklet?: boolean } | boolean
+): string {
+  const cat = typeof category === 'string'
+    ? category
+    : typeof category === 'object' && category !== null
+      ? (category.name || category.id || '')
+      : '';
+
+  const isExplicitBooklet = category === true || /booklet/i.test(cat) || ['cat-001', 'cat-174'].includes(cat);
+  const isFolded = /fold/i.test(cat) || ['cat-002', 'cat-916'].includes(cat);
+  const isFlatOrBookmark = /flat|bookmark/i.test(cat) || ['cat-003', 'cat-004', 'cat-357', 'cat-375'].includes(cat);
+
+  // 1. Flat Cards and Bookmarks only (2 pages: Front & Back)
+  if (isFlatOrBookmark || (count === 2 && !isFolded && !isExplicitBooklet)) {
+    if (index === 0) return 'Front';
+    if (index === 1) return 'Back';
+    return `Page ${index + 1}`;
+  }
+
+  // 2. Folded cards (Front Cover, Page 2, Page 3, Back Cover)
+  if (isFolded) {
+    if (index === 0) return 'Front Cover';
+    if (index === count - 1) return 'Back Cover';
+    return `Page ${index + 1}`;
+  }
+
+  // 3. Booklets and other multi-page products (Front Cover, Page 2... Back Cover)
+  if (isExplicitBooklet || count > 2) {
+    if (index === 0) return 'Front Cover';
+    if (index === count - 1) return 'Back Cover';
+    return `Page ${index + 1}`;
+  }
+
+  if (count === 1) return 'Front';
+  return `Page ${index + 1}`;
 }
 export function textPreviewColor(color: string) {
   return /^(#fff(?:fff)?|white|rgba?\(\s*255[ ,]+255[ ,]+255(?:[ ,/]+1)?\s*\))$/i.test(color.trim()) ? '#64748b' : color;

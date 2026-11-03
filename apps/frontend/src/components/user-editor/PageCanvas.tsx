@@ -622,14 +622,24 @@ export function PageCanvas({
 
           // Sync position, rotation and scale (Universal for all objects)
           const isPosClose = (a: number, b: number) => Math.abs(a - b) < 0.1;
+          const rotationChanged = el.rotation !== undefined && !isPosClose(obj.angle || 0, el.rotation || 0);
           const positionChanged = 
             !isPosClose(obj.left || 0, el.left || 0) || 
             !isPosClose(obj.top || 0, el.top || 0) || 
-            !isPosClose(obj.angle || 0, el.rotation || 0) ||
+            rotationChanged ||
             (el.scaleX !== undefined && !isPosClose(obj.scaleX || 1, el.scaleX)) ||
             (el.scaleY !== undefined && !isPosClose(obj.scaleY || 1, el.scaleY));
 
           const isActive = canvas.getActiveObjects().includes(obj);
+
+          // Always synchronize external rotation updates (e.g. from photo/shape editor modals) around center
+          if (rotationChanged) {
+            const center = obj.getCenterPoint();
+            obj.set({ angle: el.rotation || 0 });
+            obj.setPositionByOrigin(center, "center", "center");
+            obj.setCoords();
+            needsRender = true;
+          }
 
           if (positionChanged && !isActive) {
             // If objects were loaded from canvasData (via loadFromJSON), their
@@ -640,10 +650,12 @@ export function PageCanvas({
             obj.set({
               left: (el.left ?? 0) + offsetX,
               top: (el.top ?? 0) + offsetY,
-              angle: el.rotation ?? obj.angle,
               scaleX: el.scaleX ?? obj.scaleX,
               scaleY: el.scaleY ?? obj.scaleY,
             });
+            if (!rotationChanged) {
+              obj.set({ angle: el.rotation ?? obj.angle });
+            }
             obj.setCoords();
             needsRender = true;
           }
@@ -758,6 +770,15 @@ export function PageCanvas({
               });
 
               imageObj.set({ scaleX: targetScaleX, scaleY: targetScaleY });
+              imageObj.setCoords();
+              needsRender = true;
+            }
+
+            // Sync rotation around center if changed in state
+            if (el.rotation !== undefined && Math.abs((imageObj.angle || 0) - el.rotation) > 0.1) {
+              const center = imageObj.getCenterPoint();
+              imageObj.set({ angle: el.rotation });
+              imageObj.setPositionByOrigin(center, "center", "center");
               imageObj.setCoords();
               needsRender = true;
             }
@@ -886,6 +907,11 @@ export function PageCanvas({
               (obj as any).set({
                 fill: el.fill || "#3b82f6",
               });
+            }
+            if (el.rotation !== undefined && Math.abs(((obj as any).angle || 0) - el.rotation) > 0.1) {
+              const center = obj.getCenterPoint();
+              obj.set({ angle: el.rotation });
+              obj.setPositionByOrigin(center, "center", "center");
             }
             obj.setCoords();
             needsRender = true;
@@ -1052,6 +1078,16 @@ export function PageCanvas({
       aborted = true;
     };
   }, [page.elements, page.id]);
+
+  // Synchronize selection state when element is deselected externally
+  useEffect(() => {
+    if (fabricCanvasRef.current && !selectedElement) {
+      if (fabricCanvasRef.current.getActiveObjects().length > 0) {
+        fabricCanvasRef.current.discardActiveObject();
+        fabricCanvasRef.current.requestRenderAll();
+      }
+    }
+  }, [selectedElement]);
 
   // Handle background color sync separately for smoothness
   useEffect(() => {

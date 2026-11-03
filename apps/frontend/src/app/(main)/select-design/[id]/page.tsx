@@ -63,6 +63,15 @@ export default function DesignOverviewPage() {
     }
   }, [quote]);
 
+  useEffect(() => {
+    if (template && (price === "$0.00" || !price)) {
+      const calculated = calculateNewPrice(qty, pages);
+      if (calculated !== "$0.00") {
+        setPrice(calculated);
+      }
+    }
+  }, [template, pricingData, qty, pages]);
+
   const calculateNewPrice = (newQty: string, newPages: string) => {
     const category = (quote?.category || template?.category || "").toLowerCase();
     let calculated = 0;
@@ -120,16 +129,27 @@ export default function DesignOverviewPage() {
       setCurrentStep(2); // Set to step 2 (Customize)
       resetEditor(); // Clear previous pages to force a fresh load
       
-      if (quote) {
-        setQuote({
-          ...quote,
-          qty: qty,
-          pages: pages,
-          price: price
-        });
-      }
+      const categoryName = quote?.category || template.category || (template.categoryId === "cat-174" || template.categoryId === "cat-001" ? "A5 Booklets / Order of Ceremony" : "Cards");
+      const categoryId = quote?.categoryId || template.categoryId || "cat-001";
       
-      router.push(`/editor?designId=${template.id}`);
+      const newQuote = {
+        ...(quote || {
+          category: categoryName,
+          categoryId: categoryId,
+          serviceType: "funeral",
+          size: (template as any).paperSize || "A5",
+          paperType: "standard",
+        }),
+        category: categoryName,
+        categoryId: categoryId,
+        qty: qty,
+        pages: pages,
+        price: price
+      };
+      
+      setQuote(newQuote);
+      
+      router.push(`/editor?designId=${template.id}&pages=${encodeURIComponent(pages)}&qty=${encodeURIComponent(qty)}`);
     }
   };
 
@@ -152,7 +172,8 @@ export default function DesignOverviewPage() {
     );
   }
 
-  const isBooklet = quote?.category?.toLowerCase().includes("booklet");
+  const resolvedCategory = quote?.category || template?.category || "Order of Service Booklets";
+  const isBooklet = resolvedCategory.toLowerCase().includes("booklet") || template?.categoryId === "cat-001" || template?.categoryId === "cat-174";
 
   return (
     <div className="min-h-screen bg-[#E8F1F8] py-12 px-4 selection:bg-[#E8F1F8] text-slate-800">
@@ -195,7 +216,7 @@ export default function DesignOverviewPage() {
                 <div className="space-y-4 bg-slate-50/50 border border-slate-100 p-6 rounded-2xl">
                   <div className="flex justify-between text-xs font-bold items-center">
                     <span className="text-slate-400 uppercase tracking-wider">Format Structure</span>
-                    <span className="text-slate-800 font-black">{quote?.category || "N/A"}</span>
+                    <span className="text-slate-800 font-black">{resolvedCategory}</span>
                   </div>
                   
                   {isBooklet && (

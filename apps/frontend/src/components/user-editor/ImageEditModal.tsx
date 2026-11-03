@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Upload,
   RotateCw,
@@ -24,6 +24,8 @@ interface ImageEditModalProps {
   image: ImageElement;
   position: { x: number; y: number; width: number; height: number };
   onUpdate: (image: ImageElement) => void;
+  onSave?: (image: ImageElement) => void;
+  onCancel?: () => void;
   onDelete: (id: string) => void;
   onClose: () => void;
   onRequestReplace?: () => void;
@@ -33,10 +35,13 @@ export function ImageEditModal({
   image,
   position,
   onUpdate,
+  onSave,
+  onCancel,
   onDelete,
   onClose,
   onRequestReplace,
 }: ImageEditModalProps) {
+  const initialImageRef = useRef<ImageElement>({ ...image });
   const [brightness, setBrightness] = useState(image.brightness || 100);
   const [contrast, setContrast] = useState(image.contrast || 100);
   const [saturation, setSaturation] = useState(image.saturation || 100);
@@ -395,14 +400,29 @@ export function ImageEditModal({
 
       <div className="px-4 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
         <button
-          onClick={onClose}
-          className="h-10 min-w-30 px-4 border border-sky-500 text-sky-600 rounded font-semibold text-sm hover:bg-sky-50"
+          onClick={() => {
+            if (onCancel) {
+              onCancel();
+            } else {
+              if (initialImageRef.current) {
+                onUpdate(initialImageRef.current);
+              }
+              onClose();
+            }
+          }}
+          className="h-10 min-w-30 px-4 border border-sky-500 text-sky-600 rounded font-semibold text-sm hover:bg-sky-50 cursor-pointer"
         >
           CANCEL
         </button>
         <button
-          onClick={onClose}
-          className="h-10 min-w-30 px-4 bg-sky-500 text-white rounded font-semibold text-sm hover:bg-sky-600"
+          onClick={() => {
+            if (onSave) {
+              onSave(image);
+            } else {
+              onClose();
+            }
+          }}
+          className="h-10 min-w-30 px-4 bg-sky-500 text-white rounded font-semibold text-sm hover:bg-sky-600 cursor-pointer"
         >
           OK
         </button>

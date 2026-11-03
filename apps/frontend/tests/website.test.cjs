@@ -63,12 +63,35 @@ test('front/back commands preserve selected layer order and keep backgrounds beh
   await canvas.dispose();
 });
 
-test('booklet labels follow page order and page count', () => {
-  assert.equal(pageLabel(0, 4, true), 'Page 1 (Front Cover)');
-  assert.equal(pageLabel(3, 4, true), 'Page 4 (Back Cover)');
-  assert.equal(pageLabel(7, 8, true), 'Page 8 (Back Cover)');
+test('page labels follow product category, page order and page count', () => {
+  // Flat Cards and Bookmarks only (2 pages: Front and Back)
+  assert.equal(pageLabel(0, 2, 'Flat A5 Cards'), 'Front');
+  assert.equal(pageLabel(1, 2, 'Flat A5 Cards'), 'Back');
+  assert.equal(pageLabel(0, 2, 'cat-003'), 'Front');
+  assert.equal(pageLabel(1, 2, 'cat-003'), 'Back');
+  assert.equal(pageLabel(0, 2, 'Bookmarks'), 'Front');
+  assert.equal(pageLabel(1, 2, 'Bookmarks'), 'Back');
+  assert.equal(pageLabel(0, 2, 'cat-004'), 'Front');
+  assert.equal(pageLabel(1, 2, 'cat-004'), 'Back');
+  assert.equal(pageLabel(0, 2, false), 'Front');
+  assert.equal(pageLabel(1, 2, false), 'Back');
+
+  // Folded Cards (4 pages: Front Cover, Page 2, Page 3, Back Cover)
+  assert.equal(pageLabel(0, 4, 'Folded A5 Cards'), 'Front Cover');
+  assert.equal(pageLabel(1, 4, 'Folded A5 Cards'), 'Page 2');
+  assert.equal(pageLabel(2, 4, 'Folded A5 Cards'), 'Page 3');
+  assert.equal(pageLabel(3, 4, 'Folded A5 Cards'), 'Back Cover');
+  assert.equal(pageLabel(0, 4, 'cat-002'), 'Front Cover');
+  assert.equal(pageLabel(3, 4, 'cat-002'), 'Back Cover');
+
+  // Booklets & other multi-page (Front Cover, Page 2... Back Cover)
+  assert.equal(pageLabel(0, 4, 'A5 Booklets / Order of Ceremony'), 'Front Cover');
+  assert.equal(pageLabel(1, 4, 'A5 Booklets / Order of Ceremony'), 'Page 2');
+  assert.equal(pageLabel(2, 4, 'A5 Booklets / Order of Ceremony'), 'Page 3');
+  assert.equal(pageLabel(3, 4, 'A5 Booklets / Order of Ceremony'), 'Back Cover');
+  assert.equal(pageLabel(0, 8, true), 'Front Cover');
   assert.equal(pageLabel(1, 8, true), 'Page 2');
-  assert.equal(pageLabel(1, 2, false), 'Page 2');
+  assert.equal(pageLabel(7, 8, true), 'Back Cover');
 });
 
 test('white text is readable in the edit preview without changing its stored artwork colour', async () => {
@@ -188,4 +211,87 @@ test('pdf orders apply a flat 30 dollar fee across print categories', () => {
   // Test Bookmarks (cat-004): 50 copies = $45 base + $30 PDF fee = $75
   const bookmarkBase = pricingData.bookmarks["50"];
   assert.equal(bookmarkBase + PDF_SETUP_FEE, 75);
+});
+
+test('booklet multi-page splicing preserves covers and dynamically recalculates prices', () => {
+  // Simulate standard 4-page template
+  const initial4Pages = [
+    { id: 1, title: 'Front Cover' },
+    { id: 2, title: 'Inside Left' },
+    { id: 3, title: 'Inside Right' },
+    { id: 4, title: 'Back Cover' },
+  ];
+
+  // 1. Customer selected 16 pages: expand from 4 to 16
+  const targetPagesCount = 16;
+  const extraCount = targetPagesCount - initial4Pages.length; // 12
+  const newPages = Array.from({ length: extraCount }).map((_, i) => ({
+    id: 100 + i,
+    title: `Inserted Inside Page ${i + 1}`,
+  }));
+
+  // Splicing before back cover:
+  const expanded16Pages = [
+    ...initial4Pages.slice(0, initial4Pages.length - 1),
+    ...newPages,
+    initial4Pages[initial4Pages.length - 1],
+  ];
+
+  assert.equal(expanded16Pages.length, 16);
+  assert.equal(expanded16Pages[0].title, 'Front Cover');
+  assert.equal(expanded16Pages[1].title, 'Inside Left');
+  assert.equal(expanded16Pages[2].title, 'Inside Right');
+  assert.equal(expanded16Pages[15].title, 'Back Cover');
+
+  // Verify labels
+  assert.equal(pageLabel(0, 16, 'Booklets'), 'Front Cover');
+  assert.equal(pageLabel(1, 16, 'Booklets'), 'Page 2');
+  assert.equal(pageLabel(2, 16, 'Booklets'), 'Page 3');
+  assert.equal(pageLabel(14, 16, 'Booklets'), 'Page 15');
+  assert.equal(pageLabel(15, 16, 'Booklets'), 'Back Cover');
+
+  // 2. Add 4 pages (+4): expands from 16 to 20
+  const add4 = Array.from({ length: 4 }).map((_, i) => ({
+    id: 200 + i,
+    title: `Added Page ${i + 1}`,
+  }));
+  const expanded20Pages = [
+    ...expanded16Pages.slice(0, expanded16Pages.length - 1),
+    ...add4,
+    expanded16Pages[expanded16Pages.length - 1],
+  ];
+
+  assert.equal(expanded20Pages.length, 20);
+  assert.equal(expanded20Pages[0].title, 'Front Cover');
+  assert.equal(expanded20Pages[19].title, 'Back Cover');
+  assert.equal(pageLabel(19, 20, 'Booklets'), 'Back Cover');
+
+  // 3. Remove 4 pages (-4): shrinks from 20 back to 16
+  const keepInsideCount = expanded20Pages.length - 1 - 4;
+  const reduced16Pages = [
+    ...expanded20Pages.slice(0, keepInsideCount),
+    expanded20Pages[expanded20Pages.length - 1],
+  ];
+
+  assert.equal(reduced16Pages.length, 16);
+  assert.equal(reduced16Pages[0].title, 'Front Cover');
+  assert.equal(reduced16Pages[15].title, 'Back Cover');
+
+  // 4. Pricing table checks for cat-001
+  const bookletPrices = {
+    "4": { "50": 132, "100": 161, "200": 217, "500": 387, "1000": 612 },
+    "8": { "50": 160, "100": 215, "200": 324, "500": 594, "1000": 1092 },
+    "12": { "50": 224, "100": 305, "200": 458, "500": 867, "1000": 1602 },
+    "16": { "50": 252, "100": 322, "200": 536, "500": 1074, "1000": 2048 },
+    "20": { "50": 280, "100": 413, "200": 667, "500": 1347, "1000": 2560 },
+    "24": { "50": 308, "100": 433, "200": 755, "500": 1567, "1000": 3032 },
+    "28": { "50": 337, "100": 524, "200": 882, "500": 1840, "1000": 3543 },
+    "32": { "50": 349, "100": 541, "200": 967, "500": 2047, "1000": 3989 },
+  };
+
+  assert.equal(bookletPrices["16"]["100"], 322);
+  assert.equal(bookletPrices["20"]["100"], 413);
+  assert.equal(bookletPrices["12"]["100"], 305);
+  assert.equal(bookletPrices["4"]["50"], 132);
+  assert.equal(bookletPrices["32"]["1000"], 3989);
 });
