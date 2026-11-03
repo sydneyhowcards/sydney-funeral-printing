@@ -1534,6 +1534,23 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           } catch { /* fall through to offscreen */ }
         }
 
+        // If page has no elements/objects, instantly create a clean blank thumbnail via 2D canvas
+        const hasObjects = (p.canvasData?.objects && p.canvasData.objects.length > 0) || (p.elements && p.elements.length > 0);
+        if (!hasObjects) {
+          try {
+            const offscreenEl = document.createElement("canvas");
+            offscreenEl.width = 100;
+            offscreenEl.height = 140;
+            const ctx = offscreenEl.getContext("2d");
+            if (ctx) {
+              ctx.fillStyle = p.backgroundColor || "#ffffff";
+              ctx.fillRect(0, 0, 100, 140);
+              thumbs[p.id] = offscreenEl.toDataURL("image/png");
+            }
+          } catch { /* skip */ }
+          continue;
+        }
+
         // Otherwise, render from canvasData using an offscreen StaticCanvas
         if (p.canvasData) {
           try {
@@ -1579,13 +1596,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             offscreenEl.width = w;
             offscreenEl.height = h;
             const staticCanvas = new fabric.StaticCanvas(offscreenEl, { width: w, height: h });
-
-            if (!p.canvasData) {
-              const staticCanvas = new fabric.StaticCanvas(offscreenEl, { width: w, height: h, backgroundColor: p.backgroundColor || "#ffffff" });
-              thumbs[p.id] = staticCanvas.toDataURL({ format: "png", multiplier: 1 });
-              staticCanvas.dispose();
-              continue;
-            }
 
             // Filter out bleed guides before loading
             const cleanData = {
@@ -3384,6 +3394,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                           alt={`${pageLabel(index, pages.length, currentCategoryIdentifier || isBookletProduct)} preview`}
                           className="w-full h-full object-contain"
                         />
+                      ) : !isPageCompleted && (!p.canvasData || !p.canvasData.objects || p.canvasData.objects.length === 0) ? (
+                        <div
+                          className="w-full h-full"
+                          style={{ backgroundColor: p.backgroundColor || "#ffffff" }}
+                        />
                       ) : (
                         <div className="w-full h-full bg-slate-100 flex items-center justify-center">
                           <div className="w-4 h-4 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
@@ -3727,6 +3742,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                     <div className="aspect-[3/4.2] w-full bg-slate-50 border-2 border-slate-200 rounded-xl overflow-hidden shadow-sm relative group hover:border-[#1C75BC] transition-all">
                       {thumbSrc ? (
                         <img src={thumbSrc} alt={`${pageLabel(idx, pages.length, currentCategoryIdentifier || isBookletProduct)} preview`} className="w-full h-full object-contain" />
+                      ) : (!p.elements || p.elements.length === 0) && (!p.canvasData || !p.canvasData.objects || p.canvasData.objects.length === 0) ? (
+                        <div className="w-full h-full" style={{ backgroundColor: p.backgroundColor || "#ffffff" }} />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
                           <div className="w-8 h-8 border-3 border-blue-200 border-t-[#1C75BC] rounded-full animate-spin" />

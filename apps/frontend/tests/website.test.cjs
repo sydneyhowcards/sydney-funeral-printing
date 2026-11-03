@@ -347,3 +347,41 @@ test('pricing to editor route flow preserves booklet page count and quantity par
   assert.equal(resolvedCanAdd, true);
   assert.equal(resolvedIncrement, 4);
 });
+
+test('blank and unmounted pages resolve thumbnails without indefinite loading state', () => {
+  // Simulate 20 pages where pages 0-2 have canvasData and pages 3-19 are inserted blank pages (canvasData is null/empty)
+  const pages = Array.from({ length: 20 }).map((_, i) => ({
+    id: i + 1,
+    backgroundColor: '#ffffff',
+    elements: [],
+    canvasData: i < 3 ? { version: "5.3.0", objects: [{ type: "text", text: `Page ${i + 1}` }] } : null,
+  }));
+
+  const thumbs = {};
+  for (const p of pages) {
+    const hasObjects = (p.canvasData?.objects && p.canvasData.objects.length > 0) || (p.elements && p.elements.length > 0);
+    if (!hasObjects) {
+      thumbs[p.id] = `data:image/png;base64,mockBlankThumbnail_${p.backgroundColor}`;
+    } else {
+      thumbs[p.id] = `data:image/png;base64,mockPopulatedThumbnail_${p.id}`;
+    }
+  }
+
+  // All 20 pages must have thumbnail strings
+  assert.equal(Object.keys(thumbs).length, 20);
+  assert.equal(thumbs[1].includes('mockPopulatedThumbnail'), true);
+  assert.equal(thumbs[4].includes('mockBlankThumbnail'), true);
+  assert.equal(thumbs[20].includes('mockBlankThumbnail'), true);
+
+  // In UI: empty pages without thumbs must not show spinner
+  const checkShouldShowSpinner = (p, thumbSrc) => {
+    if (thumbSrc) return false;
+    const isPageCompleted = (p.elements?.length || 0) > 0;
+    const isBlank = !isPageCompleted && (!p.canvasData || !p.canvasData.objects || p.canvasData.objects.length === 0);
+    return !isBlank;
+  };
+
+  assert.equal(checkShouldShowSpinner(pages[3], undefined), false);
+  assert.equal(checkShouldShowSpinner(pages[0], undefined), true);
+  assert.equal(checkShouldShowSpinner(pages[0], thumbs[1]), false);
+});

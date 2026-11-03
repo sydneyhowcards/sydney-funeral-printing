@@ -319,6 +319,8 @@ export function PageCanvas({
         }).catch((err: any) => {
           if (!disposed) {
             console.error('[PageCanvas] loadFromJSON error:', err);
+            isReadyRef.current = true;
+            setCanvasLoading(false);
           }
         });
       }, 50);
