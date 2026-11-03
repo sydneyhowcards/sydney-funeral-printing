@@ -2,37 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import * as fabric from "fabric";
-
-const loadGoogleFont = async (family: string) => {
-  if (typeof window === "undefined") return;
-  const linkId = `google-font-${family.replace(/\s+/g, "-").toLowerCase()}`;
-  
-  let link = document.getElementById(linkId) as HTMLLinkElement;
-  let isNew = false;
-  
-  if (!link) {
-    link = document.createElement("link");
-    link.id = linkId;
-    link.rel = "stylesheet";
-    link.href = `https://fonts.googleapis.com/css2?family=${family.replace(/\s+/g, "+")}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
-    isNew = true;
-    document.head.appendChild(link);
-  }
-
-  if (isNew) {
-    await new Promise((resolve) => {
-      link.onload = resolve;
-      link.onerror = resolve; // Continue even if it fails, so we don't block forever
-    });
-  }
-
-  try {
-    await (document as any).fonts.load(`1em "${family}"`);
-    await (document as any).fonts.ready;
-  } catch (e) {
-    console.error("Font failed to load", e);
-  }
-};
+import { ensureFontLoaded, preloadDesignFonts } from "@/lib/font-loader";
 
 interface PageCanvasProps {
   page: any;
@@ -178,27 +148,15 @@ export function PageCanvas({
     if (canvasDataToLoad) {
       loadedFromCanvasDataRef.current = true;
 
-      // --- PRE-LOAD FONTS before loadFromJSON ---
-      // Extract all fontFamily values from the raw JSON so we can load them
-      // BEFORE Fabric creates the text objects. This prevents the "fallback font
-      // first, then shift when real font arrives" problem.
-      const preloadFonts = new Set<string>();
-      const extractFontsFromJSON = (objects: any[]) => {
-        if (!objects) return;
-        objects.forEach((obj: any) => {
-          if (obj.fontFamily) preloadFonts.add(obj.fontFamily);
-          if (obj.objects) extractFontsFromJSON(obj.objects);
-        });
-      };
-      extractFontsFromJSON(canvasDataToLoad.objects || []);
-
       // Use a small delay to let React settle, then load fonts, then loadFromJSON
       const loadTimer = setTimeout(async () => {
         if (disposed || !fabricCanvasRef.current) return;
 
         // Load all fonts FIRST so Fabric has correct metrics during loadFromJSON
-        if (preloadFonts.size > 0) {
-          await Promise.all(Array.from(preloadFonts).map(font => loadGoogleFont(font)));
+        try {
+          await preloadDesignFonts([page]);
+        } catch (fontErr) {
+          console.warn("[PageCanvas] Warning preloading fonts:", fontErr);
         }
         if (disposed || !fabricCanvasRef.current) return;
         
@@ -294,6 +252,16 @@ export function PageCanvas({
             });
           };
           refreshTextMetrics(canvasObjects);
+          
+          // Reactive listener: if web fonts finish downloading shortly after,
+          // refresh text metrics and re-render canvas so the style is guaranteed.
+          if (typeof document !== "undefined" && "fonts" in document) {
+            document.fonts.ready.then(() => {
+              if (disposed || !fabricCanvasRef.current) return;
+              refreshTextMetrics(fabricCanvasRef.current.getObjects());
+              fabricCanvasRef.current.requestRenderAll();
+            }).catch(() => {});
+          }
           
           // Restore canvas dimensions in case loadFromJSON overwrote them
           canvas.setDimensions({
@@ -541,7 +509,7 @@ export function PageCanvas({
         }
       });
       if (fontsToLoad.size > 0) {
-        await Promise.all(Array.from(fontsToLoad).map(font => loadGoogleFont(font)));
+        await Promise.all(Array.from(fontsToLoad).map(font => ensureFontLoaded(font)));
       }
 
       // Check aborted again after await

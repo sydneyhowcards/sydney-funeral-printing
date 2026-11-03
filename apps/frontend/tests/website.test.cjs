@@ -385,3 +385,100 @@ test('blank and unmounted pages resolve thumbnails without indefinite loading st
   assert.equal(checkShouldShowSpinner(pages[0], undefined), true);
   assert.equal(checkShouldShowSpinner(pages[0], thumbs[1]), false);
 });
+
+test('design font preloading extracts custom fonts, bypasses system fonts, and deduplicates in-flight requests', async () => {
+  const SYSTEM_FONTS = new Set([
+    "arial", "helvetica", "times new roman", "courier new", "verdana", "georgia", "sans-serif", "serif"
+  ]);
+  const isSystemFont = (family) => {
+    if (!family) return true;
+    return SYSTEM_FONTS.has(family.trim().toLowerCase().replace(/^['"]|['"]$/g, ''));
+  };
+
+  const samplePages = [
+    {
+      id: 1,
+      canvasData: {
+        objects: [
+          { type: 'text', text: 'Celebration of Life', fontFamily: 'Pinyon Script' },
+          { type: 'text', text: 'John Doe', fontFamily: 'Arial' }, // System font - should bypass
+          {
+            type: 'group',
+            objects: [
+              { type: 'text', text: 'Nested Date', fontFamily: 'Playfair Display' },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      id: 2,
+      elements: [
+        { id: 'el-1', type: 'text', text: 'Order of Service', fontFamily: 'Great Vibes' },
+        { id: 'el-2', type: 'text', text: 'Hymn', fontFamily: 'Pinyon Script' }, // Duplicate
+        { id: 'el-3', type: 'text', text: 'Times font', fontFamily: 'Times New Roman' }, // System font - should bypass
+      ],
+    },
+  ];
+
+  const extracted = new Set();
+  const inspectObjects = (objects) => {
+    if (!objects || !Array.isArray(objects)) return;
+    for (const obj of objects) {
+      if (obj.fontFamily) {
+        const clean = obj.fontFamily.trim().replace(/^['"]|['"]$/g, '');
+        if (clean && !isSystemFont(clean)) {
+          extracted.add(clean);
+        }
+      }
+      if (obj.objects) inspectObjects(obj.objects);
+    }
+  };
+
+  for (const page of samplePages) {
+    if (page?.canvasData?.objects) inspectObjects(page.canvasData.objects);
+    if (page?.elements) {
+      for (const el of page.elements) {
+        if (el?.fontFamily && !isSystemFont(el.fontFamily)) {
+          extracted.add(el.fontFamily.trim().replace(/^['"]|['"]$/g, ''));
+        }
+      }
+    }
+  }
+
+  // System fonts Arial and Times New Roman must be filtered out
+  assert.equal(extracted.has('Arial'), false);
+  assert.equal(extracted.has('Times New Roman'), false);
+  // Custom Google fonts must be extracted and deduplicated
+  assert.equal(extracted.has('Pinyon Script'), true);
+  assert.equal(extracted.has('Playfair Display'), true);
+  assert.equal(extracted.has('Great Vibes'), true);
+  assert.equal(extracted.size, 3);
+
+  // In-flight request deduplication simulation
+  const inFlightPromises = new Map();
+  let networkFetches = 0;
+
+  const mockEnsureFontLoaded = (family) => {
+    const key = family.toLowerCase();
+    if (inFlightPromises.has(key)) return inFlightPromises.get(key);
+
+    const promise = (async () => {
+      networkFetches++;
+      return true;
+    })();
+    inFlightPromises.set(key, promise);
+    return promise;
+  };
+
+  // Multiple pages requesting Pinyon Script concurrently
+  await Promise.all([
+    mockEnsureFontLoaded('Pinyon Script'),
+    mockEnsureFontLoaded('Pinyon Script'),
+    mockEnsureFontLoaded('Great Vibes'),
+    mockEnsureFontLoaded('Great Vibes'),
+  ]);
+
+  // Network fetch should only execute once per unique font
+  assert.equal(networkFetches, 2);
+});

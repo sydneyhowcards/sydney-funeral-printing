@@ -38,6 +38,7 @@ const getCategoryData = (categoryId?: string, categoryName?: string) => {
 import { addOrder } from "@/lib/orders-store";
 import { uploadMedia } from "@/lib/media-client";
 import { toast } from "react-hot-toast";
+import { preloadDesignFonts } from "@/lib/font-loader";
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -1554,36 +1555,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         // Otherwise, render from canvasData using an offscreen StaticCanvas
         if (p.canvasData) {
           try {
-            // Pre-load fonts from canvasData
-            const fonts = new Set<string>();
-            const collectFonts = (objects: any[]) => {
-              if (!objects) return;
-              objects.forEach((obj: any) => {
-                if (obj.fontFamily) fonts.add(obj.fontFamily);
-                if (obj.objects) collectFonts(obj.objects);
-              });
-            };
-            collectFonts(p.canvasData.objects || []);
-
-            // Load fonts (reuse the same link injection approach)
-            for (const fontFamily of fonts) {
-              const linkId = `google-font-${fontFamily.replace(/\s+/g, "-").toLowerCase()}`;
-              if (!document.getElementById(linkId)) {
-                const link = document.createElement("link");
-                link.id = linkId;
-                link.rel = "stylesheet";
-                link.href = `https://fonts.googleapis.com/css2?family=${fontFamily.replace(/\s+/g, "+")}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
-                document.head.appendChild(link);
-              }
-            }
-            if (fonts.size > 0) {
-              await Promise.all(
-                Array.from(fonts).map(f =>
-                  (document as any).fonts.load(`1em "${f}"`).catch(() => { })
-                )
-              );
-              await (document as any).fonts.ready;
-            }
+            // Pre-load fonts for this page
+            await preloadDesignFonts([p]);
 
             if (cancelled) break;
 
@@ -2041,6 +2014,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           });
 
           if (initializedPages.length > 0) {
+            await preloadDesignFonts(initializedPages);
             const firstPageId = initializedPages[0].id;
             setPages(initializedPages);
             setCurrentPage((prev) => (prev === 1 ? firstPageId : prev));

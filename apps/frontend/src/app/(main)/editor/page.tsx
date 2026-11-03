@@ -5,6 +5,7 @@ import { useEffect, useState, Suspense } from "react";
 import { useEditor } from "@/context/EditorContext";
 import { useSearchParams, useRouter } from "next/navigation";
 import { loadTemplate, type TemplateDesign } from "@/lib/template-storage";
+import { preloadDesignFonts } from "@/lib/font-loader";
 import { FileText, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
@@ -89,6 +90,17 @@ function EditorContent() {
           return;
         }
 
+        // Pre-load all fonts used across template pages before releasing loading screen
+        if (data.pages) {
+          try {
+            await preloadDesignFonts(data.pages);
+          } catch (fontErr) {
+            console.warn("Error preloading template fonts:", fontErr);
+          }
+        }
+
+        if (cancelled) return;
+
         setTemplate(data as TemplateDesign);
         setLoadingTemplate(false);
       } catch (err) {
@@ -102,7 +114,7 @@ function EditorContent() {
     load();
 
     return () => { cancelled = true; };
-  }, [designId]);
+  }, [designId, userDesignId]);
 
   // Loading state
   if (loadingTemplate) {

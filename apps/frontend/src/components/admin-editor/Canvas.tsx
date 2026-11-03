@@ -17,6 +17,7 @@ import React, { useState, useRef, useEffect, useCallback, forwardRef, useImperat
 import dynamic from "next/dynamic";
 import * as fabric from "fabric";
 import { jsPDF } from "jspdf";
+import { preloadDesignFonts } from "@/lib/font-loader";
 
 const JSON_KEYS = [
   'id', 'data', 'patternZoom', 'patternOffsetX', 'patternOffsetY',
@@ -26,47 +27,7 @@ const JSON_KEYS = [
 
 const preloadFonts = async (canvasData: any) => {
   if (!canvasData || !canvasData.objects) return;
-  const fontsToLoad = new Set<string>();
-  const collectFonts = (objects: any[]) => {
-    if (!objects) return;
-    objects.forEach((obj: any) => {
-      if (obj.fontFamily) fontsToLoad.add(obj.fontFamily);
-      if (obj.objects) collectFonts(obj.objects);
-    });
-  };
-  collectFonts(canvasData.objects);
-  
-  for (const font of fontsToLoad) {
-    const linkId = `google-font-${font.replace(/\s+/g, '-').toLowerCase()}`;
-    let link = document.getElementById(linkId) as HTMLLinkElement;
-    let isNew = false;
-    
-    if (!link) {
-      link = document.createElement('link');
-      link.id = linkId;
-      link.rel = 'stylesheet';
-      link.href = `https://fonts.googleapis.com/css2?family=${font.replace(/\s+/g, '+')}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
-      isNew = true;
-      document.head.appendChild(link);
-    }
-    
-    if (isNew) {
-      await new Promise((resolve) => {
-        link.onload = resolve;
-        link.onerror = resolve;
-      });
-    }
-
-    try {
-      await (document as any).fonts.load(`1em "${font}"`);
-    } catch (e) {
-      console.warn(`Failed to preload font ${font}`, e);
-    }
-  }
-  // Wait until all fonts are fully ready
-  try {
-    await (document as any).fonts.ready;
-  } catch {}
+  await preloadDesignFonts([{ canvasData }]);
 };
 
 // Preserve spatial properties on text objects after loadFromJSON
