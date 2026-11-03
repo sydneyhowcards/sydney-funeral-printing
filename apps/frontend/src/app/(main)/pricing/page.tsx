@@ -260,14 +260,23 @@ function PricingContent() {
               <Button 
                 onClick={() => {
                   if (price !== null) {
-                    setQuote({
+                    const quoteData = {
                       category: info.title,
                       categoryId: info.id,
                       pages: selection.pages,
                       qty: selection.qty,
                       price: `$${price}`
+                    };
+                    setQuote(quoteData);
+
+                    const query = new URLSearchParams({
+                      categoryId: info.id || "",
                     });
-                    router.push(`/select-design?categoryId=${info.id}`);
+                    if (selection.pages) query.set("pages", selection.pages);
+                    if (selection.qty) query.set("qty", selection.qty);
+                    query.set("price", `$${price}`);
+                    
+                    router.push(`/select-design?${query.toString()}`);
                   } else {
                     alert("Please select all options to get a quote.");
                   }

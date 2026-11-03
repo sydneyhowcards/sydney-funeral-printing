@@ -50,6 +50,20 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
   const [quote, setQuote] = useState<any>(null);
   const [isInitialized, setIsInitialized] = useState(false);
 
+  const setQuoteWithSync = useCallback((value: any) => {
+    setQuote((prev: any) => {
+      const next = typeof value === "function" ? value(prev) : value;
+      if (typeof window !== "undefined") {
+        if (next) {
+          try { sessionStorage.setItem("sfp-quote", JSON.stringify(next)); } catch (e) {}
+        } else {
+          sessionStorage.removeItem("sfp-quote");
+        }
+      }
+      return next;
+    });
+  }, []);
+
   // Hydrate from sessionStorage on mount
   useEffect(() => {
     const savedQuote = sessionStorage.getItem("sfp-quote");
@@ -144,7 +158,7 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
         unit,
         setUnit,
         quote,
-        setQuote,
+        setQuote: setQuoteWithSync,
         bleed,
         setBleed,
         isReviewMode,

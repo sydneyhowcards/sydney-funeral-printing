@@ -31,6 +31,17 @@ export const CATEGORY_CONFIGS: Record<string, CategoryEditorConfig> = {
     minPages: 4,
     pageIncrement: 4,
   },
+  "cat-174": {
+    id: "cat-174",
+    name: "Booklets",
+    canvasWidth: A5_WIDTH,
+    canvasHeight: A5_HEIGHT,
+    initialPageCount: 4,
+    canAddPages: true,
+    canDeletePages: true,
+    minPages: 4,
+    pageIncrement: 4,
+  },
   "cat-002": {
     id: "cat-002",
     name: "Folded A5 Cards",
@@ -67,7 +78,7 @@ export const CATEGORY_CONFIGS: Record<string, CategoryEditorConfig> = {
 
 export function getCategoryConfig(categoryId: string | null): CategoryEditorConfig | null {
   if (!categoryId) return null;
-  return CATEGORY_CONFIGS[categoryId] || null;
+  return CATEGORY_CONFIGS[categoryId] || (categoryId === "cat-174" ? CATEGORY_CONFIGS["cat-001"] : null);
 }
 
 export async function getCategoryConfigAsync(categoryId: string | null): Promise<CategoryEditorConfig | null> {
@@ -76,25 +87,25 @@ export async function getCategoryConfigAsync(categoryId: string | null): Promise
   try {
     const categories = await fetchCategories();
     const cat = categories.find(c => c.id === categoryId);
+    const isBooklet = categoryId === "cat-001" || categoryId === "cat-174" || (cat?.name && /booklet/i.test(cat.name));
+    const fallback = CATEGORY_CONFIGS[categoryId] || (isBooklet ? CATEGORY_CONFIGS["cat-001"] : null);
     
     if (cat && cat.editorConfig) {
-      // Merge DB config with hardcoded fallback (for fields like pageIncrement not stored in DB)
-      const fallback = CATEGORY_CONFIGS[categoryId];
       return {
         id: cat.id,
         name: cat.name,
-        canvasWidth: cat.editorConfig.canvasWidth || A5_WIDTH,
-        canvasHeight: cat.editorConfig.canvasHeight || A5_HEIGHT,
-        initialPageCount: cat.editorConfig.initialPageCount || 2,
-        canAddPages: cat.editorConfig.canAddPages ?? false,
-        canDeletePages: cat.editorConfig.canDeletePages ?? false,
-        minPages: cat.editorConfig.minPages || 2,
-        pageIncrement: fallback?.pageIncrement,
+        canvasWidth: cat.editorConfig.canvasWidth || fallback?.canvasWidth || A5_WIDTH,
+        canvasHeight: cat.editorConfig.canvasHeight || fallback?.canvasHeight || A5_HEIGHT,
+        initialPageCount: cat.editorConfig.initialPageCount || fallback?.initialPageCount || (isBooklet ? 4 : 2),
+        canAddPages: isBooklet ? true : (cat.editorConfig.canAddPages ?? fallback?.canAddPages ?? false),
+        canDeletePages: isBooklet ? true : (cat.editorConfig.canDeletePages ?? fallback?.canDeletePages ?? false),
+        minPages: cat.editorConfig.minPages || fallback?.minPages || (isBooklet ? 4 : 2),
+        pageIncrement: fallback?.pageIncrement || (isBooklet ? 4 : 1),
       };
     }
   } catch (error) {
     console.error("Failed to fetch category config:", error);
   }
   
-  return CATEGORY_CONFIGS[categoryId] || null;
+  return CATEGORY_CONFIGS[categoryId] || (categoryId === "cat-174" ? CATEGORY_CONFIGS["cat-001"] : null);
 }

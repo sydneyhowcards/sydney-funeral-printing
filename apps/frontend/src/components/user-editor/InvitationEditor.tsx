@@ -1769,9 +1769,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
       let finalPages = [...initializedPages];
 
+      const isBooklet = isBookletProduct || categoryConfig?.pageIncrement === 4 || /booklet/i.test(template?.category || initialCategory || quote?.category || "");
+
       // If loading an admin template (not a saved user design) and we have a quote or URL param specifying pages
       // Admin should not be restricted by quote when creating a template.
-      if (!isAdminMode && !(template as any).isUserDesign && categoryConfig?.canAddPages !== false) {
+      if (!isAdminMode && !(template as any).isUserDesign && (isBooklet || categoryConfig?.canAddPages !== false)) {
         let parsedPages: number | null = null;
         if (quote && quote.pages) {
           const p = parseInt(quote.pages, 10);
@@ -1782,9 +1784,18 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           const p = parseInt(params.get("pages") || "", 10);
           if (!isNaN(p) && p > 0) parsedPages = p;
         }
+        if (!parsedPages && typeof window !== "undefined") {
+          try {
+            const raw = sessionStorage.getItem("sfp-quote");
+            if (raw) {
+              const q = JSON.parse(raw);
+              const p = parseInt(q.pages || "", 10);
+              if (!isNaN(p) && p > 0) parsedPages = p;
+            }
+          } catch (e) {}
+        }
 
         if (parsedPages && parsedPages > 0 && parsedPages !== finalPages.length) {
-          const isBooklet = isBookletProduct || categoryConfig?.pageIncrement === 4;
 
           if (parsedPages > finalPages.length) {
             const extraCount = parsedPages - finalPages.length;
@@ -1904,23 +1915,32 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         }
 
         let initialPages = categoryConfig.initialPageCount;
+        const isBlankBooklet = isBookletProduct || categoryConfig?.pageIncrement === 4 || /booklet/i.test(initialCategory || quote?.category || "");
         
         // Only allow overriding pages if the category allows adding/removing pages
-        if (categoryConfig.canAddPages !== false) {
+        if (isBlankBooklet || categoryConfig.canAddPages !== false) {
+          let parsedPages: number | null = null;
           if (quote && quote.pages) {
-            const parsedPages = parseInt(quote.pages, 10);
-            if (!isNaN(parsedPages) && parsedPages > 0) {
-              initialPages = Math.max(categoryConfig.minPages, parsedPages);
-            }
-          } else if (typeof window !== "undefined") {
+            const p = parseInt(quote.pages, 10);
+            if (!isNaN(p) && p > 0) parsedPages = p;
+          }
+          if (!parsedPages && typeof window !== "undefined") {
             const urlParams = new URLSearchParams(window.location.search);
-            const pagesParam = urlParams.get("pages");
-            if (pagesParam) {
-              const parsedPages = parseInt(pagesParam, 10);
-              if (!isNaN(parsedPages) && parsedPages > 0) {
-                initialPages = Math.max(categoryConfig.minPages, parsedPages);
+            const p = parseInt(urlParams.get("pages") || "", 10);
+            if (!isNaN(p) && p > 0) parsedPages = p;
+          }
+          if (!parsedPages && typeof window !== "undefined") {
+            try {
+              const raw = sessionStorage.getItem("sfp-quote");
+              if (raw) {
+                const q = JSON.parse(raw);
+                const p = parseInt(q.pages || "", 10);
+                if (!isNaN(p) && p > 0) parsedPages = p;
               }
-            }
+            } catch (e) {}
+          }
+          if (parsedPages && parsedPages > 0) {
+            initialPages = Math.max(categoryConfig.minPages, parsedPages);
           }
         }
 

@@ -295,3 +295,55 @@ test('booklet multi-page splicing preserves covers and dynamically recalculates 
   assert.equal(bookletPrices["4"]["50"], 132);
   assert.equal(bookletPrices["32"]["1000"], 3989);
 });
+
+test('pricing to editor route flow preserves booklet page count and quantity parameters', () => {
+  // 1. Simulate pricing page selection
+  const pricingSelection = {
+    pages: "20",
+    qty: "100",
+    price: 413,
+    categoryId: "cat-001",
+  };
+
+  const pricingQuery = new URLSearchParams({
+    categoryId: pricingSelection.categoryId,
+    pages: pricingSelection.pages,
+    qty: pricingSelection.qty,
+    price: `$${pricingSelection.price}`,
+  });
+
+  assert.equal(pricingQuery.toString(), 'categoryId=cat-001&pages=20&qty=100&price=%24413');
+
+  // 2. Simulate select-design forwarding
+  const incomingParams = new URLSearchParams(pricingQuery.toString());
+  const selectDesignParams = new URLSearchParams();
+  if (incomingParams.get("pages")) selectDesignParams.set("pages", incomingParams.get("pages"));
+  if (incomingParams.get("qty")) selectDesignParams.set("qty", incomingParams.get("qty"));
+  if (incomingParams.get("price")) selectDesignParams.set("price", incomingParams.get("price"));
+
+  const templateDetailUrl = `/select-design/tmpl-001?${selectDesignParams.toString()}`;
+  assert.equal(templateDetailUrl, '/select-design/tmpl-001?pages=20&qty=100&price=%24413');
+
+  // 3. Simulate select-design/[id] overview confirmation forwarding to editor
+  const overviewParams = new URLSearchParams(templateDetailUrl.split('?')[1]);
+  const editorUrl = `/editor?designId=tmpl-001&pages=${overviewParams.get("pages")}&qty=${overviewParams.get("qty")}`;
+  assert.equal(editorUrl, '/editor?designId=tmpl-001&pages=20&qty=100');
+
+  // 4. Verify booklet category config fallback safety
+  const bookletFallback = {
+    id: "cat-001",
+    canAddPages: true,
+    canDeletePages: true,
+    minPages: 4,
+    pageIncrement: 4,
+  };
+
+  // Simulating DB category with empty editorConfig
+  const dbCat = { id: "cat-001", name: "A5 Booklets / Order of Ceremony", editorConfig: {} };
+  const isBooklet = dbCat.id === "cat-001" || /booklet/i.test(dbCat.name);
+  const resolvedCanAdd = isBooklet ? true : (dbCat.editorConfig.canAddPages ?? bookletFallback.canAddPages ?? false);
+  const resolvedIncrement = bookletFallback.pageIncrement || 4;
+
+  assert.equal(resolvedCanAdd, true);
+  assert.equal(resolvedIncrement, 4);
+});

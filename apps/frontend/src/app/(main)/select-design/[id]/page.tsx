@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useEditor } from "@/context/EditorContext";
-import { useRouter, useParams } from "next/navigation";
+import { useRouter, useParams, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ChevronRight } from "lucide-react";
@@ -14,17 +14,21 @@ import { loadTemplate, TemplateDesign } from "@/lib/template-storage";
 
 export default function DesignOverviewPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { quote, setQuote, setCurrentStep, resetEditor } = useEditor();
   
   const id = params.id as string;
+  const urlPages = searchParams.get("pages");
+  const urlQty = searchParams.get("qty");
+  const urlPrice = searchParams.get("price");
   
   const [template, setTemplate] = useState<TemplateDesign | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const [qty, setQty] = useState(quote?.qty || "50");
-  const [pages, setPages] = useState(quote?.pages || "4");
-  const [price, setPrice] = useState(quote?.price || "$0.00");
+  const [qty, setQty] = useState(urlQty || quote?.qty || "50");
+  const [pages, setPages] = useState(urlPages || quote?.pages || "4");
+  const [price, setPrice] = useState(urlPrice || quote?.price || "$0.00");
   const [pricingData, setPricingData] = useState<any>(null);
 
   useEffect(() => {
@@ -43,7 +47,7 @@ export default function DesignOverviewPage() {
       if (data) {
         const catStr = (data.category || "").toLowerCase();
         const defaultPages = catStr.includes("flat") || catStr.includes("folded") ? "2" : "4";
-        if (!quote?.pages) {
+        if (!quote?.pages && !urlPages) {
           setPages(defaultPages);
         }
       }
@@ -51,17 +55,18 @@ export default function DesignOverviewPage() {
       setLoading(false);
     };
     init();
-  }, [id, quote]);
+  }, [id, quote, urlPages]);
 
   useEffect(() => {
-    if (quote) {
-      setQty(quote.qty);
-      setPrice(quote.price);
-      const catStr = (quote.category || "").toLowerCase();
-      const defaultPages = catStr.includes("flat") || catStr.includes("folded") ? "2" : "4";
-      setPages(quote.pages || defaultPages);
-    }
-  }, [quote]);
+    if (urlPages) setPages(urlPages);
+    else if (quote?.pages) setPages(quote.pages);
+
+    if (urlQty) setQty(urlQty);
+    else if (quote?.qty) setQty(quote.qty);
+
+    if (urlPrice) setPrice(urlPrice);
+    else if (quote?.price) setPrice(quote.price);
+  }, [urlPages, urlQty, urlPrice, quote]);
 
   useEffect(() => {
     if (template && (price === "$0.00" || !price)) {

@@ -20,7 +20,7 @@ const ITEMS_PER_PAGE = 6;
 
 function SelectDesignContent() {
   const router = useRouter();
-  const { resetEditor } = useEditor();
+  const { resetEditor, quote } = useEditor();
   const searchParams = useSearchParams();
   const categoryId = searchParams.get("categoryId") || undefined;
   const urlCategoryName = searchParams.get("category") || undefined;
@@ -46,7 +46,15 @@ function SelectDesignContent() {
   }, [categoryId]);
 
   const handleSelect = (id: string) => {
-    router.push(`/select-design/${id}`);
+    const qPages = searchParams.get("pages") || quote?.pages;
+    const qQty = searchParams.get("qty") || quote?.qty;
+    const qPrice = searchParams.get("price") || quote?.price;
+    const query = new URLSearchParams();
+    if (qPages) query.set("pages", qPages);
+    if (qQty) query.set("qty", qQty);
+    if (qPrice) query.set("price", qPrice);
+    const qs = query.toString();
+    router.push(`/select-design/${id}${qs ? `?${qs}` : ''}`);
   };
 
   const totalPages = Math.ceil(templates.length / ITEMS_PER_PAGE);
@@ -90,7 +98,15 @@ function SelectDesignContent() {
                 <Button 
                   onClick={() => {
                     resetEditor();
-                    router.push(`/editor?categoryId=${categoryId}${categoryName ? `&category=${encodeURIComponent(categoryName)}` : ''}`);
+                    const qPages = searchParams.get("pages") || quote?.pages;
+                    const qQty = searchParams.get("qty") || quote?.qty;
+                    const qPrice = searchParams.get("price") || quote?.price;
+                    const query = new URLSearchParams({ categoryId: categoryId || "" });
+                    if (categoryName) query.set("category", categoryName);
+                    if (qPages) query.set("pages", qPages);
+                    if (qQty) query.set("qty", qQty);
+                    if (qPrice) query.set("price", qPrice);
+                    router.push(`/editor?${query.toString()}`);
                   }} 
                   className="bg-[#1C75BC] hover:bg-[#165a8f] text-white font-bold"
                 >
