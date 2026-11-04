@@ -6,6 +6,7 @@ export type IVerifyEmail = {
 export type ILoginData = {
   email: string;
   password: string;
+  portal?: 'admin' | 'user';
 };
 
 export type IAuthResetPassword = {

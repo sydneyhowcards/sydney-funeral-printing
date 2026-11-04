@@ -22,6 +22,7 @@ const createLoginZodSchema = z.object({
       .string({ required_error: 'Password is required' })
       .min(1)
       .max(72),
+    portal: z.enum(['admin', 'user']).optional(),
   }),
 });
 

@@ -13,7 +13,7 @@ export interface AdminUser {
 
 // Helper to get auth token
 const getAuthHeaders = () => {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('sfp-access-token') : '';
+  const token = typeof window !== 'undefined' ? (localStorage.getItem('sfp-admin-access-token') || localStorage.getItem('sfp-access-token')) : '';
   return {
     'Content-Type': 'application/json',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {})

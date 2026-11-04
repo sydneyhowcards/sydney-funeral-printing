@@ -28,7 +28,7 @@ export function AdminLoginForm({
   ...props
 }: React.ComponentProps<"form">) {
   const router = useRouter()
-  const { login: authLogin } = useAuth()
+  const { adminLogin } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
@@ -44,7 +44,7 @@ export function AdminLoginForm({
       const res = await fetch(`${apiUrl}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, portal: "admin" }),
       })
       const data = await res.json()
 
@@ -64,7 +64,7 @@ export function AdminLoginForm({
         const frontendRole = decoded.role === "SUPER_ADMIN" ? "Super Admin" : decoded.role === "EDITOR" ? "Editor" : "Admin"
 
         // Save tokens and update auth context
-        authLogin(token, data.data.refreshToken)
+        adminLogin(token, data.data.refreshToken)
 
         // Update the mocked store so the rest of the frontend knows who is logged in
         updateCurrentAdmin({

@@ -135,6 +135,54 @@ test('successful login includes the current session version', async t => {
   );
 });
 
+test('login portal segregation blocks admin from user portal and user from admin portal', async t => {
+  // 1. Admin trying to log in on user portal -> reject
+  t.mock.method(User, 'findOne', () =>
+    select({ ...user, role: 'ADMIN', password: 'hash' }),
+  );
+  t.mock.method(User, 'isMatchPassword', async () => true);
+  await assert.rejects(
+    AuthService.loginUserFromDB({
+      email: user.email,
+      password: 'valid',
+      portal: 'user',
+    }),
+    /Admin accounts must sign in via the admin login portal/,
+  );
+
+  // 2. Regular user trying to log in on admin portal -> reject
+  t.mock.method(User, 'findOne', () =>
+    select({ ...user, role: 'USER', password: 'hash' }),
+  );
+  await assert.rejects(
+    AuthService.loginUserFromDB({
+      email: user.email,
+      password: 'valid',
+      portal: 'admin',
+    }),
+    /Unauthorized. Only admins can access this portal/,
+  );
+
+  // 3. User on user portal -> allowed
+  const userResult = await AuthService.loginUserFromDB({
+    email: user.email,
+    password: 'valid',
+    portal: 'user',
+  });
+  assert.equal(typeof userResult.accessToken, 'string');
+
+  // 4. Admin on admin portal -> allowed
+  t.mock.method(User, 'findOne', () =>
+    select({ ...user, role: 'ADMIN', password: 'hash' }),
+  );
+  const adminResult = await AuthService.loginUserFromDB({
+    email: user.email,
+    password: 'valid',
+    portal: 'admin',
+  });
+  assert.equal(typeof adminResult.accessToken, 'string');
+});
+
 test('profile update strips role, verification, password and update operators', async t => {
   t.mock.method(User, 'isExistUserById', async () => user);
   const update = t.mock.method(User, 'findOneAndUpdate', async () => ({

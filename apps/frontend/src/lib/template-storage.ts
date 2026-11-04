@@ -76,7 +76,7 @@ import { API_URL } from "./api-url";
 const getAuthHeaders = (): Record<string, string> => {
   const token =
     typeof window !== "undefined"
-      ? localStorage.getItem("sfp-access-token")
+      ? (localStorage.getItem("sfp-admin-access-token") || localStorage.getItem("sfp-access-token"))
       : null;
   return {
     "Content-Type": "application/json",

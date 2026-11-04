@@ -97,7 +97,7 @@ export default function Home() {
       const res = await fetch(`${getApiUrl()}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+        body: JSON.stringify({ email: loginEmail, password: loginPassword, portal: "user" }),
       });
       const data = await res.json();
 
@@ -119,7 +119,16 @@ export default function Home() {
         throw new Error(data.message || "Login failed");
       }
 
-      if (data.success && data.data) {
+      if (data.success && data.data?.accessToken) {
+        try {
+          const decoded = JSON.parse(atob(data.data.accessToken.split(".")[1]));
+          if (decoded && decoded.role !== "USER") {
+            throw new Error("Admin accounts cannot log in here. Please use the Admin Login Portal (/admin/login).");
+          }
+        } catch (e: any) {
+          if (e.message.includes("Admin accounts")) throw e;
+        }
+
         login(data.data.accessToken, data.data.refreshToken);
         // stay on same page
       } else {
@@ -358,7 +367,16 @@ export default function Home() {
                             className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
                           />
                         </div>
-                        {loginError && <p className="text-xs text-red-500 font-semibold text-center">{loginError}</p>}
+                        {loginError && (
+                          <div className="text-xs text-red-500 font-semibold text-center space-y-1">
+                            <p>{loginError}</p>
+                            {(loginError.includes("admin") || loginError.includes("Admin")) && (
+                              <a href="/admin/login" className="text-[#1C75BC] underline font-bold block">
+                                Go to Admin Login &rarr;
+                              </a>
+                            )}
+                          </div>
+                        )}
                         <div className="flex items-center justify-between pt-2">
                           <Button disabled={loading} type="submit" className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white px-8 font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
                             {loading ? "..." : "Login"}

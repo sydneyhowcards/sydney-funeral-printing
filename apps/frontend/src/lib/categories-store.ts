@@ -29,7 +29,7 @@ export const SLUG_TO_ID: Record<string, string> = {
 };
 
 const getAuthHeaders = () => {
-  const token = typeof window !== "undefined" ? localStorage.getItem("sfp-access-token") : "";
+  const token = typeof window !== "undefined" ? (localStorage.getItem("sfp-admin-access-token") || localStorage.getItem("sfp-access-token")) : "";
   return {
     "Content-Type": "application/json",
     Authorization: token ? `Bearer ${token}` : "",

@@ -19,7 +19,7 @@ import generateOTP from '../../../util/generateOTP';
 import { ResetToken } from '../resetToken/resetToken.model';
 import { User } from '../user/user.model';
 
-const loginUserFromDB = async ({ email, password }: ILoginData) => {
+const loginUserFromDB = async ({ email, password, portal }: ILoginData) => {
   const user = await User.findOne({ email }).select('+password');
   if (
     !user ||
@@ -35,6 +35,18 @@ const loginUserFromDB = async ({ email, password }: ILoginData) => {
     throw new ApiError(
       StatusCodes.FORBIDDEN,
       'Please verify an active account before signing in',
+    );
+  }
+  if (portal === 'user' && user.role !== 'USER') {
+    throw new ApiError(
+      StatusCodes.FORBIDDEN,
+      'Admin accounts must sign in via the admin login portal',
+    );
+  }
+  if (portal === 'admin' && user.role === 'USER') {
+    throw new ApiError(
+      StatusCodes.FORBIDDEN,
+      'Unauthorized. Only admins can access this portal',
     );
   }
   const payload = {

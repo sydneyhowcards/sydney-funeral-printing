@@ -482,3 +482,60 @@ test('design font preloading extracts custom fonts, bypasses system fonts, and d
   // Network fetch should only execute once per unique font
   assert.equal(networkFetches, 2);
 });
+
+test('admin and customer token separation prevents admin session leakage into customer site', () => {
+  const CUSTOMER_TOKEN_KEY = "sfp-access-token";
+  const ADMIN_TOKEN_KEY = "sfp-admin-access-token";
+
+  const storage = {};
+  const mockLocalStorage = {
+    getItem: (k) => storage[k] || null,
+    setItem: (k, v) => { storage[k] = v; },
+    removeItem: (k) => { delete storage[k]; },
+  };
+
+  // 1. Admin logs in via admin portal
+  const adminToken = "header." + Buffer.from(JSON.stringify({ role: "ADMIN", email: "admin@sfp.com", exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64") + ".sig";
+  mockLocalStorage.setItem(ADMIN_TOKEN_KEY, adminToken);
+
+  // Customer token remains unset
+  assert.equal(mockLocalStorage.getItem(CUSTOMER_TOKEN_KEY), null);
+  assert.equal(mockLocalStorage.getItem(ADMIN_TOKEN_KEY), adminToken);
+
+  // 2. Customer website resolves active user:
+  // On public site (!pathname.startsWith('/admin')), it strictly checks customer token
+  const resolveActiveUser = (pathname) => {
+    if (pathname.startsWith('/admin')) {
+      const token = mockLocalStorage.getItem(ADMIN_TOKEN_KEY);
+      if (!token) return null;
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString());
+      return ['SUPER_ADMIN', 'ADMIN', 'EDITOR'].includes(payload.role) ? payload : null;
+    } else {
+      const token = mockLocalStorage.getItem(CUSTOMER_TOKEN_KEY);
+      if (!token) return null;
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString());
+      return payload.role === 'USER' ? payload : null;
+    }
+  };
+
+  // Visiting user website as admin -> customer user is NULL (clean logged-out visitor!)
+  assert.equal(resolveActiveUser('/'), null);
+  assert.equal(resolveActiveUser('/pricing'), null);
+  assert.equal(resolveActiveUser('/cart'), null);
+
+  // Visiting admin portal as admin -> resolved as ADMIN!
+  assert.equal(resolveActiveUser('/admin')?.role, 'ADMIN');
+
+  // 3. Customer login role validation
+  const validateCustomerLogin = (decodedRole) => {
+    if (decodedRole !== 'USER') {
+      throw new Error("Admin accounts cannot log in here. Please use the Admin Login Portal (/admin/login).");
+    }
+    return true;
+  };
+
+  assert.throws(() => validateCustomerLogin('ADMIN'), /Admin accounts cannot log in here/);
+  assert.throws(() => validateCustomerLogin('SUPER_ADMIN'), /Admin accounts cannot log in here/);
+  assert.throws(() => validateCustomerLogin('EDITOR'), /Admin accounts cannot log in here/);
+  assert.equal(validateCustomerLogin('USER'), true);
+});

@@ -9,7 +9,7 @@ export async function getArtworkContent(): Promise<ArtworkContent> {
   return result.data;
 }
 export async function saveArtworkContent(content: ArtworkContent): Promise<ArtworkContent> {
-  const token = localStorage.getItem('sfp-access-token');
+  const token = localStorage.getItem('sfp-admin-access-token') || localStorage.getItem('sfp-access-token');
   const res = await fetch(`${API_URL}/website-content/artwork`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token || ''}` }, body: JSON.stringify(content) });
   const result = await handleApiResponse(res);
   if (!res.ok || !result.success) throw new Error(result.message || 'Could not save website content');

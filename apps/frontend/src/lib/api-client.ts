@@ -6,12 +6,13 @@ export const handleApiResponse = async (res: Response) => {
     (json.errorMessages && json.errorMessages.some((err: any) => err.message.toLowerCase().includes("session has expired")))
   ) {
     if (typeof window !== "undefined") {
-      localStorage.removeItem("sfp-access-token");
-      localStorage.removeItem("sfp-refresh-token");
-
       if (window.location.pathname.startsWith('/admin')) {
+        localStorage.removeItem("sfp-admin-access-token");
+        localStorage.removeItem("sfp-admin-refresh-token");
         window.location.href = '/admin/login';
       } else {
+        localStorage.removeItem("sfp-access-token");
+        localStorage.removeItem("sfp-refresh-token");
         window.location.href = '/login';
       }
     }

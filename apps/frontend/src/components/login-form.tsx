@@ -34,7 +34,7 @@ export function LoginForm({
       const res = await fetch(`${getApiUrl()}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, portal: "user" }),
       })
       const data = await res.json()
 
@@ -60,7 +60,16 @@ export function LoginForm({
         throw new Error(data.message || "Login failed")
       }
 
-      if (data.success && data.data) {
+      if (data.success && data.data?.accessToken) {
+        try {
+          const decoded = JSON.parse(atob(data.data.accessToken.split(".")[1]));
+          if (decoded && decoded.role !== "USER") {
+            throw new Error("Admin accounts cannot log in here. Please use the Admin Login Portal (/admin/login).");
+          }
+        } catch (e: any) {
+          if (e.message.includes("Admin accounts")) throw e;
+        }
+
         login(data.data.accessToken, data.data.refreshToken)
         router.push("/")
       } else {
@@ -86,6 +95,11 @@ export function LoginForm({
         {error && (
           <div className="bg-red-50 text-red-500 p-3 rounded-md text-sm text-center">
             {error}
+            {error.includes("admin") || error.includes("Admin") ? (
+              <a href="/admin/login" className="underline font-bold block mt-1.5 text-[#1C75BC]">
+                Go to Admin Login &rarr;
+              </a>
+            ) : null}
           </div>
         )}
 

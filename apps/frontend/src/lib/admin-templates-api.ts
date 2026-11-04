@@ -6,7 +6,7 @@ export type TemplateList = { items: TemplateIndexItem[]; total: number; counts: 
 export type CategoryAudit = { id: string; title: string; category?: string; categoryId?: string; suggestedCategoryId?: string };
 export type PersonalTemplateSource = { _id: string; title: string; category?: string; categoryId?: string };
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const token = localStorage.getItem('sfp-access-token');
+  const token = localStorage.getItem('sfp-admin-access-token') || localStorage.getItem('sfp-access-token');
   const response = await fetch(`${API_URL}/templates${path}`, { method, cache: 'no-store', headers: { Authorization: `Bearer ${token || ''}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const result = await response.json();
   if (!response.ok || !result.success) throw new Error(result.message || 'Template request failed');
