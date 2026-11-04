@@ -18,6 +18,7 @@ import dynamic from "next/dynamic";
 import * as fabric from "fabric";
 import { jsPDF } from "jspdf";
 import { preloadDesignFonts } from "@/lib/font-loader";
+import { drawPrintCropMarks } from "@/lib/pdf-helpers";
 
 const JSON_KEYS = [
   'id', 'data', 'patternZoom', 'patternOffsetX', 'patternOffsetY',
@@ -984,30 +985,8 @@ export const Canvas = forwardRef<
 
         pdf.addImage(dataUrl, "PNG", 0, 0, pdfPageWidthMm, pdfPageHeightMm);
 
-        // Add Crop Marks at Trim Corners (White corner marks as requested)
-        if (bleed > 0) {
-          pdf.setDrawColor(255, 255, 255);
-          pdf.setLineWidth(0.3); // Thinner line for precision (~0.85pt)
-          
-          const markLen = 4; // 4mm mark length
-          const gap = 1; // 1mm gap from trim line to mark to avoid touching the design
-
-          // Top Left
-          pdf.line(bleed, bleed - gap - markLen, bleed, bleed - gap);
-          pdf.line(bleed - gap - markLen, bleed, bleed - gap, bleed);
-
-          // Top Right
-          pdf.line(pdfPageWidthMm - bleed, bleed - gap - markLen, pdfPageWidthMm - bleed, bleed - gap);
-          pdf.line(pdfPageWidthMm - bleed + gap + markLen, bleed, pdfPageWidthMm - bleed + gap, bleed);
-
-          // Bottom Left
-          pdf.line(bleed, pdfPageHeightMm - bleed + gap + markLen, bleed, pdfPageHeightMm - bleed + gap);
-          pdf.line(bleed - gap - markLen, pdfPageHeightMm - bleed, bleed - gap, pdfPageHeightMm - bleed);
-
-          // Bottom Right
-          pdf.line(pdfPageWidthMm - bleed, pdfPageHeightMm - bleed + gap + markLen, pdfPageWidthMm - bleed, pdfPageHeightMm - bleed + gap);
-          pdf.line(pdfPageWidthMm - bleed + gap + markLen, pdfPageHeightMm - bleed, pdfPageWidthMm - bleed + gap, pdfPageHeightMm - bleed);
-        }
+        // Add Crop Marks at Trim Corners (Fine black line over wider white backing)
+        drawPrintCropMarks(pdf, pdfPageWidthMm, pdfPageHeightMm, bleed);
 
         // Restore visibility and selection
         bleedGuides.forEach(o => o.set('visible', true));

@@ -125,3 +125,68 @@ export function generatePdfThumbnailBlob(
     }, "image/png");
   });
 }
+
+export interface CropMarkOptions {
+  gapMm?: number;
+  markLenMm?: number;
+  whiteLineWidthMm?: number;
+  blackLineWidthMm?: number;
+}
+
+/**
+ * Draws print-ready crop marks at trim corners with a fine black line over a slightly wider white backing line.
+ * This guarantees sharp visibility against any background color (dark, light, or photo bleed).
+ */
+export function drawPrintCropMarks(
+  pdf: any,
+  fullWidthMm: number,
+  fullHeightMm: number,
+  bleedMm: number,
+  options?: CropMarkOptions,
+): void {
+  if (!bleedMm || bleedMm <= 0) return;
+
+  const gap = options?.gapMm ?? 2.5;
+  const markLen = options?.markLenMm ?? 4.5;
+  const whiteWidth = options?.whiteLineWidthMm ?? 0.55;
+  const blackWidth = options?.blackLineWidthMm ?? 0.18;
+
+  const left = bleedMm;
+  const right = fullWidthMm - bleedMm;
+  const top = bleedMm;
+  const bottom = fullHeightMm - bleedMm;
+
+  // The 8 crop mark line segments at the 4 trim corners:
+  const segments: Array<[number, number, number, number]> = [
+    // Top-Left (vertical, horizontal)
+    [left, top - gap - markLen, left, top - gap],
+    [left - gap - markLen, top, left - gap, top],
+
+    // Top-Right (vertical, horizontal)
+    [right, top - gap - markLen, right, top - gap],
+    [right + gap, top, right + gap + markLen, top],
+
+    // Bottom-Left (vertical, horizontal)
+    [left, bottom + gap, left, bottom + gap + markLen],
+    [left - gap - markLen, bottom, left - gap, bottom],
+
+    // Bottom-Right (vertical, horizontal)
+    [right, bottom + gap, right, bottom + gap + markLen],
+    [right + gap, bottom, right + gap + markLen, bottom],
+  ];
+
+  // Pass 1: Slightly wider white line behind the fine black line
+  pdf.setDrawColor(255, 255, 255);
+  pdf.setLineWidth(whiteWidth);
+  for (const [x1, y1, x2, y2] of segments) {
+    pdf.line(x1, y1, x2, y2);
+  }
+
+  // Pass 2: Fine black line on top of the white backing
+  pdf.setDrawColor(0, 0, 0);
+  pdf.setLineWidth(blackWidth);
+  for (const [x1, y1, x2, y2] of segments) {
+    pdf.line(x1, y1, x2, y2);
+  }
+}
+

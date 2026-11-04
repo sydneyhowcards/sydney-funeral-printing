@@ -39,6 +39,7 @@ import { addOrder } from "@/lib/orders-store";
 import { uploadMedia } from "@/lib/media-client";
 import { toast } from "react-hot-toast";
 import { preloadDesignFonts } from "@/lib/font-loader";
+import { drawPrintCropMarks } from "@/lib/pdf-helpers";
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -2581,30 +2582,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             pFullHeightMm,
           );
 
-          // Add Crop Marks at Trim Corners (White corner marks as requested)
-          if (bleedMm > 0) {
-            doc.setDrawColor(255, 255, 255);
-            doc.setLineWidth(0.3); // Thinner line for precision (~0.85pt)
-
-            const markLen = 4; // 4mm mark length
-            const gap = 1; // 1mm gap from trim line to mark to avoid touching the design
-
-            // Top Left
-            doc.line(bleedMm, bleedMm - gap - markLen, bleedMm, bleedMm - gap);
-            doc.line(bleedMm - gap - markLen, bleedMm, bleedMm - gap, bleedMm);
-
-            // Top Right
-            doc.line(pFullWidthMm - bleedMm, bleedMm - gap - markLen, pFullWidthMm - bleedMm, bleedMm - gap);
-            doc.line(pFullWidthMm - bleedMm + gap + markLen, bleedMm, pFullWidthMm - bleedMm + gap, bleedMm);
-
-            // Bottom Left
-            doc.line(bleedMm, pFullHeightMm - bleedMm + gap + markLen, bleedMm, pFullHeightMm - bleedMm + gap);
-            doc.line(bleedMm - gap - markLen, pFullHeightMm - bleedMm, bleedMm - gap, pFullHeightMm - bleedMm);
-
-            // Bottom Right
-            doc.line(pFullWidthMm - bleedMm, pFullHeightMm - bleedMm + gap + markLen, pFullWidthMm - bleedMm, pFullHeightMm - bleedMm + gap);
-            doc.line(pFullWidthMm - bleedMm + gap + markLen, pFullHeightMm - bleedMm, pFullWidthMm - bleedMm + gap, pFullHeightMm - bleedMm);
-          }
+          // Add Crop Marks at Trim Corners (Fine black line over wider white backing)
+          drawPrintCropMarks(doc, pFullWidthMm, pFullHeightMm, bleedMm);
         }
       }
 

@@ -16,6 +16,7 @@ for (const extension of ['.ts', '.tsx']) require.extensions[extension] = (module
   module._compile(result.outputText, filename);
 };
 const { NUDGE_PT, pageLabel, textPreviewColor, previewRatio, clampPanel } = require('../src/lib/website-editor');
+const { drawPrintCropMarks } = require('../src/lib/pdf-helpers');
 const { captureCanvas, reorderSelection, nudgeSelection } = require('../src/lib/editor-canvas');
 
 test('arrow nudge represents exactly half a millimetre at every zoom', async () => {
@@ -567,4 +568,52 @@ test('editor photo sources include Google Drive alongside device, gallery, faceb
     'utf8',
   );
   assert.ok(pickerFile.includes("provider === 'google' ? 'Google Drive'"));
+});
+
+test('drawPrintCropMarks draws two-tone contrast crop marks with increased corner gap', () => {
+  const calls = {
+    drawColors: [],
+    lineWidths: [],
+    lines: [],
+  };
+
+  const mockPdf = {
+    setDrawColor: (r, g, b) => calls.drawColors.push([r, g, b]),
+    setLineWidth: (w) => calls.lineWidths.push(w),
+    line: (x1, y1, x2, y2) => calls.lines.push([x1, y1, x2, y2]),
+  };
+
+  // Zero bleed -> draws nothing
+  drawPrintCropMarks(mockPdf, 210, 297, 0);
+  assert.equal(calls.lines.length, 0);
+
+  // Negative bleed -> draws nothing
+  drawPrintCropMarks(mockPdf, 210, 297, -1);
+  assert.equal(calls.lines.length, 0);
+
+  // Standard 5mm bleed
+  drawPrintCropMarks(mockPdf, 210, 297, 5);
+
+  // 16 lines total: 8 white backing lines + 8 fine black lines
+  assert.equal(calls.lines.length, 16);
+
+  // Pass 1: White backing lines
+  assert.deepEqual(calls.drawColors[0], [255, 255, 255]);
+  assert.equal(calls.lineWidths[0], 0.55);
+
+  // Pass 2: Fine black foreground lines
+  assert.deepEqual(calls.drawColors[1], [0, 0, 0]);
+  assert.equal(calls.lineWidths[1], 0.18);
+
+  // Top-left corner lines check:
+  // Bleed = 5, gap = 2.5, markLen = 4.5
+  // Top-left vertical: x=5, y from -2 to 2.5 (gap = 2.5mm from trim y=5)
+  assert.deepEqual(calls.lines[0], [5, -2, 5, 2.5]);
+  // Top-left horizontal: y=5, x from -2 to 2.5 (gap = 2.5mm from trim x=5)
+  assert.deepEqual(calls.lines[1], [-2, 5, 2.5, 5]);
+
+  // Both passes share the exact same 8 line segments for alignment
+  for (let i = 0; i < 8; i++) {
+    assert.deepEqual(calls.lines[i], calls.lines[i + 8]);
+  }
 });
