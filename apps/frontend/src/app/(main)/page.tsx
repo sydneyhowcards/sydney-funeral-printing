@@ -224,7 +224,6 @@ export default function Home() {
                   </div>
                 </div>
               </Link>
-              {category.description && <p className="mt-4 text-center text-[#1C75BC] whitespace-pre-line">{category.description}</p>}
               <Button
                 asChild
                 className="mt-6 bg-gradient-to-r from-[#4A86E8] to-[#1C75BC] hover:from-[#3b6dc2] hover:to-[#155a8f] text-white rounded-full px-10 py-6 flex items-center gap-2 font-bold shadow-lg shadow-blue-500/20 transition-all duration-300 transform group-hover:scale-105"
