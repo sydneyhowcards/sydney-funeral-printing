@@ -3080,15 +3080,17 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         <div className="max-w-[1400px] mx-auto flex items-center justify-between">
 
           {/* LEFT AREA: Previous button for Editor */}
-          <div className="w-[120px] sm:w-[150px] flex-shrink-0 flex items-center">
+          <div className="w-[120px] sm:w-[170px] flex-shrink-0 flex items-center">
             {currentStep === 2 && !isReviewMode && (
               <Button
                 disabled={currentPageIndex <= 0}
                 onClick={() => handlePageChange(pages[currentPageIndex - 1].id)}
                 variant="outline"
                 className="border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
+                title="Previous Page"
+                aria-label="Previous Page"
               >
-                <ChevronLeft className="w-4 h-4" /> <span className="hidden sm:inline">Previous</span>
+                <ChevronLeft className="w-4 h-4" /> <span className="hidden sm:inline">Previous Page</span>
               </Button>
             )}
           </div>
@@ -3176,8 +3178,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 <Button
                   onClick={() => handlePageChange(pages[currentPageIndex + 1].id)}
                   className="bg-[#1C75BC] hover:bg-[#15609c] text-white flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
+                  title="Next Page"
+                  aria-label="Next Page"
                 >
-                  <span className="hidden sm:inline">Next</span> <ChevronRight className="w-4 h-4" />
+                  <span className="hidden sm:inline">Next Page</span> <ChevronRight className="w-4 h-4" />
                 </Button>
               ) : (
                 <Button

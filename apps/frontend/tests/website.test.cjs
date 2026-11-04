@@ -617,3 +617,20 @@ test('drawPrintCropMarks draws two-tone contrast crop marks with increased corne
     assert.deepEqual(calls.lines[i], calls.lines[i + 8]);
   }
 });
+
+test('artwork editor top navigation buttons say Previous Page and Next Page', () => {
+  const editorFile = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../src/components/user-editor/InvitationEditor.tsx',
+    ),
+    'utf8',
+  );
+
+  assert.ok(editorFile.includes('<span className="hidden sm:inline">Previous Page</span>'));
+  assert.ok(editorFile.includes('<span className="hidden sm:inline">Next Page</span>'));
+  assert.ok(editorFile.includes('title="Previous Page"'));
+  assert.ok(editorFile.includes('title="Next Page"'));
+  assert.ok(editorFile.includes('aria-label="Previous Page"'));
+  assert.ok(editorFile.includes('aria-label="Next Page"'));
+});
