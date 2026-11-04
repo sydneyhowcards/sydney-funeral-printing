@@ -53,7 +53,8 @@ export interface StorageSettings {
 const getAuthHeader = (): Record<string, string> => {
   const token =
     typeof window !== "undefined"
-      ? localStorage.getItem("sfp-access-token")
+      ? localStorage.getItem("sfp-admin-access-token") ||
+        localStorage.getItem("sfp-access-token")
       : null;
   return token ? { Authorization: `Bearer ${token}` } : {};
 };

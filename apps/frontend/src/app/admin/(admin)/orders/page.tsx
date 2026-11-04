@@ -55,6 +55,7 @@ export default function OrdersPage() {
       setOrders(data || []);
     } catch (err) {
       console.error("Failed to load orders", err);
+      toast.error(err instanceof Error ? err.message : "Failed to load orders");
     }
   };
 

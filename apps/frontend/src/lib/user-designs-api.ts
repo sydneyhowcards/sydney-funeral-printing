@@ -18,7 +18,11 @@ export interface UserDesignPayload {
 }
 
 const getHeaders = () => {
-  const token = typeof window !== "undefined" ? localStorage.getItem("sfp-access-token") : null;
+  const token =
+    typeof window !== "undefined"
+      ? localStorage.getItem("sfp-admin-access-token") ||
+        localStorage.getItem("sfp-access-token")
+      : null;
   return {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
