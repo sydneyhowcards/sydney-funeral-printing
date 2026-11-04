@@ -1,7 +1,7 @@
 import { API_URL } from './api-url';
 import { handleApiResponse } from './api-client';
 import type { Media } from './media-client';
-export type SocialProvider = 'facebook' | 'instagram';
+export type SocialProvider = 'facebook' | 'instagram' | 'google';
 export type SocialPhoto = { id: string; thumbnail: string; caption: string };
 async function request<T>(pathname: string, method = 'GET', data?: unknown): Promise<T> {
   const token = localStorage.getItem('sfp-access-token');
@@ -11,7 +11,7 @@ async function request<T>(pathname: string, method = 'GET', data?: unknown): Pro
   return result.data;
 }
 export const socialPhotos = {
-  providers: () => request<{ facebook: boolean; instagram: boolean }>('providers'),
+  providers: () => request<{ facebook: boolean; instagram: boolean; google: boolean }>('providers'),
   connect: (provider: SocialProvider) => request<{ url: string; connectionId: string }>(`${provider}/connect`, 'POST'),
   status: (provider: SocialProvider, id: string) => request<{ connected: boolean; expired: boolean }>(`${provider}/connections/${id}`),
   list: (provider: SocialProvider, id: string, after?: string) => request<{ photos: SocialPhoto[]; after?: string }>(`${provider}/photos?${new URLSearchParams({ connectionId: id, ...(after ? { after } : {}) })}`),

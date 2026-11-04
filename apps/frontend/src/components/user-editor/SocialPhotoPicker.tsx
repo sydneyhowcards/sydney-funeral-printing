@@ -12,7 +12,7 @@ export function SocialPhotoPicker({ provider, designId, onImport }: { provider: 
   const [error, setError] = useState('');
   const popup = useRef<Window | null>(null);
   const mounted = useRef(true);
-  const title = provider === 'facebook' ? 'Facebook' : 'Instagram';
+  const title = provider === 'google' ? 'Google Drive' : provider === 'facebook' ? 'Facebook' : 'Instagram';
   const load = useCallback(async (id: string, cursor?: string) => {
     setBusy(true);
     try { const result = await socialPhotos.list(provider, id, cursor); if (!mounted.current) return; setPhotos(previous => cursor ? [...previous, ...result.photos] : result.photos); setAfter(result.after); setConnected(true); }
@@ -71,6 +71,7 @@ export function SocialPhotoPicker({ provider, designId, onImport }: { provider: 
   return <section className="space-y-4">
     <p className="text-sm text-slate-600">Connect {title} to choose a photo from your account. Only photos you select are copied into your gallery.</p>
     {provider === 'instagram' && <p className="text-sm text-slate-600">Instagram currently supports professional (Business or Creator) accounts. For a personal account, upload a saved photo from your device.</p>}
+    {provider === 'google' && <p className="text-sm text-slate-600">You can browse your Google Drive images and select photos to add to your design.</p>}
     <div className="flex gap-3"><button type="button" disabled={busy} onClick={connect} className="rounded-lg bg-[#1C75BC] px-4 py-2 text-white disabled:opacity-50">{busy ? 'Please wait...' : connected ? `Reconnect ${title}` : `Connect ${title}`}</button>{connectionId && <button type="button" disabled={busy} onClick={disconnect} className="rounded-lg border px-4 py-2">Disconnect</button>}</div>
     {connectionId && !connected && !error && <p role="status" className="text-sm">Complete sign-in in the pop-up window. You can close and reconnect if you cancel.</p>}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

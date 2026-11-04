@@ -539,3 +539,32 @@ test('admin and customer token separation prevents admin session leakage into cu
   assert.throws(() => validateCustomerLogin('EDITOR'), /Admin accounts cannot log in here/);
   assert.equal(validateCustomerLogin('USER'), true);
 });
+
+test('editor photo sources include Google Drive alongside device, gallery, facebook, and instagram', () => {
+  const modalFile = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../src/components/user-editor/ImageGalleryModal.tsx',
+    ),
+    'utf8',
+  );
+  assert.ok(modalFile.includes("value: 'google'"));
+  assert.ok(modalFile.includes("title: 'Google Drive'"));
+  assert.ok(modalFile.includes('GoogleDriveIcon'));
+  assert.ok(modalFile.includes('grid-cols-2 sm:grid-cols-5'));
+
+  const socialApiFile = fs.readFileSync(
+    path.resolve(__dirname, '../src/lib/social-photos-api.ts'),
+    'utf8',
+  );
+  assert.ok(socialApiFile.includes("'facebook' | 'instagram' | 'google'"));
+
+  const pickerFile = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../src/components/user-editor/SocialPhotoPicker.tsx',
+    ),
+    'utf8',
+  );
+  assert.ok(pickerFile.includes("provider === 'google' ? 'Google Drive'"));
+});

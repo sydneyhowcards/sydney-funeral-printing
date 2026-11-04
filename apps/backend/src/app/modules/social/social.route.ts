@@ -11,7 +11,7 @@ import {
   SocialSession,
   socialConfiguration,
 } from './social.service';
-const providerSchema = z.enum(['facebook', 'instagram']);
+const providerSchema = z.enum(['facebook', 'instagram', 'google']);
 const id = z.string().regex(/^[a-f0-9]{24}$/);
 export const SocialRoutes = Router();
 SocialRoutes.get('/providers', (_req, res) =>
@@ -20,6 +20,7 @@ SocialRoutes.get('/providers', (_req, res) =>
     data: {
       facebook: socialConfiguration('facebook').enabled,
       instagram: socialConfiguration('instagram').enabled,
+      google: socialConfiguration('google').enabled,
       instagramProfessionalOnly: true,
     },
   }),
@@ -104,7 +105,7 @@ SocialRoutes.post(
     const input = z
       .object({
         connectionId: id,
-        photoId: z.string().regex(/^[0-9]+$/),
+        photoId: z.string().regex(/^[a-zA-Z0-9_-]+$/).max(250),
         templateId: z.string().max(150).optional(),
       })
       .parse(req.body);

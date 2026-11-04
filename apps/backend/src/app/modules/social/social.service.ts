@@ -12,7 +12,7 @@ import type { Express } from 'express';
 import ApiError from '../../../errors/ApiError';
 import { MediaService } from '../media/media.service';
 
-export type SocialProvider = 'facebook' | 'instagram';
+export type SocialProvider = 'facebook' | 'instagram' | 'google';
 type Photo = { id: string; url: string; thumbnail: string; caption: string };
 type GraphMedia = {
   id: string;
@@ -42,15 +42,19 @@ export const SocialSession = model('SocialSession', sessionSchema);
 const hash = (value: string) =>
   createHash('sha256').update(value).digest('hex');
 export const socialConfiguration = (provider: SocialProvider) => {
-  const prefix = provider.toUpperCase();
+  const prefix = provider === 'google' ? 'GOOGLE' : provider.toUpperCase();
   const frontend =
     process.env.SOCIAL_FRONTEND_ORIGIN ||
     process.env.NEXT_PUBLIC_SITE_URL ||
     (process.env.NODE_ENV !== 'production' ? 'http://localhost:5000' : '');
   const callbackBase = process.env.SOCIAL_CALLBACK_BASE_URL || '';
   const version = process.env.META_GRAPH_API_VERSION || '';
-  const clientId = process.env[`${prefix}_APP_ID`] || '';
-  const clientSecret = process.env[`${prefix}_APP_SECRET`] || '';
+  const clientId =
+    process.env[`${prefix}_CLIENT_ID`] || process.env[`${prefix}_APP_ID`] || '';
+  const clientSecret =
+    process.env[`${prefix}_CLIENT_SECRET`] ||
+    process.env[`${prefix}_APP_SECRET`] ||
+    '';
   const key = Buffer.from(
     process.env.SOCIAL_TOKEN_ENCRYPTION_KEY || '',
     'base64',
@@ -77,6 +81,7 @@ export const socialConfiguration = (provider: SocialProvider) => {
   } catch {
     /* Missing configuration disables the provider. */
   }
+  const isMeta = provider === 'facebook' || provider === 'instagram';
   return {
     frontend,
     redirectUri: `${callbackBase.replace(/\/$/, '')}/social/${provider}/callback`,
@@ -86,7 +91,7 @@ export const socialConfiguration = (provider: SocialProvider) => {
     key,
     enabled: Boolean(
       validUrls &&
-      /^v[0-9]+\.[0-9]+$/.test(version) &&
+      (!isMeta || /^v[0-9]+\.[0-9]+$/.test(version)) &&
       clientId &&
       clientSecret &&
       key.length === 32,
@@ -118,7 +123,13 @@ function configured(provider: SocialProvider) {
   if (!configuration.enabled)
     throw new ApiError(
       503,
-      `${provider === 'facebook' ? 'Facebook' : 'Instagram'} photo import is not configured yet`,
+      `${
+        provider === 'google'
+          ? 'Google Drive'
+          : provider === 'facebook'
+            ? 'Facebook'
+            : 'Instagram'
+      } photo import is not configured yet`,
     );
   return configuration;
 }
@@ -172,6 +183,20 @@ export const SocialService = {
       status: 'authorizing',
       expiresAt: new Date(Date.now() + 10 * 60000),
     });
+    if (provider === 'google') {
+      const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      url.search = new URLSearchParams({
+        client_id: configuration.clientId,
+        redirect_uri: configuration.redirectUri,
+        response_type: 'code',
+        scope:
+          'https://www.googleapis.com/auth/drive.readonly openid profile',
+        access_type: 'offline',
+        prompt: 'consent',
+        state,
+      }).toString();
+      return { url: url.toString(), connectionId: String(connection._id) };
+    }
     const url = new URL(
       provider === 'facebook'
         ? `https://www.facebook.com/${configuration.version}/dialog/oauth`
@@ -206,41 +231,70 @@ export const SocialService = {
       throw new ApiError(400, 'Connection request expired or already used');
     try {
       let accessToken: string, accountId: string;
-      const params = new URLSearchParams({
-        client_id: configuration.clientId,
-        client_secret: configuration.clientSecret,
-        redirect_uri: configuration.redirectUri,
-        code,
-      });
-      if (provider === 'instagram') {
-        params.set('grant_type', 'authorization_code');
-        const result = await graphJson<{
-          access_token?: string;
-          user_id?: string | number;
-          data?: { access_token: string; user_id: string | number }[];
-        }>(new URL('https://api.instagram.com/oauth/access_token'), {
-          method: 'POST',
-          body: params,
+      if (provider === 'google') {
+        const params = new URLSearchParams({
+          client_id: configuration.clientId,
+          client_secret: configuration.clientSecret,
+          redirect_uri: configuration.redirectUri,
+          code,
+          grant_type: 'authorization_code',
         });
-        const token = result.data?.[0] || result;
-        accessToken = token.access_token || '';
-        accountId = String(token.user_id || '');
+        const tokenResponse = await graphJson<{
+          access_token: string;
+        }>(new URL('https://oauth2.googleapis.com/token'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: params.toString(),
+        });
+        accessToken = tokenResponse.access_token;
+        const identity = await graphJson<{
+          sub?: string;
+          id?: string;
+        }>(new URL('https://www.googleapis.com/oauth2/v3/userinfo'), {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        accountId = String(
+          identity.sub || identity.id || randomBytes(8).toString('hex'),
+        );
       } else {
-        const url = new URL(
-          `${graphRoot(provider)}/${configuration.version}/oauth/access_token`,
-        );
-        url.search = params.toString();
-        const result = await graphJson<{ access_token: string }>(url);
-        accessToken = result.access_token;
-        const identity = await graphJson<{ id: string }>(
-          new URL(
-            `${graphRoot(provider)}/${configuration.version}/me?fields=id`,
-          ),
-          { headers: { Authorization: `Bearer ${accessToken}` } },
-        );
-        accountId = identity.id;
+        const params = new URLSearchParams({
+          client_id: configuration.clientId,
+          client_secret: configuration.clientSecret,
+          redirect_uri: configuration.redirectUri,
+          code,
+        });
+        if (provider === 'instagram') {
+          params.set('grant_type', 'authorization_code');
+          const result = await graphJson<{
+            access_token?: string;
+            user_id?: string | number;
+            data?: { access_token: string; user_id: string | number }[];
+          }>(new URL('https://api.instagram.com/oauth/access_token'), {
+            method: 'POST',
+            body: params,
+          });
+          const token = result.data?.[0] || result;
+          accessToken = token.access_token || '';
+          accountId = String(token.user_id || '');
+        } else {
+          const url = new URL(
+            `${graphRoot(provider)}/${configuration.version}/oauth/access_token`,
+          );
+          url.search = params.toString();
+          const result = await graphJson<{ access_token: string }>(url);
+          accessToken = result.access_token;
+          const identity = await graphJson<{ id: string }>(
+            new URL(
+              `${graphRoot(provider)}/${configuration.version}/me?fields=id`,
+            ),
+            { headers: { Authorization: `Bearer ${accessToken}` } },
+          );
+          accountId = identity.id;
+        }
       }
-      if (!accessToken || !/^[0-9]+$/.test(accountId))
+      if (!accessToken || !accountId)
         throw new ApiError(502, 'Social account could not be connected');
       session.token = encryptSocialToken(accessToken, configuration.key);
       session.accountId = accountId;
@@ -261,6 +315,62 @@ export const SocialService = {
   ) => {
     const configuration = configured(provider);
     const session = await ownedSession(provider, userId, connectionId);
+    const token = decryptSocialToken(session.token!, configuration.key);
+
+    if (provider === 'google') {
+      const url = new URL('https://www.googleapis.com/drive/v3/files');
+      url.searchParams.set(
+        'q',
+        "mimeType contains 'image/' and trashed = false",
+      );
+      url.searchParams.set(
+        'fields',
+        'nextPageToken,files(id,name,mimeType,thumbnailLink,webContentLink,size)',
+      );
+      url.searchParams.set('pageSize', '24');
+      url.searchParams.set('orderBy', 'modifiedTime desc');
+      if (after) url.searchParams.set('pageToken', after);
+
+      const response = await graphJson<{
+        files?: Array<{
+          id: string;
+          name: string;
+          mimeType: string;
+          thumbnailLink?: string;
+          webContentLink?: string;
+        }>;
+        nextPageToken?: string;
+      }>(url, { headers: { Authorization: `Bearer ${token}` } });
+
+      const photos: Photo[] = [];
+      for (const file of response.files || []) {
+        if (file.id) {
+          photos.push({
+            id: file.id,
+            url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
+            thumbnail:
+              file.thumbnailLink ||
+              `https://drive.google.com/thumbnail?id=${encodeURIComponent(file.id)}&sz=w400`,
+            caption: file.name || 'Google Drive photo',
+          });
+        }
+      }
+      const cache = new Map<string, Photo>(
+        ((session.photos as Photo[]) || []).map(photo => [photo.id, photo]),
+      );
+      photos.forEach(photo => cache.set(photo.id, photo));
+      session.photos = [...cache.values()].slice(-500);
+      await session.save();
+      return {
+        photos: photos.map(({ id, thumbnail, caption }) => ({
+          id,
+          thumbnail,
+          caption,
+        })),
+        after: response.nextPageToken || undefined,
+      };
+    }
+
     const url = new URL(
       `${graphRoot(provider)}/${configuration.version}/${session.accountId}/${provider === 'facebook' ? 'photos' : 'media'}`,
     );
@@ -273,7 +383,6 @@ export const SocialService = {
     url.searchParams.set('limit', '25');
     if (provider === 'facebook') url.searchParams.set('type', 'uploaded');
     if (after) url.searchParams.set('after', after);
-    const token = decryptSocialToken(session.token!, configuration.key);
     url.searchParams.set(
       'appsecret_proof',
       createHmac('sha256', configuration.clientSecret)
@@ -297,7 +406,7 @@ export const SocialService = {
             thumbnail: item.picture || source,
             caption: item.name || 'Facebook photo',
           });
-      } else
+      } else {
         for (const image of item.media_type === 'CAROUSEL_ALBUM'
           ? item.children?.data || []
           : [item]) {
@@ -309,6 +418,7 @@ export const SocialService = {
               caption: item.caption || 'Instagram photo',
             });
         }
+      }
     }
     const cache = new Map<string, Photo>(
       ((session.photos as Photo[]) || []).map(photo => [photo.id, photo]),
@@ -334,11 +444,16 @@ export const SocialService = {
     templateId: string | undefined,
     host: string,
   ) => {
+    const configuration = socialConfiguration(provider);
     const session = await ownedSession(provider, userId, connectionId);
     const photo = (session.photos as Photo[]).find(item => item.id === photoId);
     if (!photo)
       throw new ApiError(404, 'Select a photo from your connected account');
-    const buffer = await downloadSocialPhoto(photo.url);
+    const token =
+      provider === 'google' && configuration.key.length === 32
+        ? decryptSocialToken(session.token!, configuration.key)
+        : undefined;
+    const buffer = await downloadSocialPhoto(photo.url, token);
     const fileName = `${randomBytes(16).toString('hex')}.${buffer.extension}`;
     const directory = path.join(process.cwd(), 'uploads');
     await fs.promises.mkdir(directory, { recursive: true });
@@ -381,18 +496,45 @@ export const isMetaImageUrl = (value: string) => {
     return false;
   }
 };
+
+export const isGoogleImageUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      (!url.port || url.port === '443') &&
+      ['googleapis.com', 'googleusercontent.com', 'drive.google.com'].some(
+        host => url.hostname === host || url.hostname.endsWith(`.${host}`),
+      )
+    );
+  } catch {
+    return false;
+  }
+};
+
+export const isApprovedImageUrl = (value: string) =>
+  isMetaImageUrl(value) || isGoogleImageUrl(value);
+
 async function downloadSocialPhoto(
   source: string,
+  authToken?: string,
 ): Promise<{ data: Buffer; mime: string; extension: string }> {
   let url = source;
   for (let redirects = 0; redirects < 4; redirects++) {
-    if (!isMetaImageUrl(url))
+    if (!isApprovedImageUrl(url))
       throw new ApiError(
         400,
         'Photo source is not an approved social image host',
       );
+    const headers: Record<string, string> = {};
+    if (authToken && url.includes('googleapis.com')) {
+      headers['Authorization'] = `Bearer ${authToken}`;
+    }
     const response = await fetch(url, {
       redirect: 'manual',
+      headers,
       signal: AbortSignal.timeout(20000),
     });
     if ([301, 302, 303, 307, 308].includes(response.status)) {

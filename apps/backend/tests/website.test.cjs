@@ -48,6 +48,8 @@ const {
   encryptSocialToken,
   decryptSocialToken,
   isMetaImageUrl,
+  isGoogleImageUrl,
+  isApprovedImageUrl,
   socialConfiguration,
 } = require('../src/app/modules/social/social.service');
 const { User } = require('../src/app/modules/user/user.model');
@@ -385,4 +387,68 @@ test('OAuth callback never exposes a provider error or token to the browser', as
       .get('content-security-policy')
       .includes("default-src 'none'"),
   );
+});
+
+test('unconfigured Google Drive provider fails explicitly without creating an OAuth session', async t => {
+  setEnvironment(t, 'GOOGLE_CLIENT_ID', '');
+  setEnvironment(t, 'GOOGLE_CLIENT_SECRET', '');
+  const create = t.mock.method(SocialSession, 'create', async () => ({}));
+  await assert.rejects(
+    SocialService.connect('google', userId),
+    /Google Drive photo import is not configured yet/,
+  );
+  assert.equal(create.mock.callCount(), 0);
+});
+
+test('Google Drive OAuth connect URL generation sets drive.readonly scope and bound state', async t => {
+  setEnvironment(t, 'NODE_ENV', 'test');
+  setEnvironment(t, 'SOCIAL_FRONTEND_ORIGIN', 'http://localhost:5000');
+  setEnvironment(t, 'SOCIAL_CALLBACK_BASE_URL', 'http://localhost:5001/api/v1');
+  setEnvironment(t, 'GOOGLE_CLIENT_ID', 'test-google-client-id');
+  setEnvironment(t, 'GOOGLE_CLIENT_SECRET', 'test-google-secret');
+  setEnvironment(
+    t,
+    'SOCIAL_TOKEN_ENCRYPTION_KEY',
+    Buffer.alloc(32, 7).toString('base64'),
+  );
+
+  const create = t.mock.method(SocialSession, 'create', async () => ({
+    _id: connectionId,
+  }));
+  const result = await SocialService.connect('google', userId);
+  const url = new URL(result.url);
+  const state = url.searchParams.get('state');
+
+  assert.equal(url.hostname, 'accounts.google.com');
+  assert.equal(url.pathname, '/o/oauth2/v2/auth');
+  assert.ok(url.searchParams.get('scope').includes('drive.readonly'));
+  assert.equal(
+    url.searchParams.get('redirect_uri'),
+    'http://localhost:5001/api/v1/social/google/callback',
+  );
+  assert.equal(url.searchParams.get('response_type'), 'code');
+  assert.ok(!url.searchParams.has('client_secret'));
+  assert.notEqual(create.mock.calls[0].arguments[0].stateHash, state);
+  assert.equal(create.mock.calls[0].arguments[0].userId, userId);
+});
+
+test('Google Drive image URLs and hosts are validated while rejecting non-approved hosts', () => {
+  for (const url of [
+    'https://www.googleapis.com/drive/v3/files/abc123_xyz?alt=media',
+    'https://lh3.googleusercontent.com/u/0/d/123456=s220',
+    'https://drive.google.com/thumbnail?id=abc123_xyz&sz=w400',
+  ]) {
+    assert.equal(isGoogleImageUrl(url), true);
+    assert.equal(isApprovedImageUrl(url), true);
+  }
+
+  for (const invalidUrl of [
+    'http://www.googleapis.com/file.jpg',
+    'https://drive.google.com.attacker.com/file.jpg',
+    'https://user@googleapis.com/file.jpg',
+    'https://127.0.0.1/drive/file.jpg',
+  ]) {
+    assert.equal(isGoogleImageUrl(invalidUrl), false);
+    assert.equal(isApprovedImageUrl(invalidUrl), false);
+  }
 });
