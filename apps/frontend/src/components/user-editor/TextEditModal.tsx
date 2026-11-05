@@ -21,48 +21,16 @@ import { useEditor } from "@/context/EditorContext";
 import { BASE_COLORS } from "@/lib/colors";
 import { ColorPaletteModal } from "./ColorPaletteModal";
 
-const GOOGLE_FONTS_LIB = [
-  // Sans-Serif (Modern)
-  { name: "Inter", category: "sans" },
-  { name: "Roboto", category: "sans" },
-  { name: "Montserrat", category: "sans" },
-  { name: "Poppins", category: "sans" },
-  { name: "Open Sans", category: "sans" },
-  { name: "Lato", category: "sans" },
-  { name: "Raleway", category: "sans" },
-  { name: "Nunito", category: "sans" },
-  { name: "Ubuntu", category: "sans" },
-
-  // Serif (Classic)
-  { name: "Playfair Display", category: "serif" },
-  { name: "Merriweather", category: "serif" },
-  { name: "Lora", category: "serif" },
-  { name: "Libre Baskerville", category: "serif" },
-  { name: "PT Serif", category: "serif" },
-  { name: "EB Garamond", category: "serif" },
-
-  // Script / Handwriting (Elegant)
-  { name: "Pacifico", category: "script" },
-  { name: "Dancing Script", category: "script" },
-  { name: "Great Vibes", category: "script" },
-  { name: "Sacramento", category: "script" },
-  { name: "Satisfy", category: "script" },
-  { name: "Caveat", category: "script" },
-  { name: "Shadows Into Light", category: "script" },
-  { name: "Kaushan Script", category: "script" },
-  { name: "Yellowtail", category: "script" },
-  { name: "Courgette", category: "script" },
-
-  // Display (Bold / Funky)
-  { name: "Oswald", category: "display" },
-  { name: "Lobster", category: "display" },
-  { name: "Righteous", category: "display" },
-  { name: "Abril Fatface", category: "display" },
-  { name: "Bangers", category: "display" },
-  { name: "Alfa Slab One", category: "display" },
-  { name: "Special Elite", category: "display" },
-  { name: "Monoton", category: "display" },
-];
+import {
+  BUILTIN_FONTS,
+  FONT_CATEGORIES,
+  FontCategory,
+  FontDefinition,
+  combineFonts,
+  loadFontPreviews,
+} from '@/lib/fonts';
+import { getCustomFonts } from '@/lib/custom-fonts-api';
+import { ensureFontLoaded } from '@/lib/font-loader';
 
 interface TextEditModalProps {
   text: TextElement;
@@ -95,6 +63,9 @@ export function TextEditModal({
   const [showPalette, setShowPalette] = useState(false);
   const [showColorPlate, setShowColorPlate] = useState(false);
   const [showFontDropdown, setShowFontDropdown] = useState(false);
+  const [fontSearch, setFontSearch] = useState("");
+  const [fontCategory, setFontCategory] = useState<FontCategory>("all");
+  const [availableFonts, setAvailableFonts] = useState<FontDefinition[]>(BUILTIN_FONTS);
 
   const [left, setLeft] = useState(text.left);
   const [top, setTop] = useState(text.top);
@@ -140,63 +111,41 @@ export function TextEditModal({
   }, []);
 
   useEffect(() => {
-    const loadAllFontsForPreview = () => {
-      const families = GOOGLE_FONTS_LIB.map(f => `${f.name.replace(/\s+/g, '+')}`).join('&family=');
-      const linkId = 'google-fonts-preview-all';
-      if (!document.getElementById(linkId)) {
-        const link = document.createElement('link');
-        link.id = linkId;
-        link.rel = 'stylesheet';
-        link.href = `https://fonts.googleapis.com/css2?family=${families}&display=swap`;
-        document.head.appendChild(link);
-      }
+    let isMounted = true;
+    getCustomFonts().then((custom) => {
+      if (!isMounted) return;
+      const combined = combineFonts(BUILTIN_FONTS, custom);
+      setAvailableFonts(combined);
+      loadFontPreviews(combined);
+    });
+    loadFontPreviews(BUILTIN_FONTS);
+    return () => {
+      isMounted = false;
     };
-    loadAllFontsForPreview();
-  }, []);
-
-  const loadGoogleFont = useCallback(async (family: string) => {
-    if (typeof window === "undefined") return;
-    setIsLoadingFont(true);
-    const linkId = `google-font-${family.replace(/\s+/g, "-").toLowerCase()}`;
-    
-    let link = document.getElementById(linkId) as HTMLLinkElement;
-    let isNew = false;
-    
-    if (!link) {
-      link = document.createElement("link");
-      link.id = linkId;
-      link.rel = "stylesheet";
-      link.href = `https://fonts.googleapis.com/css2?family=${family.replace(/\s+/g, "+")}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
-      isNew = true;
-      document.head.appendChild(link);
-    }
-
-    if (isNew) {
-      await new Promise((resolve) => {
-        link.onload = resolve;
-        link.onerror = resolve;
-      });
-    }
-
-    try {
-      // Wait for the font to be fully ready in the browser
-      await (document as any).fonts.load(`1em "${family}"`);
-      await (document as any).fonts.ready;
-    } catch (e) {
-      console.error("Font failed to load", e);
-    } finally {
-      setIsLoadingFont(false);
-    }
   }, []);
 
   useEffect(() => {
-    if (fontFamily) loadGoogleFont(fontFamily);
-  }, []); // Only on mount for initial font
+    if (fontFamily) {
+      setIsLoadingFont(true);
+      ensureFontLoaded(fontFamily).finally(() => setIsLoadingFont(false));
+    }
+  }, []);
 
   const handleFontChange = async (font: string) => {
     setFontFamily(font);
-    await loadGoogleFont(font);
+    setIsLoadingFont(true);
+    try {
+      await ensureFontLoaded(font);
+    } finally {
+      setIsLoadingFont(false);
+    }
   };
+
+  const filteredFonts = availableFonts.filter((f) => {
+    const matchesCategory = fontCategory === "all" || f.category === fontCategory;
+    const matchesSearch = !fontSearch || f.name.toLowerCase().includes(fontSearch.toLowerCase().trim());
+    return matchesCategory && matchesSearch;
+  });
 
   const triggerUpdate = useCallback(() => {
     const currentValues = {
@@ -355,20 +304,62 @@ export function TextEditModal({
             </button>
 
             {showFontDropdown && (
-              <div className="absolute top-full left-0 mt-1 w-full max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-md shadow-xl z-[200]">
-                {GOOGLE_FONTS_LIB.map((font) => (
-                  <button
-                    key={font.name}
-                    onClick={() => {
-                      handleFontChange(font.name);
-                      setShowFontDropdown(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 hover:bg-slate-50 text-sm ${fontFamily === font.name ? "bg-sky-50 text-sky-600" : "text-slate-700"}`}
-                    style={{ fontFamily: font.name }}
-                  >
-                    {font.name}
-                  </button>
-                ))}
+              <div className="absolute top-full left-0 mt-1 w-72 sm:w-80 bg-white border border-slate-200 rounded-lg shadow-2xl z-[200] p-2.5 flex flex-col gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Search fonts..."
+                    value={fontSearch}
+                    onChange={(e) => setFontSearch(e.target.value)}
+                    className="w-full pl-8 pr-2 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded focus:outline-none focus:border-sky-500 text-slate-800"
+                    autoFocus
+                  />
+                </div>
+
+                <div className="flex gap-1 overflow-x-auto pb-1 invisible-scrollbar">
+                  {FONT_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setFontCategory(cat.id)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-medium whitespace-nowrap transition-colors ${
+                        fontCategory === cat.id
+                          ? "bg-sky-500 text-white shadow-sm"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="max-h-60 overflow-y-auto space-y-0.5 custom-scrollbar pr-1">
+                  {filteredFonts.map((font) => (
+                    <button
+                      key={font.name}
+                      type="button"
+                      onClick={() => {
+                        handleFontChange(font.name);
+                        setShowFontDropdown(false);
+                      }}
+                      className={`w-full text-left px-2.5 py-2 rounded text-sm flex items-center justify-between transition-colors ${
+                        fontFamily === font.name
+                          ? "bg-sky-50 text-sky-600 font-bold"
+                          : "text-slate-700 hover:bg-slate-50"
+                      }`}
+                      style={{ fontFamily: font.name }}
+                    >
+                      <span className="truncate text-base">{font.name}</span>
+                      <span className="text-[10px] text-slate-400 uppercase font-sans tracking-wider ml-2">
+                        {font.category}
+                      </span>
+                    </button>
+                  ))}
+                  {filteredFonts.length === 0 && (
+                    <p className="text-xs text-slate-400 text-center py-4">No fonts found</p>
+                  )}
+                </div>
               </div>
             )}
           </div>

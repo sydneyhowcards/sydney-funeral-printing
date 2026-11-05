@@ -12,9 +12,11 @@ import { OrderRoutes } from '../app/modules/order/order.route';
 import { HealthRoutes } from '../app/modules/health/health.route';
 import { SocialRoutes } from '../app/modules/social/social.route';
 import { WebsiteContentRoutes } from '../app/modules/websiteContent/websiteContent.route';
+import { CustomFontRoutes } from '../app/modules/customFont/customFont.route';
 const router = express.Router();
 router.use('/website-content', WebsiteContentRoutes);
 router.use('/social', SocialRoutes);
+router.use('/fonts', CustomFontRoutes);
 
 const apiRoutes = [
   {

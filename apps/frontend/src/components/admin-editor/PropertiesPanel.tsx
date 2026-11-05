@@ -22,90 +22,20 @@ import {
 import { LayersPanel } from "./LayersPanel";
 import { ToolPalette } from "./ToolPalette";
 
-const GOOGLE_FONTS_LIB = [
-  // Sans-Serif (Modern)
-  { name: "Inter", category: "sans" },
-  { name: "Roboto", category: "sans" },
-  { name: "Montserrat", category: "sans" },
-  { name: "Poppins", category: "sans" },
-  { name: "Open Sans", category: "sans" },
-  { name: "Lato", category: "sans" },
-  { name: "Raleway", category: "sans" },
-  { name: "Nunito", category: "sans" },
-  { name: "Ubuntu", category: "sans" },
-  { name: "Work Sans", category: "sans" },
-  { name: "Quicksand", category: "sans" },
-  { name: "Mulish", category: "sans" },
-  { name: "Kanit", category: "sans" },
-  { name: "Manrope", category: "sans" },
-  { name: "Outfit", category: "sans" },
-  { name: "Urbanist", category: "sans" },
-  { name: "Lexend", category: "sans" },
-  
-  // Serif (Classic)
-  { name: "Playfair Display", category: "serif" },
-  { name: "Merriweather", category: "serif" },
-  { name: "Lora", category: "serif" },
-  { name: "Libre Baskerville", category: "serif" },
-  { name: "PT Serif", category: "serif" },
-  { name: "EB Garamond", category: "serif" },
-  { name: "Crimson Text", category: "serif" },
-  { name: "Arvo", category: "serif" },
-  { name: "Zilla Slab", category: "serif" },
-  { name: "Bree Serif", category: "serif" },
-  { name: "DM Serif Display", category: "serif" },
-  { name: "Old Standard TT", category: "serif" },
-  { name: "Cardo", category: "serif" },
-  { name: "Domine", category: "serif" },
-  
-  // Script / Handwriting (Elegant)
-  { name: "Pacifico", category: "script" },
-  { name: "Dancing Script", category: "script" },
-  { name: "Great Vibes", category: "script" },
-  { name: "Sacramento", category: "script" },
-  { name: "Satisfy", category: "script" },
-  { name: "Caveat", category: "script" },
-  { name: "Shadows Into Light", category: "script" },
-  { name: "Indie Flower", category: "script" },
-  { name: "Amatic SC", category: "script" },
-  { name: "Architects Daughter", category: "script" },
-  { name: "Kaushan Script", category: "script" },
-  { name: "Yellowtail", category: "script" },
-  { name: "Courgette", category: "script" },
-  { name: "Allura", category: "script" },
-  { name: "Alex Brush", category: "script" },
-  { name: "Pinyon Script", category: "script" },
-  { name: "Mrs Saint Delafield", category: "script" },
-  { name: "Homemade Apple", category: "script" },
-  { name: "La Belle Aurore", category: "script" },
-  { name: "Bad Script", category: "script" },
-  // Display (Bold / Funky)
-  { name: "Oswald", category: "display" },
-  { name: "Lobster", category: "display" },
-  { name: "Righteous", category: "display" },
-  { name: "Abril Fatface", category: "display" },
-  { name: "Bangers", category: "display" },
-  { name: "Alfa Slab One", category: "display" },
-  { name: "Special Elite", category: "display" },
-  { name: "FrederickatheGreat", category: "display" },
-  { name: "UnifrakturMaguntia", category: "display" },
-  { name: "Syncopate", category: "display" },
-  { name: "Press Start 2P", category: "display" },
-  { name: "Modak", category: "display" },
-  { name: "Monoton", category: "display" },
-  { name: "Codystar", category: "display" },
-  { name: "Megrim", category: "display" },
-  { name: "Ewert", category: "display" },
-  
-  // Monospace (Coding)
-  { name: "Fira Code", category: "mono" },
-  { name: "Source Code Pro", category: "mono" },
-  { name: "Courier Prime", category: "mono" },
-  { name: "JetBrains Mono", category: "mono" },
-  { name: "Roboto Mono", category: "mono" },
-  { name: "Inconsolata", category: "mono" },
-  { name: "Space Mono", category: "mono" },
-];
+import {
+  BUILTIN_FONTS,
+  FONT_CATEGORIES,
+  FontCategory,
+  FontDefinition,
+  combineFonts,
+  loadFontPreviews,
+} from '@/lib/fonts';
+import {
+  getCustomFonts,
+  addCustomFont,
+  deleteCustomFont,
+} from '@/lib/custom-fonts-api';
+import { ensureFontLoaded } from '@/lib/font-loader';
 
 interface PropertiesPanelProps {
   canvas: fabric.Canvas | null;
@@ -159,18 +89,17 @@ export function PropertiesPanel({
   const [activeTab, setActiveTab] = useState<"design" | "layers" | "tools">("design");
 
   useEffect(() => {
-    const loadAllFontsForPreview = () => {
-      const families = GOOGLE_FONTS_LIB.map(f => `${f.name.replace(/\s+/g, '+')}`).join('&family=');
-      const linkId = 'google-fonts-preview-all';
-      if (!document.getElementById(linkId)) {
-        const link = document.createElement('link');
-        link.id = linkId;
-        link.rel = 'stylesheet';
-        link.href = `https://fonts.googleapis.com/css2?family=${families}&display=swap`;
-        document.head.appendChild(link);
-      }
+    let isMounted = true;
+    getCustomFonts().then((custom) => {
+      if (!isMounted) return;
+      const combined = combineFonts(BUILTIN_FONTS, custom);
+      setAvailableFonts(combined);
+      loadFontPreviews(combined);
+    });
+    loadFontPreviews(BUILTIN_FONTS);
+    return () => {
+      isMounted = false;
     };
-    loadAllFontsForPreview();
   }, []);
 
   const getUnitFactors = (u: 'mm' | 'px' | 'pt') => {
@@ -435,34 +364,59 @@ export function PropertiesPanel({
   const [fontSearch, setFontSearch] = useState("");
   const [fontFilter, setFontFilter] = useState("all");
   const [isLoadingFont, setIsLoadingFont] = useState(false);
-  
-  const loadGoogleFont = async (fontFamily: string) => {
-    setIsLoadingFont(true);
-    const linkId = `google-font-${fontFamily.replace(/\s+/g, '-').toLowerCase()}`;
-    if (!document.getElementById(linkId)) {
-      const link = document.createElement('link');
-      link.id = linkId;
-      link.rel = 'stylesheet';
-      // Load all common weights + Italics
-      link.href = `https://fonts.googleapis.com/css2?family=${fontFamily.replace(/\s+/g, '+')}:ital,wght@0,300;0,400;0,700;0,900;1,300;1,400;1,700;1,900&display=swap`;
-      document.head.appendChild(link);
-    }
-
-    try {
-        // Wait for font to load before re-rendering
-        await (document as any).fonts.load(`1em "${fontFamily}"`);
-        await (document as any).fonts.ready;
-        if (canvas) canvas.requestRenderAll();
-    } catch (e) {
-        console.error("Font failed to load", e);
-    } finally {
-        setIsLoadingFont(false);
-    }
-  };
+  const [availableFonts, setAvailableFonts] = useState<FontDefinition[]>(BUILTIN_FONTS);
+  const [newFontCategory, setNewFontCategory] = useState<"script" | "serif" | "sans" | "display" | "mono">("script");
+  const [isAddingFont, setIsAddingFont] = useState(false);
+  const [fontMessage, setFontMessage] = useState<string | null>(null);
 
   const handleFontChange = async (font: string) => {
     updateProperty("fontFamily", font);
-    await loadGoogleFont(font);
+    setIsLoadingFont(true);
+    try {
+      await ensureFontLoaded(font);
+      if (canvas) canvas.requestRenderAll();
+    } catch (e) {
+      console.error("Font failed to load", e);
+    } finally {
+      setIsLoadingFont(false);
+    }
+  };
+
+  const handleSaveFontToLibrary = async () => {
+    if (!fontSearch.trim()) return;
+    const trimmed = fontSearch.trim();
+    setIsAddingFont(true);
+    setFontMessage(null);
+    try {
+      await ensureFontLoaded(trimmed);
+      const added = await addCustomFont(trimmed, newFontCategory);
+      const updated = combineFonts(availableFonts, [added]);
+      setAvailableFonts(updated);
+      loadFontPreviews(updated);
+      handleFontChange(trimmed);
+      setFontSearch("");
+      setFontMessage(`Font "${trimmed}" added to library!`);
+      setTimeout(() => setFontMessage(null), 4000);
+    } catch (err: any) {
+      setFontMessage(err.message || "Failed to add font");
+      setTimeout(() => setFontMessage(null), 4000);
+    } finally {
+      setIsAddingFont(false);
+    }
+  };
+
+  const handleDeleteFontFromLibrary = async (fontDef: FontDefinition, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!fontDef.id && !fontDef.name) return;
+    try {
+      await deleteCustomFont(fontDef.id || fontDef.name);
+      setAvailableFonts((prev) => prev.filter((f) => f.name.toLowerCase() !== fontDef.name.toLowerCase()));
+      setFontMessage(`Font "${fontDef.name}" removed from library`);
+      setTimeout(() => setFontMessage(null), 3000);
+    } catch (err: any) {
+      setFontMessage(err.message || "Could not remove font");
+      setTimeout(() => setFontMessage(null), 3000);
+    }
   };
 
   return (
@@ -836,45 +790,91 @@ export function PropertiesPanel({
                     </div>
 
                     <div className="flex gap-1 mb-2 overflow-x-auto pb-1 invisible-scrollbar">
-                        {["all", "serif", "sans", "script", "display", "mono"].map(cat => (
+                        {FONT_CATEGORIES.map(cat => (
                             <button
-                                key={cat}
-                                onClick={() => setFontFilter(cat)}
+                                key={cat.id}
+                                onClick={() => setFontFilter(cat.id)}
                                 className={`px-2 py-1 rounded text-[9px] uppercase font-bold tracking-tighter whitespace-nowrap transition-all ${
-                                    fontFilter === cat 
-                                    ? "bg-[#1C75BC] text-white" 
+                                    fontFilter === cat.id 
+                                    ? "bg-[#1C75BC] text-white shadow-sm" 
                                     : "bg-slate-100 text-slate-400 hover:bg-slate-200"
                                 }`}
                             >
-                                {cat}
+                                {cat.label}
                             </button>
                         ))}
                     </div>
+
+                    {fontMessage && (
+                        <div className="mb-2 p-1.5 text-[11px] rounded bg-sky-50 border border-sky-200 text-sky-800 text-center font-medium animate-fade-in">
+                            {fontMessage}
+                        </div>
+                    )}
                     
-                    <div className="flex gap-1.5 flex-wrap max-h-40 overflow-y-auto p-1.5 bg-slate-50 rounded-lg border border-[#D1E1EF] custom-scrollbar">
-                        {GOOGLE_FONTS_LIB
-                            .filter(f => (fontFilter === 'all' || f.category === fontFilter) && f.name.toLowerCase().includes(fontSearch.toLowerCase()))
+                    <div className="flex gap-1.5 flex-wrap max-h-48 overflow-y-auto p-1.5 bg-slate-50 rounded-lg border border-[#D1E1EF] custom-scrollbar">
+                        {availableFonts
+                            .filter(f => (fontFilter === 'all' || f.category === fontFilter) && f.name.toLowerCase().includes(fontSearch.toLowerCase().trim()))
                             .map(fontObj => (
-                            <button
+                            <div
                                 key={fontObj.name}
-                                onClick={() => handleFontChange(fontObj.name)}
-                                className={`px-2.5 py-2 rounded text-[11px] whitespace-nowrap transition-all border flex-grow text-center ${
-                                    props.fontFamily === fontObj.name 
-                                    ? "bg-[#1C75BC] border-[#1C75BC] text-white shadow-md font-bold scale-105 z-10" 
-                                    : "bg-white border-slate-200 text-slate-700 hover:border-[#1C75BC] hover:bg-slate-100 hover:scale-105"
-                                }`}
-                                style={{ fontFamily: fontObj.name }}
+                                className="relative flex-grow flex"
                             >
-                                {fontObj.name}
-                            </button>
+                              <button
+                                  type="button"
+                                  onClick={() => handleFontChange(fontObj.name)}
+                                  className={`w-full px-2.5 py-2 rounded text-[11px] whitespace-nowrap transition-all border text-center ${
+                                      props.fontFamily === fontObj.name 
+                                      ? "bg-[#1C75BC] border-[#1C75BC] text-white shadow-md font-bold scale-[1.02] z-10" 
+                                      : "bg-white border-slate-200 text-slate-700 hover:border-[#1C75BC] hover:bg-slate-100"
+                                  }`}
+                                  style={{ fontFamily: fontObj.name }}
+                              >
+                                  {fontObj.name}
+                              </button>
+                              {fontObj.isCustom && (
+                                <button
+                                  type="button"
+                                  title="Remove from custom fonts"
+                                  onClick={(e) => handleDeleteFontFromLibrary(fontObj, e)}
+                                  className="absolute right-1 top-1/2 -translate-y-1/2 text-slate-300 hover:text-red-500 p-0.5 text-xs font-bold leading-none rounded"
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </div>
                         ))}
-                        {fontSearch && !GOOGLE_FONTS_LIB.find(f => f.name.toLowerCase() === fontSearch.toLowerCase()) && (
-                             <button
-                                onClick={() => { handleFontChange(fontSearch); setFontSearch(""); }}
-                                className="px-2.5 py-2 rounded text-[11px] bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold w-full uppercase"
-                            >
-                                Load "{fontSearch}" from Google
-                            </button>
+                        {fontSearch && !availableFonts.find(f => f.name.toLowerCase() === fontSearch.toLowerCase().trim()) && (
+                             <div className="w-full flex flex-col gap-1.5 p-2 bg-emerald-50/70 border border-emerald-200 rounded-lg">
+                                <span className="text-[10px] text-emerald-800 font-bold uppercase tracking-tight">Add "{fontSearch}" to Library:</span>
+                                <div className="flex gap-1">
+                                  <select
+                                    value={newFontCategory}
+                                    onChange={(e) => setNewFontCategory(e.target.value as any)}
+                                    className="text-[10px] bg-white border border-emerald-300 rounded px-1.5 py-1 text-slate-700 outline-none"
+                                  >
+                                    <option value="script">Script</option>
+                                    <option value="serif">Serif</option>
+                                    <option value="sans">Sans</option>
+                                    <option value="display">Display</option>
+                                    <option value="mono">Mono</option>
+                                  </select>
+                                  <button
+                                      type="button"
+                                      disabled={isAddingFont}
+                                      onClick={handleSaveFontToLibrary}
+                                      className="px-2.5 py-1.5 rounded text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex-1 uppercase transition-all shadow-sm disabled:opacity-50"
+                                  >
+                                      {isAddingFont ? "Adding..." : "+ Add to Font Library"}
+                                  </button>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => { handleFontChange(fontSearch); setFontSearch(""); }}
+                                    className="text-[10px] text-slate-500 hover:text-slate-700 underline text-center"
+                                >
+                                    Or just test on this object without saving
+                                </button>
+                             </div>
                         )}
                     </div>
                   </div>
