@@ -20,7 +20,7 @@ Set these values on the backend, using the example environment files as a templa
 
 Generate the encryption key with Node: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Keep the result private. Rotating it invalidates existing short-lived social connections.
 
-For GitHub deployment, set repository variables META_GRAPH_API_VERSION, FACEBOOK_APP_ID, INSTAGRAM_APP_ID and GOOGLE_CLIENT_ID; set secrets FACEBOOK_APP_SECRET, INSTAGRAM_APP_SECRET, GOOGLE_CLIENT_SECRET and SOCIAL_TOKEN_ENCRYPTION_KEY. The workflow derives origins from the existing NEXT_PUBLIC_SITE_URL and NEXT_PUBLIC_API_URL repository variables. Never expose secrets through NEXT_PUBLIC variables.
+For GitHub deployment, include `META_GRAPH_API_VERSION`, `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `SOCIAL_TOKEN_ENCRYPTION_KEY` inside your `ENV_VER` repository secret (Settings → Secrets and variables → Actions → Secrets). If `SOCIAL_FRONTEND_ORIGIN` and `SOCIAL_CALLBACK_BASE_URL` are omitted, the deploy workflow derives them from `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_API_URL`. Never expose secrets through `NEXT_PUBLIC` variables.
 
 ## Provider applications
 

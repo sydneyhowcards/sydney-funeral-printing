@@ -3,8 +3,8 @@
 #
 # 100% Zero-Touch Automation:
 # The server is automatically bootstrapped, Docker & Nginx installed if missing,
-# .env generated from GitHub Secrets, Let's Encrypt SSL provisioned, and the
-# self-hosted MongoDB + Backend + Frontend stack launched.
+# .env installed from the GitHub secret ENV_VER, Let's Encrypt SSL provisioned,
+# and the self-hosted MongoDB + Backend + Frontend stack launched.
 # ─────────────────────────────────────────────────────────────────────────────
 name: Deploy
 
@@ -31,6 +31,7 @@ jobs:
       - run: pnpm typecheck
       - run: bash deploy/tests/release.test.sh
       - run: bash deploy/tests/backup.test.sh
+      - run: node --test deploy/tests/prepare-env.test.mjs
 
   # ── Derive the tag and image names once ────────────────────────────────────
   prepare:
@@ -84,6 +85,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -92,12 +97,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Check required variables
-        run: |
-          if [ -z "${{ vars.NEXT_PUBLIC_API_URL }}" ] || [ -z "${{ vars.NEXT_PUBLIC_SITE_URL }}" ]; then
-            echo "::error::Set repository variables NEXT_PUBLIC_API_URL and NEXT_PUBLIC_SITE_URL (Settings → Secrets and variables → Actions → Variables)."
-            exit 1
-          fi
+      - name: Load public build variables from ENV_VER
+        id: env
+        env:
+          ENV_VER: ${{ secrets.ENV_VER }}
+          FALLBACK_DOMAIN: ${{ vars.DOMAIN }}
+          FALLBACK_NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          FALLBACK_NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+        run: node deploy/scripts/prepare-env.mjs --mode=frontend
 
       - uses: docker/build-push-action@v6
         with:
@@ -105,8 +112,8 @@ jobs:
           file: apps/frontend/Dockerfile
           push: true
           build-args: |
-            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
-            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
+            NEXT_PUBLIC_API_URL=${{ steps.env.outputs.NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_SITE_URL=${{ steps.env.outputs.NEXT_PUBLIC_SITE_URL }}
             BACKEND_INTERNAL_URL=http://backend:5001
           tags: |
             ghcr.io/${{ needs.prepare.outputs.owner }}/sfp-frontend:${{ needs.prepare.outputs.tag }}
@@ -121,6 +128,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Prepare .env from ENV_VER
+        id: env
+        env:
+          ENV_VER: ${{ secrets.ENV_VER }}
+          FALLBACK_DOMAIN: ${{ vars.DOMAIN }}
+          FALLBACK_NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+          FALLBACK_NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          FALLBACK_MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+        run: node deploy/scripts/prepare-env.mjs --mode=deploy --out=deploy.generated.env
 
       - name: Prepare directory on server
         uses: appleboy/ssh-action@v1.2.0
@@ -141,10 +162,14 @@ jobs:
           password: ${{ secrets.VPS_PASSWORD }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
-          source: "docker-compose.yml,deploy/nginx/sfp.conf,deploy/scripts/deploy.sh,deploy/scripts/backup.sh"
+          source: "docker-compose.yml,deploy/nginx/sfp.conf,deploy/scripts/deploy.sh,deploy/scripts/backup.sh,deploy.generated.env"
           target: /srv/sfp
           strip_components: 0
           overwrite: true
+
+      - name: Remove temporary .env from runner
+        if: always()
+        run: rm -f deploy.generated.env
 
       - name: Bootstrap server & deploy release
         uses: appleboy/ssh-action@v1.2.0
@@ -196,46 +221,13 @@ jobs:
             install -m 0750 deploy/scripts/backup.sh /etc/cron.daily/sfp-backup
             rm -f /etc/cron.daily/mongo-backup
 
-            # ── 3. Generate /srv/sfp/.env dynamically from GitHub Secrets ──────────
-            echo "==> Writing production environment variables..."
-            cat > /srv/sfp/.env << 'EOF_ENV'
-            NODE_ENV=production
-            PORT=5001
-            IP_ADDRESS=0.0.0.0
-            MONGO_INITDB_ROOT_USERNAME=sfp_admin
-            MONGO_INITDB_ROOT_PASSWORD=${{ secrets.MONGO_PASSWORD }}
-            MONGO_INITDB_DATABASE=sfp_prod
-            DATABASE_URL=mongodb://sfp_admin:${{ secrets.MONGO_PASSWORD }}@mongodb:27017/sfp_prod?authSource=admin
-            JWT_SECRET=${{ secrets.JWT_SECRET }}
-            JWT_EXPIRE_IN=1d
-            JWT_REFRESH_SECRET=${{ secrets.JWT_REFRESH_SECRET }}
-            JWT_REFRESH_EXPIRE_IN=365d
-            BCRYPT_SALT_ROUNDS=12
-            SUPER_ADMIN_EMAIL=${{ secrets.SUPER_ADMIN_EMAIL }}
-            SUPER_ADMIN_PASSWORD=${{ secrets.SUPER_ADMIN_PASSWORD }}
-            EMAIL_FROM=${{ secrets.EMAIL_FROM }}
-            EMAIL_USER=${{ secrets.EMAIL_USER }}
-            EMAIL_HOST=${{ secrets.EMAIL_HOST || 'smtp.gmail.com' }}
-            EMAIL_PORT=${{ secrets.EMAIL_PORT || '587' }}
-            EMAIL_PASS=${{ secrets.EMAIL_PASS }}
-            STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }}
-            STRIPE_PUBLISHABLE_KEY=${{ secrets.STRIPE_PUBLISHABLE_KEY }}
-            STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }}
-            SOCIAL_FRONTEND_ORIGIN=${{ vars.NEXT_PUBLIC_SITE_URL }}
-            SOCIAL_CALLBACK_BASE_URL=${{ vars.NEXT_PUBLIC_API_URL }}
-            META_GRAPH_API_VERSION=${{ vars.META_GRAPH_API_VERSION }}
-            FACEBOOK_APP_ID=${{ vars.FACEBOOK_APP_ID }}
-            FACEBOOK_APP_SECRET=${{ secrets.FACEBOOK_APP_SECRET }}
-            INSTAGRAM_APP_ID=${{ vars.INSTAGRAM_APP_ID }}
-            INSTAGRAM_APP_SECRET=${{ secrets.INSTAGRAM_APP_SECRET }}
-            SOCIAL_TOKEN_ENCRYPTION_KEY=${{ secrets.SOCIAL_TOKEN_ENCRYPTION_KEY }}
-            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
-            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
-            EOF_ENV
-            chmod 600 /srv/sfp/.env
+            # ── 3. Install /srv/sfp/.env from synced ENV_VER secret ─────────────────
+            echo "==> Installing production environment variables..."
+            install -m 0600 /srv/sfp/deploy.generated.env /srv/sfp/.env
+            rm -f /srv/sfp/deploy.generated.env
 
             # ── 4. Configure Nginx and SSL Certificates ─────────────────────────────
-            TARGET_DOMAIN="${{ vars.DOMAIN }}"
+            TARGET_DOMAIN="${{ steps.env.outputs.DOMAIN }}"
             if [ -n "$TARGET_DOMAIN" ]; then
               echo "==> Configuring Nginx for domain: ${TARGET_DOMAIN}"
               sed -i "s/example.com/${TARGET_DOMAIN}/g" /srv/sfp/deploy/nginx/sfp.conf
@@ -257,12 +249,12 @@ jobs:
             # ── 5. Run the deployment release script ─────────────────────────────────
             install -m 0755 deploy/scripts/deploy.sh ./deploy.sh
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin || true
-            PUBLIC_SITE_URL="${{ vars.NEXT_PUBLIC_SITE_URL }}" ./deploy.sh "${{ needs.prepare.outputs.tag }}"
+            PUBLIC_SITE_URL="${{ steps.env.outputs.NEXT_PUBLIC_SITE_URL }}" ./deploy.sh "${{ needs.prepare.outputs.tag }}"
 
       - name: Verify public endpoint
         run: |
           set -e
-          SITE="${{ vars.NEXT_PUBLIC_SITE_URL }}"
+          SITE="${{ steps.env.outputs.NEXT_PUBLIC_SITE_URL }}"
           test -n "$SITE"
           echo "Checking ${SITE}/api/v1/health"
           curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "${SITE}/api/v1/health"
