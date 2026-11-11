@@ -100,6 +100,7 @@ import { PageCanvas } from "./PageCanvas";
 import { TextEditModal } from "./TextEditModal";
 import { ImageGalleryModal } from "./ImageGalleryModal";
 import { ShapeEditModal } from "./ShapeEditModal";
+import { FontLibraryModal } from "./FontLibraryModal";
 
 const backgrounds = [
   {
@@ -377,6 +378,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const initialEditingImageRef = useRef<ImageElement | null>(null);
   const [editingShape, setEditingShape] = useState<ShapeElement | null>(null);
   const [isImagePickerOpen, setIsImagePickerOpen] = useState(false);
+  const [isFontManagerOpen, setIsFontManagerOpen] = useState(false);
   const [replaceImageId, setReplaceImageId] = useState<string | null>(null);
   const [showShapePicker, setShowShapePicker] = useState(false);
   const [elementPosition, setElementPosition] = useState<{
@@ -3502,6 +3504,16 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                     Add Photo
                   </button>
 
+                  {isAdminMode && (
+                    <button
+                      onClick={() => setIsFontManagerOpen(true)}
+                      className="w-full h-10 px-3 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center gap-2 text-sm text-emerald-800 font-semibold"
+                    >
+                      <Sparkles className="w-4 h-4 text-emerald-600" />
+                      Manage Fonts
+                    </button>
+                  )}
+
                   <button
                     onClick={handleAlignCenter}
                     disabled={!selectedElement}
@@ -3638,6 +3650,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 <LucideImage className="w-5 h-5" />
                 <span className="text-[9px] font-semibold">Photo</span>
               </button>
+              {isAdminMode && (
+                <button onClick={() => setIsFontManagerOpen(true)} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-emerald-700">
+                  <Sparkles className="w-5 h-5" />
+                  <span className="text-[9px] font-semibold">Fonts</span>
+                </button>
+              )}
 
               <button
                 onClick={handleOpenEditModal}
@@ -4239,6 +4257,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           onUpdate={handleTextUpdate}
           onSave={handleTextSave}
           onCancel={handleModalClose}
+          isAdminMode={isAdminMode}
+          onOpenFontManager={() => setIsFontManagerOpen(true)}
+        />
+      )}
+
+      {isAdminMode && (
+        <FontLibraryModal
+          isOpen={isFontManagerOpen}
+          onClose={() => setIsFontManagerOpen(false)}
         />
       )}
 

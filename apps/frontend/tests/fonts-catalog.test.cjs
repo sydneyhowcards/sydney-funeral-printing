@@ -96,3 +96,33 @@ test('FONT_CATEGORIES contains all valid filter categories', () => {
   const ids = FONT_CATEGORIES.map((c) => c.id);
   assert.deepEqual(ids, ['all', 'script', 'serif', 'sans', 'display', 'mono']);
 });
+
+test('admin-editor-v2 (InvitationEditor and TextEditModal) exposes Font Library Manager controls in admin mode', () => {
+  const path = require('node:path');
+  const invitationEditorSource = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/user-editor/InvitationEditor.tsx'),
+    'utf8',
+  );
+  const textEditModalSource = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/user-editor/TextEditModal.tsx'),
+    'utf8',
+  );
+  const fontLibraryModalSource = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/user-editor/FontLibraryModal.tsx'),
+    'utf8',
+  );
+
+  // InvitationEditor should render FontLibraryModal and Manage Fonts button in admin mode
+  assert.match(invitationEditorSource, /Manage Fonts/);
+  assert.match(invitationEditorSource, /FontLibraryModal/);
+  assert.match(invitationEditorSource, /isAdminMode=\{isAdminMode\}/);
+
+  // TextEditModal should accept isAdminMode and support adding/deleting custom fonts
+  assert.match(textEditModalSource, /isAdminMode\?: boolean/);
+  assert.match(textEditModalSource, /Add to Library/);
+  assert.match(textEditModalSource, /Open Font Library Manager/);
+
+  // FontLibraryModal should wire custom-fonts-api
+  assert.match(fontLibraryModalSource, /addCustomFont/);
+  assert.match(fontLibraryModalSource, /deleteCustomFont/);
+});
