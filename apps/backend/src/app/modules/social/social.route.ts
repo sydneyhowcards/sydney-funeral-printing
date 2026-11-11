@@ -70,6 +70,16 @@ SocialRoutes.get(
 SocialRoutes.use(auth(...ROLE_GROUPS.accounts));
 SocialRoutes.post('/:provider/connect', authRateLimit);
 SocialRoutes.post('/:provider/import', authRateLimit);
+SocialRoutes.get(
+  '/google/picker',
+  catchAsync(async (req, res) => {
+    const query = z.object({ connectionId: id }).parse(req.query);
+    res.set('Cache-Control', 'no-store').json({
+      success: true,
+      data: await SocialService.pickerSession(req.user.id, query.connectionId),
+    });
+  }),
+);
 SocialRoutes.post(
   '/:provider/connect',
   catchAsync(async (req, res) => {

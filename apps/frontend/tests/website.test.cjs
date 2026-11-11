@@ -567,7 +567,10 @@ test('editor photo sources include Google Drive alongside device, gallery, faceb
     ),
     'utf8',
   );
-  assert.ok(pickerFile.includes("provider === 'google' ? 'Google Drive'"));
+  assert.ok(pickerFile.includes("provider === 'google'"));
+  assert.ok(pickerFile.includes('Google Drive'));
+  assert.ok(pickerFile.includes('openGoogleDrivePicker'));
+  assert.ok(modalFile.includes("modal={source !== 'google'}"));
 });
 
 test('drawPrintCropMarks draws two-tone contrast crop marks with increased corner gap', () => {

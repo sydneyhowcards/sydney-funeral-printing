@@ -23,12 +23,19 @@ function GoogleDriveIcon({ size = 22, className }: { size?: number; className?: 
 }
 
 type Source = 'gallery' | 'google' | 'facebook' | 'instagram';
+
+const isGooglePickerElement = (target: EventTarget | null): boolean =>
+  typeof Element !== 'undefined' &&
+  target instanceof Element &&
+  Boolean(target.closest('.picker-dialog, .picker-dialog-bg'));
+
 export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId }: { isOpen: boolean; onClose: () => void; onSelectImage: (url: string) => void; designId?: string }) {
   const { user } = useAuth();
   const [media, setMedia] = useState<Media[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [source, setSource] = useState<Source>('gallery');
+  const [pickerOpen, setPickerOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!isOpen) return;
@@ -37,6 +44,7 @@ export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId }: 
     queueMicrotask(() => {
       if (!active) return;
       setSource('gallery');
+      setPickerOpen(false);
       if (!user) { setMedia([]); setLoading(false); return; }
       setLoading(true);
       getMedia(designId).then(data => { if (active) setMedia(data); }).catch(() => { if (active) toast.error('Could not load gallery photos'); }).finally(() => { if (active) setLoading(false); });
@@ -61,15 +69,15 @@ export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId }: 
     catch (error) { toast.error(error instanceof Error ? error.message : 'Upload failed'); }
     finally { setUploading(false); if (file.current) file.current.value = ''; }
   }
-  return <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}><DialogContent className="sm:max-w-[760px] max-h-[90vh] overflow-y-auto p-0">
+  return <Dialog open={isOpen} modal={source !== 'google'} onOpenChange={open => { if (!open && !pickerOpen) { setPickerOpen(false); onClose(); } }}><DialogContent className="sm:max-w-[760px] max-h-[90vh] overflow-y-auto p-0" onPointerDownOutside={event => { if (pickerOpen || isGooglePickerElement(event.target)) event.preventDefault(); }} onFocusOutside={event => { if (pickerOpen || isGooglePickerElement(event.target)) event.preventDefault(); }} onInteractOutside={event => { if (pickerOpen || isGooglePickerElement(event.target)) event.preventDefault(); }} onEscapeKeyDown={event => { if (pickerOpen) event.preventDefault(); }}>
     <DialogHeader className="p-6 pb-3"><DialogTitle>Add a photo</DialogTitle><DialogDescription>Upload from your device, choose a gallery photo, or connect Google Drive or a social account.</DialogDescription></DialogHeader>
     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 px-6 pb-4">
       <button type="button" disabled={uploading} onClick={() => file.current?.click()} className="border rounded-lg p-3 flex flex-col items-center gap-2 text-sm"><HardDrive size={22} />{uploading ? 'Uploading...' : 'My device'}</button>
-      {([{ value: 'gallery', title: 'My gallery', Icon: Images }, { value: 'google', title: 'Google Drive', Icon: GoogleDriveIcon }, { value: 'facebook', title: 'Facebook', Icon: Facebook }, { value: 'instagram', title: 'Instagram', Icon: Instagram }] as const).map(({ value, title, Icon }) => <button key={value} type="button" onClick={() => setSource(value)} aria-pressed={source === value} className={`border rounded-lg p-3 flex flex-col items-center gap-2 text-sm ${source === value ? 'border-[#1C75BC] bg-blue-50 text-[#1C75BC]' : ''}`}><Icon size={22} />{title}</button>)}
+      {([{ value: 'gallery', title: 'My gallery', Icon: Images }, { value: 'google', title: 'Google Drive', Icon: GoogleDriveIcon }, { value: 'facebook', title: 'Facebook', Icon: Facebook }, { value: 'instagram', title: 'Instagram', Icon: Instagram }] as const).map(({ value, title, Icon }) => <button key={value} type="button" onClick={() => { setPickerOpen(false); setSource(value); }} aria-pressed={source === value} className={`border rounded-lg p-3 flex flex-col items-center gap-2 text-sm ${source === value ? 'border-[#1C75BC] bg-blue-50 text-[#1C75BC]' : ''}`}><Icon size={22} />{title}</button>)}
       <input ref={file} type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => upload(event.target.files?.[0])} className="hidden" aria-label="Choose a photo from your device" />
     </div>
     <div className="p-6 pt-2 min-h-64 bg-slate-50">
-      {source !== 'gallery' ? user ? <SocialPhotoPicker key={source} provider={source} designId={designId} onImport={selected} /> : <div className="space-y-3 py-6"><p>Sign in to connect your account and import photos into your gallery.</p><Link href={buildLoginRedirectUrl(getCurrentBrowserUrl())} className="text-[#1C75BC] underline">Sign in</Link><p className="text-sm text-slate-500">You can still add a photo using My device without signing in.</p></div> : loading ? <div role="status" className="flex gap-2 justify-center p-8"><Loader2 className="animate-spin" />Loading gallery...</div> : media.length ? <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">{media.map(item => <button type="button" key={item._id} onClick={() => { onSelectImage(item.url); onClose(); }} className="aspect-square border rounded-lg bg-white overflow-hidden" aria-label={`Use ${item.filename}`}>
+      {source !== 'gallery' ? user ? <SocialPhotoPicker key={source} provider={source} designId={designId} onImport={selected} onPickerOpenChange={setPickerOpen} /> : <div className="space-y-3 py-6"><p>Sign in to connect your account and import photos into your gallery.</p><Link href={buildLoginRedirectUrl(getCurrentBrowserUrl())} className="text-[#1C75BC] underline">Sign in</Link><p className="text-sm text-slate-500">You can still add a photo using My device without signing in.</p></div> : loading ? <div role="status" className="flex gap-2 justify-center p-8"><Loader2 className="animate-spin" />Loading gallery...</div> : media.length ? <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">{media.map(item => <button type="button" key={item._id} onClick={() => { onSelectImage(item.url); onClose(); }} className="aspect-square border rounded-lg bg-white overflow-hidden" aria-label={`Use ${item.filename}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={item.url} alt={item.filename} className="w-full h-full object-contain" />
       </button>)}</div> : <p className="py-10 text-center text-slate-500">No gallery photos yet. Choose My device to upload your first photo.</p>}

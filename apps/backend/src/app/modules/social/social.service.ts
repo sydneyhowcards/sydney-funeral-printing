@@ -41,6 +41,15 @@ const sessionSchema = new Schema({
 export const SocialSession = model('SocialSession', sessionSchema);
 const hash = (value: string) =>
   createHash('sha256').update(value).digest('hex');
+
+const MAX_SOCIAL_PHOTO_BYTES = 10 * 1024 * 1024;
+const APPROVED_IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
 export const socialConfiguration = (provider: SocialProvider) => {
   const prefix = provider === 'google' ? 'GOOGLE' : provider.toUpperCase();
   const frontend =
@@ -55,6 +64,14 @@ export const socialConfiguration = (provider: SocialProvider) => {
     process.env[`${prefix}_CLIENT_SECRET`] ||
     process.env[`${prefix}_APP_SECRET`] ||
     '';
+  const pickerApiKey =
+    provider === 'google'
+      ? (process.env.GOOGLE_PICKER_API_KEY || '').trim()
+      : '';
+  const googleAppId =
+    provider === 'google'
+      ? (process.env.GOOGLE_APP_ID || clientId.match(/^([0-9]+)-/)?.[1] || '').trim()
+      : '';
   const key = Buffer.from(
     process.env.SOCIAL_TOKEN_ENCRYPTION_KEY || '',
     'base64',
@@ -88,13 +105,16 @@ export const socialConfiguration = (provider: SocialProvider) => {
     version,
     clientId,
     clientSecret,
+    pickerApiKey,
+    googleAppId,
     key,
     enabled: Boolean(
       validUrls &&
       (!isMeta || /^v[0-9]+\.[0-9]+$/.test(version)) &&
       clientId &&
       clientSecret &&
-      key.length === 32,
+      key.length === 32 &&
+      (provider !== 'google' || (pickerApiKey && googleAppId)),
     ),
   };
 };
@@ -189,10 +209,8 @@ export const SocialService = {
         client_id: configuration.clientId,
         redirect_uri: configuration.redirectUri,
         response_type: 'code',
-        scope:
-          'https://www.googleapis.com/auth/drive.readonly openid profile',
-        access_type: 'offline',
-        prompt: 'consent',
+        scope: 'https://www.googleapis.com/auth/drive.file openid profile',
+        prompt: 'select_account',
         state,
       }).toString();
       return { url: url.toString(), connectionId: String(connection._id) };
@@ -307,6 +325,16 @@ export const SocialService = {
       throw error;
     }
   },
+  pickerSession: async (userId: string, connectionId: string) => {
+    const configuration = configured('google');
+    const session = await ownedSession('google', userId, connectionId);
+    const oauthToken = decryptSocialToken(session.token!, configuration.key);
+    return {
+      oauthToken,
+      developerKey: configuration.pickerApiKey,
+      appId: configuration.googleAppId,
+    };
+  },
   photos: async (
     provider: SocialProvider,
     userId: string,
@@ -318,57 +346,7 @@ export const SocialService = {
     const token = decryptSocialToken(session.token!, configuration.key);
 
     if (provider === 'google') {
-      const url = new URL('https://www.googleapis.com/drive/v3/files');
-      url.searchParams.set(
-        'q',
-        "mimeType contains 'image/' and trashed = false",
-      );
-      url.searchParams.set(
-        'fields',
-        'nextPageToken,files(id,name,mimeType,thumbnailLink,webContentLink,size)',
-      );
-      url.searchParams.set('pageSize', '24');
-      url.searchParams.set('orderBy', 'modifiedTime desc');
-      if (after) url.searchParams.set('pageToken', after);
-
-      const response = await graphJson<{
-        files?: Array<{
-          id: string;
-          name: string;
-          mimeType: string;
-          thumbnailLink?: string;
-          webContentLink?: string;
-        }>;
-        nextPageToken?: string;
-      }>(url, { headers: { Authorization: `Bearer ${token}` } });
-
-      const photos: Photo[] = [];
-      for (const file of response.files || []) {
-        if (file.id) {
-          photos.push({
-            id: file.id,
-            url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
-            thumbnail:
-              file.thumbnailLink ||
-              `https://drive.google.com/thumbnail?id=${encodeURIComponent(file.id)}&sz=w400`,
-            caption: file.name || 'Google Drive photo',
-          });
-        }
-      }
-      const cache = new Map<string, Photo>(
-        ((session.photos as Photo[]) || []).map(photo => [photo.id, photo]),
-      );
-      photos.forEach(photo => cache.set(photo.id, photo));
-      session.photos = [...cache.values()].slice(-500);
-      await session.save();
-      return {
-        photos: photos.map(({ id, thumbnail, caption }) => ({
-          id,
-          thumbnail,
-          caption,
-        })),
-        after: response.nextPageToken || undefined,
-      };
+      throw new ApiError(400, 'Use Google Picker to select Drive photos');
     }
 
     const url = new URL(
@@ -446,14 +424,48 @@ export const SocialService = {
   ) => {
     const configuration = socialConfiguration(provider);
     const session = await ownedSession(provider, userId, connectionId);
-    const photo = (session.photos as Photo[]).find(item => item.id === photoId);
-    if (!photo)
-      throw new ApiError(404, 'Select a photo from your connected account');
-    const token =
-      provider === 'google' && configuration.key.length === 32
-        ? decryptSocialToken(session.token!, configuration.key)
-        : undefined;
-    const buffer = await downloadSocialPhoto(photo.url, token);
+    let sourceUrl: string;
+    let token: string | undefined;
+
+    if (provider === 'google') {
+      if (configuration.key.length !== 32)
+        throw new ApiError(503, 'Google Drive photo import is not configured yet');
+      token = decryptSocialToken(session.token!, configuration.key);
+      const encodedId = encodeURIComponent(photoId);
+      const metadataUrl = new URL(
+        `https://www.googleapis.com/drive/v3/files/${encodedId}`,
+      );
+      metadataUrl.searchParams.set('fields', 'id,name,mimeType,size');
+      metadataUrl.searchParams.set('supportsAllDrives', 'true');
+      const metadata = await graphJson<{
+        id: string;
+        name?: string;
+        mimeType?: string;
+        size?: string;
+      }>(metadataUrl, { headers: { Authorization: `Bearer ${token}` } });
+      if (
+        !metadata.mimeType ||
+        !APPROVED_IMAGE_EXTENSIONS[metadata.mimeType]
+      ) {
+        throw new ApiError(
+          400,
+          'Select a JPEG, PNG, WebP, or GIF image from Google Drive',
+        );
+      }
+      if (metadata.size && Number(metadata.size) > MAX_SOCIAL_PHOTO_BYTES) {
+        throw new ApiError(413, 'Photo exceeds the 10 MB limit');
+      }
+      sourceUrl = `https://www.googleapis.com/drive/v3/files/${encodedId}?alt=media&supportsAllDrives=true`;
+    } else {
+      const photo = (session.photos as Photo[]).find(
+        item => item.id === photoId,
+      );
+      if (!photo)
+        throw new ApiError(404, 'Select a photo from your connected account');
+      sourceUrl = photo.url;
+    }
+
+    const buffer = await downloadSocialPhoto(sourceUrl, token);
     const fileName = `${randomBytes(16).toString('hex')}.${buffer.extension}`;
     const directory = path.join(process.cwd(), 'uploads');
     await fs.promises.mkdir(directory, { recursive: true });
@@ -542,13 +554,7 @@ async function downloadSocialPhoto(
       continue;
     }
     const mime = response.headers.get('content-type')?.split(';')[0] || '';
-    const types: Record<string, string> = {
-      'image/jpeg': 'jpg',
-      'image/png': 'png',
-      'image/webp': 'webp',
-      'image/gif': 'gif',
-    };
-    if (!response.ok || !types[mime] || !response.body)
+    if (!response.ok || !APPROVED_IMAGE_EXTENSIONS[mime] || !response.body)
       throw new ApiError(502, 'Social photo could not be downloaded');
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -559,13 +565,17 @@ async function downloadSocialPhoto(
       chunk = await reader.read()
     ) {
       size += chunk.value.byteLength;
-      if (size > 10 * 1024 * 1024) {
+      if (size > MAX_SOCIAL_PHOTO_BYTES) {
         await reader.cancel();
         throw new ApiError(413, 'Photo exceeds the 10 MB limit');
       }
       chunks.push(chunk.value);
     }
-    return { data: Buffer.concat(chunks), mime, extension: types[mime] };
+    return {
+      data: Buffer.concat(chunks),
+      mime,
+      extension: APPROVED_IMAGE_EXTENSIONS[mime],
+    };
   }
   throw new ApiError(502, 'Social image redirected too many times');
 }

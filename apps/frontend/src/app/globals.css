@@ -127,3 +127,11 @@
     @apply bg-background text-foreground;
   }
 }
+
+
+/* Ensure Google Drive Picker renders above modal dialogs when active. */
+.picker-dialog,
+.picker-dialog-bg {
+  z-index: 9999 !important;
+  pointer-events: auto !important;
+}

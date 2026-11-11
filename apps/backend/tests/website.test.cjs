@@ -392,6 +392,7 @@ test('OAuth callback never exposes a provider error or token to the browser', as
 test('unconfigured Google Drive provider fails explicitly without creating an OAuth session', async t => {
   setEnvironment(t, 'GOOGLE_CLIENT_ID', '');
   setEnvironment(t, 'GOOGLE_CLIENT_SECRET', '');
+  setEnvironment(t, 'GOOGLE_PICKER_API_KEY', '');
   const create = t.mock.method(SocialSession, 'create', async () => ({}));
   await assert.rejects(
     SocialService.connect('google', userId),
@@ -400,17 +401,27 @@ test('unconfigured Google Drive provider fails explicitly without creating an OA
   assert.equal(create.mock.callCount(), 0);
 });
 
-test('Google Drive OAuth connect URL generation sets drive.readonly scope and bound state', async t => {
+test('Google Drive OAuth connect URL generation sets drive.file scope, derives appId, and binds state', async t => {
   setEnvironment(t, 'NODE_ENV', 'test');
   setEnvironment(t, 'SOCIAL_FRONTEND_ORIGIN', 'http://localhost:5000');
   setEnvironment(t, 'SOCIAL_CALLBACK_BASE_URL', 'http://localhost:5001/api/v1');
-  setEnvironment(t, 'GOOGLE_CLIENT_ID', 'test-google-client-id');
+  setEnvironment(
+    t,
+    'GOOGLE_CLIENT_ID',
+    '133850107014-test.apps.googleusercontent.com',
+  );
   setEnvironment(t, 'GOOGLE_CLIENT_SECRET', 'test-google-secret');
+  setEnvironment(t, 'GOOGLE_PICKER_API_KEY', 'AIzaTestPickerKey');
+  setEnvironment(t, 'GOOGLE_APP_ID', '');
   setEnvironment(
     t,
     'SOCIAL_TOKEN_ENCRYPTION_KEY',
     Buffer.alloc(32, 7).toString('base64'),
   );
+
+  const cfg = socialConfiguration('google');
+  assert.equal(cfg.enabled, true);
+  assert.equal(cfg.googleAppId, '133850107014');
 
   const create = t.mock.method(SocialSession, 'create', async () => ({
     _id: connectionId,
@@ -421,7 +432,8 @@ test('Google Drive OAuth connect URL generation sets drive.readonly scope and bo
 
   assert.equal(url.hostname, 'accounts.google.com');
   assert.equal(url.pathname, '/o/oauth2/v2/auth');
-  assert.ok(url.searchParams.get('scope').includes('drive.readonly'));
+  assert.ok(url.searchParams.get('scope').includes('drive.file'));
+  assert.ok(!url.searchParams.get('scope').includes('drive.readonly'));
   assert.equal(
     url.searchParams.get('redirect_uri'),
     'http://localhost:5001/api/v1/social/google/callback',
@@ -430,6 +442,140 @@ test('Google Drive OAuth connect URL generation sets drive.readonly scope and bo
   assert.ok(!url.searchParams.has('client_secret'));
   assert.notEqual(create.mock.calls[0].arguments[0].stateHash, state);
   assert.equal(create.mock.calls[0].arguments[0].userId, userId);
+});
+
+test('GET /google/picker returns Picker launch config only for session owner with no-store header', async t => {
+  const headers = login(t, 'USER');
+  const encryptionKey = Buffer.alloc(32, 7);
+  setEnvironment(t, 'NODE_ENV', 'test');
+  setEnvironment(t, 'SOCIAL_FRONTEND_ORIGIN', 'http://localhost:5000');
+  setEnvironment(t, 'SOCIAL_CALLBACK_BASE_URL', 'http://localhost:5001/api/v1');
+  setEnvironment(
+    t,
+    'GOOGLE_CLIENT_ID',
+    '133850107014-test.apps.googleusercontent.com',
+  );
+  setEnvironment(t, 'GOOGLE_CLIENT_SECRET', 'test-google-secret');
+  setEnvironment(t, 'GOOGLE_PICKER_API_KEY', 'AIzaTestPickerKey');
+  setEnvironment(
+    t,
+    'SOCIAL_TOKEN_ENCRYPTION_KEY',
+    encryptionKey.toString('base64'),
+  );
+
+  const encrypted = encryptSocialToken('google-oauth-access-token', encryptionKey);
+  t.mock.method(SocialSession, 'findOne', filter => ({
+    select: async () => {
+      assert.equal(filter.userId, userId);
+      assert.equal(filter.provider, 'google');
+      return { token: encrypted };
+    },
+  }));
+
+  const base = await server(t, SocialRoutes);
+  const response = await fetch(`${base}/google/picker?connectionId=${connectionId}`, {
+    headers,
+  });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(body.data, {
+    oauthToken: 'google-oauth-access-token',
+    developerKey: 'AIzaTestPickerKey',
+    appId: '133850107014',
+  });
+});
+
+test('Google Drive import validates metadata MIME type and size before downloading', async t => {
+  const encryptionKey = Buffer.alloc(32, 7);
+  setEnvironment(t, 'NODE_ENV', 'test');
+  setEnvironment(t, 'SOCIAL_FRONTEND_ORIGIN', 'http://localhost:5000');
+  setEnvironment(t, 'SOCIAL_CALLBACK_BASE_URL', 'http://localhost:5001/api/v1');
+  setEnvironment(
+    t,
+    'GOOGLE_CLIENT_ID',
+    '133850107014-test.apps.googleusercontent.com',
+  );
+  setEnvironment(t, 'GOOGLE_CLIENT_SECRET', 'test-google-secret');
+  setEnvironment(t, 'GOOGLE_PICKER_API_KEY', 'AIzaTestPickerKey');
+  setEnvironment(
+    t,
+    'SOCIAL_TOKEN_ENCRYPTION_KEY',
+    encryptionKey.toString('base64'),
+  );
+
+  const encrypted = encryptSocialToken('drive-token', encryptionKey);
+  t.mock.method(SocialSession, 'findOne', () => ({
+    select: async () => ({ token: encrypted }),
+  }));
+
+  let fetchCount = 0;
+  t.mock.method(global, 'fetch', async () => {
+    fetchCount++;
+    return new Response(
+      JSON.stringify({
+        id: 'file-pdf',
+        name: 'order.pdf',
+        mimeType: 'application/pdf',
+        size: '1024',
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  });
+
+  await assert.rejects(
+    SocialService.importPhoto(
+      'google',
+      userId,
+      'USER',
+      connectionId,
+      'file-pdf',
+      undefined,
+      'http://localhost',
+    ),
+    /Select a JPEG, PNG, WebP, or GIF image/,
+  );
+  assert.equal(fetchCount, 1);
+
+  const fetchedUrls = [];
+  t.mock.method(global, 'fetch', async url => {
+    const href = String(url);
+    fetchedUrls.push(href);
+    if (href.includes('fields=')) {
+      return new Response(
+        JSON.stringify({
+          id: 'file-jpg',
+          name: 'portrait.jpg',
+          mimeType: 'image/jpeg',
+          size: '2048',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return new Response(Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]), {
+      status: 200,
+      headers: { 'content-type': 'image/jpeg' },
+    });
+  });
+  let uploadedName = '';
+  t.mock.method(MediaService, 'uploadMedia', async file => {
+    uploadedName = file.originalname;
+    return { _id: 'media-1', url: 'https://test.example/uploads/portrait.jpg' };
+  });
+
+  const imported = await SocialService.importPhoto(
+    'google',
+    userId,
+    'USER',
+    connectionId,
+    'file-jpg',
+    'template-1',
+    'http://localhost',
+  );
+  assert.equal(imported._id, 'media-1');
+  assert.equal(uploadedName, 'google-file-jpg.jpg');
+  assert.equal(fetchedUrls.length, 2);
+  assert.ok(fetchedUrls[1].includes('alt=media'));
 });
 
 test('Google Drive image URLs and hosts are validated while rejecting non-approved hosts', () => {
