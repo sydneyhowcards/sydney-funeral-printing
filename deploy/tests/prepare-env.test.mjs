@@ -156,7 +156,7 @@ test('buildDeployEnv throws loudly when ENV_VER is empty or incomplete', () => {
 NEXT_PUBLIC_SITE_URL=https://test.sydneyfuneralprinting.com.au
 DATABASE_URL=mongodb+srv://u:p@cluster/db
 `),
-    /Missing required production variable\(s\) in ENV_VER: JWT_SECRET, JWT_REFRESH_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET/,
+    /Missing required production variable\(s\) in ENV_VER: MONGO_INITDB_ROOT_PASSWORD, JWT_SECRET, JWT_REFRESH_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET/,
   );
 });
 

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const REQUIRED_PRODUCTION_KEYS = [
+  'MONGO_INITDB_ROOT_PASSWORD',
   'DATABASE_URL',
   'JWT_SECRET',
   'JWT_REFRESH_SECRET',
