@@ -1,12 +1,12 @@
 "use client";
 
 import {
-  IconCreditCard,
   IconDotsVertical,
   IconLogout,
-  IconNotification,
   IconUserCircle,
 } from "@tabler/icons-react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -35,6 +35,9 @@ export function NavUser({
   };
 }) {
   const { isMobile } = useSidebar();
+  const { adminLogout } = useAuth();
+  const router = useRouter();
+
   const initials = user.name
     ? user.name
         .split(" ")
@@ -88,21 +91,19 @@ export function NavUser({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => router.push("/admin/settings")}
+                className="cursor-pointer"
+              >
                 <IconUserCircle />
-                Account
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <IconCreditCard />
-                Billing
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <IconNotification />
-                Notifications
+                Account & Settings
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => adminLogout()}
+              className="cursor-pointer text-red-600 focus:text-red-600 focus:bg-red-50"
+            >
               <IconLogout />
               Log out
             </DropdownMenuItem>

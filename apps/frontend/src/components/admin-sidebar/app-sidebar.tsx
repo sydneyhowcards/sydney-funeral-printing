@@ -86,32 +86,26 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   });
 
   React.useEffect(() => {
-    const admin = getCurrentAdmin();
-    setCurrentUser({
-      name: admin.name,
-      email: admin.email,
-      avatar: (admin as any).avatar || ""
-    });
-
-    // Support listening to settings changes dynamically
-    const handleStorageChange = () => {
-      const updatedAdmin = getCurrentAdmin();
+    const syncAdmin = () => {
+      const admin = getCurrentAdmin();
       setCurrentUser({
-        name: updatedAdmin.name,
-        email: updatedAdmin.email,
-        avatar: (updatedAdmin as any).avatar || ""
+        name: (user?.name || (user?.email ? user.email.split("@")[0] : "")) || admin.name,
+        email: user?.email || admin.email,
+        avatar: (admin as any).avatar || ""
       });
     };
+    syncAdmin();
 
-    window.addEventListener("storage", handleStorageChange);
+    // Support listening to settings changes dynamically
+    window.addEventListener("storage", syncAdmin);
     // Custom event to update in the same tab immediately
-    window.addEventListener("sfp-admin-updated", handleStorageChange);
+    window.addEventListener("sfp-admin-updated", syncAdmin);
 
     return () => {
-      window.removeEventListener("storage", handleStorageChange);
-      window.removeEventListener("sfp-admin-updated", handleStorageChange);
+      window.removeEventListener("storage", syncAdmin);
+      window.removeEventListener("sfp-admin-updated", syncAdmin);
     };
-  }, []);
+  }, [user]);
 
   return (
     <Sidebar collapsible="offcanvas" {...props}>

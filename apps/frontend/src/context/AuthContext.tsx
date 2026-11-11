@@ -179,6 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAdminAccessToken(null);
     localStorage.removeItem(ADMIN_TOKEN_KEY);
     localStorage.removeItem(ADMIN_REFRESH_TOKEN_KEY);
+    localStorage.removeItem("sfp-current-admin");
     router.push("/admin/login");
   };
 
