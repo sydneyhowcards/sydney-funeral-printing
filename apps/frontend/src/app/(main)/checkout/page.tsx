@@ -9,6 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { RequireCustomerAuth } from "@/components/RequireAuth";
 import { buildLoginRedirectUrl, getCurrentBrowserUrl } from "@/lib/auth-redirect";
 import { Loader2, Check, AlertCircle } from "lucide-react";
+import { AUSTRALIAN_COUNTRY, AUSTRALIAN_STATES, isValidAustralianPhone, isValidAustralianPostcode, isValidAustralianState } from "@sfp/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "react-hot-toast";
@@ -75,9 +76,8 @@ function CheckoutContent() {
         return "";
       case "phone": {
         if (!trimmed) return "Phone number is required";
-        const digits = trimmed.replace(/\D/g, "");
-        if (digits.length < 8) {
-          return "Please enter a valid phone number (min. 8 digits)";
+        if (!isValidAustralianPhone(trimmed)) {
+          return "Please enter a valid Australian phone number (e.g. 0412 345 678 or (02) 9123 4567)";
         }
         return "";
       }
@@ -89,15 +89,16 @@ function CheckoutContent() {
         return "";
       case "state":
         if (!trimmed) return "Please select a state / territory";
+        if (!isValidAustralianState(trimmed)) return "Please select a valid Australian state / territory";
         return "";
       case "zipCode":
         if (!trimmed) return "Postcode is required";
-        if (currentCountry === "Australia" && !/^\d{4}$/.test(trimmed)) {
+        if (currentCountry === AUSTRALIAN_COUNTRY && !isValidAustralianPostcode(trimmed)) {
           return "Australian postcode must be 4 digits (e.g. 2000)";
         }
         return "";
       case "country":
-        if (!trimmed) return "Please select a country";
+        if (trimmed !== AUSTRALIAN_COUNTRY) return "Shipping is only available within Australia";
         return "";
       default:
         return "";
@@ -237,9 +238,9 @@ function CheckoutContent() {
           const { street, city, state, zipCode, country } = data.shippingAddress;
           if (street) setStreet(street);
           if (city) setCity(city);
-          if (state) setState(state);
+          if (state && isValidAustralianState(state)) setState(state.trim().toUpperCase());
           if (zipCode) setZipCode(zipCode);
-          if (country) setCountry(country);
+          setCountry(AUSTRALIAN_COUNTRY);
           setErrors((prev) => ({
             ...prev,
             street: street ? undefined : prev.street,
@@ -313,7 +314,7 @@ function CheckoutContent() {
           city: city.trim(),
           state: state.trim(),
           zipCode: zipCode.trim(),
-          country: country.trim() || "Australia",
+          country: AUSTRALIAN_COUNTRY,
         },
         cartItemIds,
         originUrl,
@@ -574,6 +575,8 @@ function CheckoutContent() {
                     onChange={(e) => handleFieldChange("zipCode", e.target.value, setZipCode)}
                     onBlur={(e) => handleBlur("zipCode", e.target.value)}
                     placeholder="2000"
+                    maxLength={4}
+                    inputMode="numeric"
                     aria-invalid={Boolean(errors.zipCode)}
                     className={errors.zipCode ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
                   />
@@ -592,22 +595,21 @@ function CheckoutContent() {
                   </label>
                   <select
                     id="country"
+                    disabled
+                    aria-readonly="true"
                     aria-invalid={Boolean(errors.country)}
                     className={`flex h-9 w-full items-center justify-between rounded-md border ${
                       errors.country
                         ? "!border-red-500 focus:!ring-red-400/30"
                         : "border-input"
                     } bg-background px-3 py-1 text-sm shadow-xs ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50`}
-                    value={country}
+                    value={AUSTRALIAN_COUNTRY}
                     onChange={(e) => handleFieldChange("country", e.target.value, setCountry)}
                     onBlur={(e) => handleBlur("country", e.target.value)}
                   >
-                    <option value="Australia">Australia</option>
-                    <option value="New Zealand">New Zealand</option>
-                    <option value="United States">United States</option>
-                    <option value="United Kingdom">United Kingdom</option>
-                    <option value="Canada">Canada</option>
+                    <option value={AUSTRALIAN_COUNTRY}>{AUSTRALIAN_COUNTRY}</option>
                   </select>
+                  <p className="text-xs text-gray-500 mt-1">Shipping is only available within Australia.</p>
                   {errors.country && (
                     <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
                       <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />

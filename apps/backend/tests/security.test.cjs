@@ -803,6 +803,81 @@ test('HTTP success query without a paid session cannot change the verification r
   assert.equal((await result.json()).data.paymentStatus, 'Pending');
 });
 
+test('profile and checkout validation accept Australian details and reject non-Australian addresses or phones', () => {
+  const { UserValidation } = require('../src/app/modules/user/user.validation');
+  const { checkoutSchema } = require('../src/app/modules/order/order.validation');
+
+  assert.equal(
+    UserValidation.updateUserZodSchema.safeParse({
+      name: 'Jane Smith',
+      phone: '0412 345 678',
+      shippingAddress: {
+        street: '123 Victoria Rd',
+        city: 'Drummoyne',
+        state: 'nsw',
+        zipCode: '2047',
+        country: 'Australia',
+      },
+    }).success,
+    true,
+  );
+
+  for (const invalidProfile of [
+    { shippingAddress: { country: 'United States' } },
+    { shippingAddress: { country: 'New Zealand' } },
+    { shippingAddress: { state: 'CA' } },
+    { shippingAddress: { zipCode: '90210' } },
+    { shippingAddress: { zipCode: '0000' } },
+    { phone: '+1 555 123 4567' },
+  ]) {
+    assert.equal(
+      UserValidation.updateUserZodSchema.safeParse(invalidProfile).success,
+      false,
+      `Expected profile payload ${JSON.stringify(invalidProfile)} to fail validation`,
+    );
+  }
+
+  assert.equal(
+    checkoutSchema.safeParse({
+      body: {
+        customerName: 'Jane Smith',
+        email: 'jane@example.com',
+        phone: '+61 2 9123 4567',
+        shippingAddress: {
+          street: '123 Victoria Rd',
+          city: 'Drummoyne',
+          state: 'NSW',
+          zipCode: '2047',
+          country: 'Australia',
+        },
+        cartItemIds: ['507f1f77bcf86cd799439011'],
+        originUrl: 'https://test.sydneyfuneralprinting.com.au',
+      },
+    }).success,
+    true,
+  );
+
+  assert.equal(
+    checkoutSchema.safeParse({
+      body: {
+        customerName: 'Jane Smith',
+        email: 'jane@example.com',
+        phone: '0412 345 678',
+        shippingAddress: {
+          street: '123 Main St',
+          city: 'Auckland',
+          state: 'NSW',
+          zipCode: '2000',
+          country: 'New Zealand',
+        },
+        cartItemIds: ['507f1f77bcf86cd799439011'],
+        originUrl: 'https://test.sydneyfuneralprinting.com.au',
+      },
+    }).success,
+    false,
+  );
+});
+
 test('verifying an unverified account OTP issues session tokens while verified reset OTP issues a reset token', async t => {
   t.mock.method(User, 'findOneAndUpdate', () =>
     select({

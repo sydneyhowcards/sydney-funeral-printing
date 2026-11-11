@@ -32,6 +32,9 @@ export const updateUserProfile = async (data: any) => {
     body: formData,
   });
   const json = await handleApiResponse(res);
-  if (!json.success) throw new Error(json.message);
+  if (!json.success) {
+    const firstDetail = json.errorMessages?.[0]?.message;
+    throw new Error(firstDetail || json.message || "Failed to update profile");
+  }
   return json.data;
 };

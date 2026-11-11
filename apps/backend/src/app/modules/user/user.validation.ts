@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  AUSTRALIAN_COUNTRY,
+  isValidAustralianPhone,
+  isValidAustralianPostcode,
+  isValidAustralianState,
+} from '@sfp/shared-types';
 
 const createUserZodSchema = z.object({
   body: z.object({
@@ -20,17 +26,46 @@ const createUserZodSchema = z.object({
 });
 
 const updateUserZodSchema = z.object({
-  name: z.string().optional(),
+  name: z.string().trim().min(1, 'Name is required').max(120).optional(),
   email: z.string().trim().email().toLowerCase().optional(),
   image: z.string().optional(),
-  phone: z.string().optional(),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      value => !value || isValidAustralianPhone(value),
+      'Please enter a valid Australian phone number',
+    )
+    .optional(),
   shippingAddress: z
     .object({
-      street: z.string().optional(),
-      city: z.string().optional(),
-      state: z.string().optional(),
-      zipCode: z.string().optional(),
-      country: z.string().optional(),
+      street: z.string().trim().max(200).optional(),
+      city: z.string().trim().max(100).optional(),
+      state: z
+        .string()
+        .trim()
+        .transform(value => (value ? value.toUpperCase() : value))
+        .refine(
+          value => !value || isValidAustralianState(value),
+          'Please select a valid Australian state or territory',
+        )
+        .optional(),
+      zipCode: z
+        .string()
+        .trim()
+        .refine(
+          value => !value || isValidAustralianPostcode(value),
+          'Australian postcode must be 4 digits (e.g. 2000)',
+        )
+        .optional(),
+      country: z
+        .string()
+        .trim()
+        .refine(
+          value => !value || value === AUSTRALIAN_COUNTRY,
+          'Only Australian addresses are supported',
+        )
+        .optional(),
     })
     .optional(),
 });
