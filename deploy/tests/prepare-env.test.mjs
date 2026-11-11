@@ -8,6 +8,7 @@ import {
   buildDeployEnv,
   parseEnvText,
   resolvePublicConfig,
+  resolveSshConfig,
   unquoteEnvValue,
 } from '../scripts/prepare-env.mjs';
 
@@ -27,6 +28,10 @@ FACEBOOK_APP_ID=fb-app-id
 FACEBOOK_APP_SECRET=fb-app-secret
 META_GRAPH_API_VERSION=v27.0
 SOCIAL_TOKEN_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+VPS_HOST=76.13.22.47
+VPS_USER=root
+VPS_PASSWORD=vps-secret-password
+VPS_PORT=22
 `;
 
 test('unquoteEnvValue strips outer quotes and inline comments safely', () => {
@@ -73,7 +78,7 @@ test('resolvePublicConfig prefers ENV_VER and falls back to repo vars', () => {
   });
 });
 
-test('buildDeployEnv normalizes defaults, Mongo URI, and social credentials', () => {
+test('buildDeployEnv normalizes defaults, Mongo URI, social credentials, and strips VPS SSH keys', () => {
   const result = buildDeployEnv(
     BASE_ENV +
       '\nNODE_ENV=development\nSOCIAL_FRONTEND_ORIGIN=http://localhost:5000\nSOCIAL_CALLBACK_BASE_URL=http://localhost:5001/api/v1\n',
@@ -100,6 +105,34 @@ test('buildDeployEnv normalizes defaults, Mongo URI, and social credentials', ()
   assert.equal(parsed.get('GOOGLE_CLIENT_ID'), 'google-client-id');
   assert.equal(parsed.get('GOOGLE_CLIENT_SECRET'), 'google-client-secret');
   assert.equal(parsed.get('FACEBOOK_APP_ID'), 'fb-app-id');
+
+  // CI/CD SSH credentials must not be leaked into the runtime container .env file
+  assert.equal(parsed.has('VPS_HOST'), false);
+  assert.equal(parsed.has('VPS_USER'), false);
+  assert.equal(parsed.has('VPS_PASSWORD'), false);
+  assert.equal(parsed.has('VPS_PORT'), false);
+
+  assert.deepEqual(result.ssh, {
+    host: '76.13.22.47',
+    user: 'root',
+    password: 'vps-secret-password',
+    sshKey: '',
+    port: '22',
+  });
+});
+
+test('resolveSshConfig falls back to standalone secrets and unescapes \\n SSH keys', () => {
+  const ssh = resolveSshConfig(
+    parseEnvText('VPS_HOST=1.2.3.4\nVPS_USER=deploy\nVPS_SSH_KEY="line1\\nline2"\n'),
+    { VPS_PORT: '2222', VPS_PASSWORD: 'fallback-password' },
+  );
+  assert.deepEqual(ssh, {
+    host: '1.2.3.4',
+    user: 'deploy',
+    password: 'fallback-password',
+    sshKey: 'line1\nline2',
+    port: '2222',
+  });
 });
 
 test('buildDeployEnv extracts local mongodb password from DATABASE_URL when omitted', () => {
@@ -127,7 +160,7 @@ DATABASE_URL=mongodb+srv://u:p@cluster/db
   );
 });
 
-test('CLI supports --mode=frontend and --mode=deploy', () => {
+test('CLI supports --mode=frontend and --mode=deploy with SSH secrets from ENV_VER', () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfp-prepare-env-'));
   try {
     const githubOutput = path.join(tempDir, 'github_output.txt');
@@ -154,7 +187,7 @@ test('CLI supports --mode=frontend and --mode=deploy', () => {
     );
 
     fs.writeFileSync(githubOutput, '', 'utf8');
-    execFileSync(
+    const deployStdout = execFileSync(
       process.execPath,
       [scriptPath, '--mode=deploy', `--out=${outFile}`],
       {
@@ -163,9 +196,11 @@ test('CLI supports --mode=frontend and --mode=deploy', () => {
           ENV_VER: BASE_ENV,
           GITHUB_OUTPUT: githubOutput,
         },
-        stdio: 'pipe',
+        encoding: 'utf8',
       },
     );
+
+    assert.match(deployStdout, /::add-mask::vps-secret-password/);
 
     const deployOutput = parseEnvText(fs.readFileSync(githubOutput, 'utf8'));
     assert.equal(deployOutput.get('DOMAIN'), 'test.sydneyfuneralprinting.com.au');
@@ -173,8 +208,31 @@ test('CLI supports --mode=frontend and --mode=deploy', () => {
       deployOutput.get('NEXT_PUBLIC_SITE_URL'),
       'https://test.sydneyfuneralprinting.com.au',
     );
+    assert.equal(deployOutput.get('VPS_HOST'), '76.13.22.47');
+    assert.equal(deployOutput.get('VPS_USER'), 'root');
+    assert.equal(deployOutput.get('VPS_PASSWORD'), 'vps-secret-password');
+    assert.equal(deployOutput.get('VPS_PORT'), '22');
+
     const writtenEnv = parseEnvText(fs.readFileSync(outFile, 'utf8'));
     assert.equal(writtenEnv.get('GOOGLE_CLIENT_ID'), 'google-client-id');
+    assert.equal(writtenEnv.has('VPS_PASSWORD'), false);
+
+    assert.throws(
+      () =>
+        execFileSync(
+          process.execPath,
+          [scriptPath, '--mode=deploy', `--out=${outFile}`],
+          {
+            env: {
+              ...process.env,
+              ENV_VER: BASE_ENV.replace(/^VPS_HOST=.*$/m, ''),
+              FALLBACK_VPS_HOST: '',
+            },
+            stdio: 'pipe',
+          },
+        ),
+      /Missing VPS SSH credentials/,
+    );
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }

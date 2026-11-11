@@ -141,27 +141,32 @@ jobs:
           FALLBACK_NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
           FALLBACK_NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
           FALLBACK_MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+          FALLBACK_VPS_HOST: ${{ secrets.VPS_HOST }}
+          FALLBACK_VPS_USER: ${{ secrets.VPS_USER }}
+          FALLBACK_VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          FALLBACK_VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          FALLBACK_VPS_PORT: ${{ secrets.VPS_PORT }}
         run: node deploy/scripts/prepare-env.mjs --mode=deploy --out=deploy.generated.env
 
       - name: Prepare directory on server
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          password: ${{ secrets.VPS_PASSWORD }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
+          host: ${{ steps.env.outputs.VPS_HOST }}
+          username: ${{ steps.env.outputs.VPS_USER }}
+          password: ${{ steps.env.outputs.VPS_PASSWORD }}
+          key: ${{ steps.env.outputs.VPS_SSH_KEY }}
+          port: ${{ steps.env.outputs.VPS_PORT || 22 }}
           script: |
             mkdir -p /srv/sfp /srv/backups/mongo /etc/nginx/sites-available /etc/nginx/sites-enabled
 
       - name: Sync runtime files to the server
         uses: appleboy/scp-action@v0.1.7
         with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          password: ${{ secrets.VPS_PASSWORD }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
+          host: ${{ steps.env.outputs.VPS_HOST }}
+          username: ${{ steps.env.outputs.VPS_USER }}
+          password: ${{ steps.env.outputs.VPS_PASSWORD }}
+          key: ${{ steps.env.outputs.VPS_SSH_KEY }}
+          port: ${{ steps.env.outputs.VPS_PORT || 22 }}
           source: "docker-compose.yml,deploy/nginx/sfp.conf,deploy/scripts/deploy.sh,deploy/scripts/backup.sh,deploy.generated.env"
           target: /srv/sfp
           strip_components: 0
@@ -174,11 +179,11 @@ jobs:
       - name: Bootstrap server & deploy release
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          password: ${{ secrets.VPS_PASSWORD }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
+          host: ${{ steps.env.outputs.VPS_HOST }}
+          username: ${{ steps.env.outputs.VPS_USER }}
+          password: ${{ steps.env.outputs.VPS_PASSWORD }}
+          key: ${{ steps.env.outputs.VPS_SSH_KEY }}
+          port: ${{ steps.env.outputs.VPS_PORT || 22 }}
           script: |
             set -Eeuo pipefail
             cd /srv/sfp

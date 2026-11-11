@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -10,6 +11,14 @@ const REQUIRED_PRODUCTION_KEYS = [
   'STRIPE_WEBHOOK_SECRET',
   'NEXT_PUBLIC_SITE_URL',
   'NEXT_PUBLIC_API_URL',
+];
+
+const SSH_ONLY_KEYS = [
+  'VPS_HOST',
+  'VPS_USER',
+  'VPS_PASSWORD',
+  'VPS_SSH_KEY',
+  'VPS_PORT',
 ];
 
 const firstNonEmpty = values => {
@@ -123,7 +132,29 @@ export const resolvePublicConfig = (entries, fallbacks = {}) => {
 };
 
 /**
- * Validates and normalizes the full production .env file from ENV_VER.
+ * Resolves VPS SSH connection settings from ENV_VER entries with fallback to
+ * standalone VPS_* GitHub Secrets.
+ */
+export const resolveSshConfig = (entries, fallbacks = {}) => {
+  const rawKey = firstNonEmpty([
+    entries.get('VPS_SSH_KEY'),
+    fallbacks.VPS_SSH_KEY,
+  ]);
+  return {
+    host: firstNonEmpty([entries.get('VPS_HOST'), fallbacks.VPS_HOST]),
+    user: firstNonEmpty([entries.get('VPS_USER'), fallbacks.VPS_USER]),
+    password: firstNonEmpty([
+      entries.get('VPS_PASSWORD'),
+      fallbacks.VPS_PASSWORD,
+    ]),
+    sshKey: rawKey.replace(/\\n/g, '\n'),
+    port: firstNonEmpty([entries.get('VPS_PORT'), fallbacks.VPS_PORT, '22']),
+  };
+};
+
+/**
+ * Validates and normalizes the full production .env file from ENV_VER while
+ * keeping CI-only SSH credentials out of the runtime container .env file.
  */
 export const buildDeployEnv = (rawText, fallbacks = {}) => {
   if (!String(rawText ?? '').trim()) {
@@ -134,6 +165,11 @@ export const buildDeployEnv = (rawText, fallbacks = {}) => {
 
   const out = parseEnvText(rawText);
   const { siteUrl, apiUrl, domain } = resolvePublicConfig(out, fallbacks);
+  const ssh = resolveSshConfig(out, fallbacks);
+
+  for (const key of SSH_ONLY_KEYS) {
+    out.delete(key);
+  }
 
   out.set('NODE_ENV', 'production');
   if (!out.get('PORT')) out.set('PORT', '5001');
@@ -203,15 +239,30 @@ export const buildDeployEnv = (rawText, fallbacks = {}) => {
     siteUrl,
     apiUrl,
     domain,
+    ssh,
   };
+};
+
+const maskSecret = value => {
+  if (!value) return;
+  for (const line of String(value).split(/\r?\n/)) {
+    if (line.trim()) {
+      console.log(`::add-mask::${line}`);
+    }
+  }
 };
 
 const writeGithubOutput = (outputPath, values) => {
   if (!outputPath) return;
-  const lines = Object.entries(values).map(
-    ([key, value]) => `${key}=${String(value).replace(/[\r\n]/g, '')}`,
-  );
-  fs.appendFileSync(outputPath, lines.join('\n') + '\n', 'utf8');
+  const blocks = Object.entries(values).map(([key, value]) => {
+    const str = String(value ?? '');
+    if (!str.includes('\n') && !str.includes('\r')) {
+      return `${key}=${str}`;
+    }
+    const delimiter = `__SFP_EOF_${crypto.randomBytes(8).toString('hex')}__`;
+    return `${key}<<${delimiter}\n${str}\n${delimiter}`;
+  });
+  fs.appendFileSync(outputPath, blocks.join('\n') + '\n', 'utf8');
 };
 
 const parseCliArgs = argv => {
@@ -232,6 +283,11 @@ const runCli = () => {
     NEXT_PUBLIC_SITE_URL: process.env.FALLBACK_NEXT_PUBLIC_SITE_URL,
     NEXT_PUBLIC_API_URL: process.env.FALLBACK_NEXT_PUBLIC_API_URL,
     MONGO_PASSWORD: process.env.FALLBACK_MONGO_PASSWORD,
+    VPS_HOST: process.env.FALLBACK_VPS_HOST,
+    VPS_USER: process.env.FALLBACK_VPS_USER,
+    VPS_PASSWORD: process.env.FALLBACK_VPS_PASSWORD,
+    VPS_SSH_KEY: process.env.FALLBACK_VPS_SSH_KEY,
+    VPS_PORT: process.env.FALLBACK_VPS_PORT,
   };
 
   if (mode === 'frontend') {
@@ -247,11 +303,26 @@ const runCli = () => {
 
   if (mode === 'deploy') {
     const result = buildDeployEnv(process.env.ENV_VER || '', fallbacks);
+    const { ssh } = result;
+    if (!ssh.host || !ssh.user || (!ssh.password && !ssh.sshKey)) {
+      throw new Error(
+        'Missing VPS SSH credentials (VPS_HOST, VPS_USER, and VPS_PASSWORD or VPS_SSH_KEY). Add them inside secret ENV_VER or as VPS_* GitHub repository secrets.',
+      );
+    }
+
+    maskSecret(ssh.password);
+    maskSecret(ssh.sshKey);
+
     fs.writeFileSync(out, result.content, { encoding: 'utf8', mode: 0o600 });
     fs.chmodSync(out, 0o600);
     writeGithubOutput(process.env.GITHUB_OUTPUT, {
       DOMAIN: result.domain,
       NEXT_PUBLIC_SITE_URL: result.siteUrl,
+      VPS_HOST: ssh.host,
+      VPS_USER: ssh.user,
+      VPS_PASSWORD: ssh.password,
+      VPS_SSH_KEY: ssh.sshKey,
+      VPS_PORT: ssh.port,
     });
     console.log(
       `Prepared ${out} with ${result.keys.length} keys: ${result.keys.join(', ')}`,
