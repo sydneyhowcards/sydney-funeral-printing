@@ -313,8 +313,8 @@ const runCli = () => {
     maskSecret(ssh.password);
     maskSecret(ssh.sshKey);
 
-    fs.writeFileSync(out, result.content, { encoding: 'utf8', mode: 0o600 });
-    fs.chmodSync(out, 0o600);
+    fs.writeFileSync(out, result.content, { encoding: 'utf8', mode: 0o644 });
+    fs.chmodSync(out, 0o644);
     writeGithubOutput(process.env.GITHUB_OUTPUT, {
       DOMAIN: result.domain,
       NEXT_PUBLIC_SITE_URL: result.siteUrl,

@@ -158,6 +158,7 @@ jobs:
           port: ${{ steps.env.outputs.VPS_PORT || 22 }}
           script: |
             mkdir -p /srv/sfp /srv/backups/mongo /etc/nginx/sites-available /etc/nginx/sites-enabled
+            chmod 700 /srv/sfp
 
       - name: Sync runtime files to the server
         uses: appleboy/scp-action@v0.1.7

@@ -216,6 +216,9 @@ test('CLI supports --mode=frontend and --mode=deploy with SSH secrets from ENV_V
     const writtenEnv = parseEnvText(fs.readFileSync(outFile, 'utf8'));
     assert.equal(writtenEnv.get('GOOGLE_CLIENT_ID'), 'google-client-id');
     assert.equal(writtenEnv.has('VPS_PASSWORD'), false);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(outFile).mode & 0o777, 0o644);
+    }
 
     assert.throws(
       () =>
