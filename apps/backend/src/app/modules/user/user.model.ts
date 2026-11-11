@@ -71,6 +71,15 @@ const userSchema = new Schema<IUser, UserModal>(
       },
       select: 0,
     },
+    pendingEmailChange: {
+      type: {
+        email: { type: String, lowercase: true, trim: true },
+        oneTimeCode: { type: Number, default: null },
+        expireAt: { type: Date, default: null },
+        attempts: { type: Number, default: 0 },
+      },
+      select: 0,
+    },
   },
   { timestamps: true },
 );

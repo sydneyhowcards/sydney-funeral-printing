@@ -16,7 +16,7 @@ const createUser = catchAsync(
       message: 'User created successfully',
       data: result,
     });
-  }
+  },
 );
 
 const getUserProfile = catchAsync(async (req: Request, res: Response) => {
@@ -35,7 +35,10 @@ const getUserProfile = catchAsync(async (req: Request, res: Response) => {
 const updateProfile = catchAsync(
   async (req: Request, res: Response, _next: NextFunction) => {
     const user = req.user;
-    const image = getSingleFilePath(req.files as Partial<Record<string, File[]>> | undefined, 'image');
+    const image = getSingleFilePath(
+      req.files as Partial<Record<string, File[]>> | undefined,
+      'image',
+    );
 
     const data = {
       image,
@@ -49,7 +52,38 @@ const updateProfile = catchAsync(
       message: 'Profile updated successfully',
       data: result,
     });
-  }
+  },
 );
 
-export const UserController = { createUser, getUserProfile, updateProfile };
+const requestEmailChange = catchAsync(async (req: Request, res: Response) => {
+  const result = await UserService.requestEmailChangeToDB(
+    req.user,
+    req.body.newEmail,
+  );
+
+  sendResponse(res, {
+    success: true,
+    statusCode: StatusCodes.OK,
+    message: 'Verification OTP sent to your new email address',
+    data: result,
+  });
+});
+
+const verifyEmailChange = catchAsync(async (req: Request, res: Response) => {
+  const result = await UserService.verifyEmailChangeToDB(req.user, req.body);
+
+  sendResponse(res, {
+    success: true,
+    statusCode: StatusCodes.OK,
+    message: 'Email address updated successfully',
+    data: result,
+  });
+});
+
+export const UserController = {
+  createUser,
+  getUserProfile,
+  updateProfile,
+  requestEmailChange,
+  verifyEmailChange,
+};

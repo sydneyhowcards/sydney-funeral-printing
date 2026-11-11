@@ -6,6 +6,7 @@ import { emailHelper } from '../../../helpers/emailHelper';
 import { emailTemplate } from '../../../shared/emailTemplate';
 import unlinkFile from '../../../shared/unlinkFile';
 import generateOTP from '../../../util/generateOTP';
+import { createSessionTokens } from '../auth/auth.service';
 import { IUser } from './user.interface';
 import { User } from './user.model';
 import { UserValidation } from './user.validation';
@@ -107,8 +108,149 @@ const updateProfileToDB = async (
   return updateDoc;
 };
 
+const requestEmailChangeToDB = async (
+  claims: JwtPayload,
+  newEmail: string,
+): Promise<{ pendingEmail: string }> => {
+  const normalizedEmail = newEmail.trim().toLowerCase();
+  const user = await User.findById(claims.id);
+  if (!user || user.status !== 'active') {
+    throw new ApiError(StatusCodes.BAD_REQUEST, "User doesn't exist!");
+  }
+
+  if (normalizedEmail === user.email.toLowerCase()) {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'This is already your current email address',
+    );
+  }
+
+  const existing = await User.findOne({
+    email: normalizedEmail,
+    _id: { $ne: claims.id },
+  });
+  if (existing) {
+    throw new ApiError(
+      StatusCodes.CONFLICT,
+      'An account with this email already exists',
+    );
+  }
+
+  const otp = generateOTP();
+  await User.updateOne(
+    { _id: claims.id, status: 'active' },
+    {
+      $set: {
+        pendingEmailChange: {
+          email: normalizedEmail,
+          oneTimeCode: otp,
+          expireAt: new Date(Date.now() + 3 * 60000),
+          attempts: 0,
+        },
+      },
+    },
+  );
+  debug('user.email_change.otp_saved', { userId: claims.id });
+
+  await emailHelper.sendEmail(
+    emailTemplate.verifyEmailChange({
+      name: user.name,
+      email: normalizedEmail,
+      otp,
+    }),
+  );
+
+  return { pendingEmail: normalizedEmail };
+};
+
+const verifyEmailChangeToDB = async (
+  claims: JwtPayload,
+  { newEmail, oneTimeCode }: { newEmail: string; oneTimeCode: number },
+) => {
+  const normalizedEmail = newEmail.trim().toLowerCase();
+  const user = await User.findOneAndUpdate(
+    {
+      _id: claims.id,
+      status: 'active',
+      'pendingEmailChange.email': normalizedEmail,
+      'pendingEmailChange.expireAt': { $gt: new Date() },
+      'pendingEmailChange.attempts': { $lt: 5 },
+    },
+    { $inc: { 'pendingEmailChange.attempts': 1 } },
+    { new: true },
+  ).select('+pendingEmailChange');
+
+  if (
+    !user ||
+    !oneTimeCode ||
+    user.pendingEmailChange?.oneTimeCode !== oneTimeCode
+  ) {
+    throw new ApiError(
+      StatusCodes.BAD_REQUEST,
+      'Invalid or expired verification code',
+    );
+  }
+
+  const existing = await User.findOne({
+    email: normalizedEmail,
+    _id: { $ne: claims.id },
+  });
+  if (existing) {
+    throw new ApiError(
+      StatusCodes.CONFLICT,
+      'An account with this email already exists',
+    );
+  }
+
+  let updatedUser;
+  try {
+    updatedUser = await User.findOneAndUpdate(
+      {
+        _id: claims.id,
+        status: 'active',
+        'pendingEmailChange.email': normalizedEmail,
+        'pendingEmailChange.oneTimeCode': oneTimeCode,
+        'pendingEmailChange.expireAt': { $gt: new Date() },
+        'pendingEmailChange.attempts': { $lte: 5 },
+      },
+      {
+        $set: { email: normalizedEmail, verified: true },
+        $unset: { pendingEmailChange: 1 },
+        $inc: { tokenVersion: 1 },
+      },
+      { new: true },
+    );
+  } catch (error: unknown) {
+    if ((error as { code?: number })?.code === 11000) {
+      throw new ApiError(
+        StatusCodes.CONFLICT,
+        'An account with this email already exists',
+      );
+    }
+    throw error;
+  }
+
+  if (!updatedUser) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, 'Verification code already used');
+  }
+
+  const tokens = createSessionTokens({
+    _id: updatedUser._id,
+    email: updatedUser.email,
+    role: updatedUser.role,
+    tokenVersion: updatedUser.tokenVersion,
+  });
+
+  return {
+    user: updatedUser,
+    ...tokens,
+  };
+};
+
 export const UserService = {
   createUserToDB,
   getUserProfileFromDB,
   updateProfileToDB,
+  requestEmailChangeToDB,
+  verifyEmailChangeToDB,
 };

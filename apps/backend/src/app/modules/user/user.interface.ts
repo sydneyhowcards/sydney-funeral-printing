@@ -24,6 +24,12 @@ export type IUser = {
     oneTimeCode: number;
     expireAt: Date;
   };
+  pendingEmailChange?: {
+    email: string;
+    oneTimeCode: number;
+    expireAt: Date;
+    attempts?: number;
+  };
 };
 
 export type UserModal = {

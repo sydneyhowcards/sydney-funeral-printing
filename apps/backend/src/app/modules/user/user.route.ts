@@ -9,24 +9,18 @@ import { UserController } from './user.controller';
 import { UserValidation } from './user.validation';
 const router = express.Router();
 
+const authenticatedAccounts = auth(
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.ADMIN,
+  USER_ROLES.EDITOR,
+  USER_ROLES.USER,
+);
+
 router
   .route('/profile')
-  .get(
-    auth(
-      USER_ROLES.SUPER_ADMIN,
-      USER_ROLES.ADMIN,
-      USER_ROLES.EDITOR,
-      USER_ROLES.USER,
-    ),
-    UserController.getUserProfile,
-  )
+  .get(authenticatedAccounts, UserController.getUserProfile)
   .patch(
-    auth(
-      USER_ROLES.SUPER_ADMIN,
-      USER_ROLES.ADMIN,
-      USER_ROLES.EDITOR,
-      USER_ROLES.USER,
-    ),
+    authenticatedAccounts,
     cleanupFailedUploads,
     fileUploadHandler(),
     (req: Request, res: Response, next: NextFunction) => {
@@ -39,6 +33,22 @@ router
       }
     },
   );
+
+router.post(
+  '/email-change/request',
+  authenticatedAccounts,
+  authRateLimit,
+  validateRequest(UserValidation.requestEmailChangeZodSchema),
+  UserController.requestEmailChange,
+);
+
+router.post(
+  '/email-change/verify',
+  authenticatedAccounts,
+  authRateLimit,
+  validateRequest(UserValidation.verifyEmailChangeZodSchema),
+  UserController.verifyEmailChange,
+);
 
 router
   .route('/register')

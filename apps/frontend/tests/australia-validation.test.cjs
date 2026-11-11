@@ -55,3 +55,20 @@ test('profile and checkout pages restrict country options to Australia only', ()
     assert.match(source, /isValidAustralianPhone/);
   }
 });
+
+test('profile page supports verified email change via OTP and updates session tokens', () => {
+  const profileSource = fs.readFileSync(
+    path.resolve(__dirname, '../src/app/(main)/profile/page.tsx'),
+    'utf8',
+  );
+  const profileApiSource = fs.readFileSync(
+    path.resolve(__dirname, '../src/lib/profile-api.ts'),
+    'utf8',
+  );
+
+  assert.match(profileApiSource, /\/user\/email-change\/request/);
+  assert.match(profileApiSource, /\/user\/email-change\/verify/);
+  assert.match(profileSource, /requestEmailChange/);
+  assert.match(profileSource, /verifyEmailChange/);
+  assert.match(profileSource, /login\(result\.accessToken,\s*result\.refreshToken\)/);
+});

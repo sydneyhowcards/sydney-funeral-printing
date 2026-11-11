@@ -38,3 +38,34 @@ export const updateUserProfile = async (data: any) => {
   }
   return json.data;
 };
+
+export const requestEmailChange = async (newEmail: string): Promise<{ pendingEmail: string }> => {
+  const res = await fetch(`${API_URL}/user/email-change/request`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ newEmail }),
+  });
+  const json = await handleApiResponse(res);
+  if (!json.success) {
+    const firstDetail = json.errorMessages?.[0]?.message;
+    throw new Error(firstDetail || json.message || "Failed to send verification code");
+  }
+  return json.data;
+};
+
+export const verifyEmailChange = async (
+  newEmail: string,
+  oneTimeCode: number,
+): Promise<{ user: { email?: string }; accessToken: string; refreshToken: string }> => {
+  const res = await fetch(`${API_URL}/user/email-change/verify`, {
+    method: "POST",
+    headers: getHeaders(),
+    body: JSON.stringify({ newEmail, oneTimeCode }),
+  });
+  const json = await handleApiResponse(res);
+  if (!json.success) {
+    const firstDetail = json.errorMessages?.[0]?.message;
+    throw new Error(firstDetail || json.message || "Invalid or expired verification code");
+  }
+  return json.data;
+};

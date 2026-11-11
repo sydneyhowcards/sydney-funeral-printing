@@ -878,6 +878,111 @@ test('profile and checkout validation accept Australian details and reject non-A
   );
 });
 
+test('email change requires OTP verification sent to the new address and rotates session tokens', async t => {
+  const express = require('express');
+  const { UserRoutes } = require('../src/app/modules/user/user.route');
+
+  const newEmail = 'new.user@example.com';
+  let storedPending = null;
+  let sentMail = null;
+
+  t.mock.method(User, 'findById', async () => ({
+    ...user,
+    name: 'Jane <Admin>',
+    email: user.email,
+  }));
+  t.mock.method(User, 'findOne', async filter => {
+    if (filter.email === 'taken@example.com') return { _id: snapshotId };
+    return null;
+  });
+  t.mock.method(User, 'updateOne', async (_filter, update) => {
+    storedPending = update.$set.pendingEmailChange;
+    return { modifiedCount: 1 };
+  });
+  t.mock.method(emailHelper, 'sendEmail', async mail => {
+    sentMail = mail;
+  });
+
+  // 1. Reject same email or already-taken email
+  await assert.rejects(
+    UserService.requestEmailChangeToDB({ id: userId }, user.email),
+    /already your current email/,
+  );
+  await assert.rejects(
+    UserService.requestEmailChangeToDB({ id: userId }, 'taken@example.com'),
+    /already exists/,
+  );
+
+  // 2. Request OTP for new email
+  const requested = await UserService.requestEmailChangeToDB(
+    { id: userId },
+    '  NEW.USER@example.com ',
+  );
+  assert.equal(requested.pendingEmail, newEmail);
+  assert.ok(storedPending.oneTimeCode >= 1000 && storedPending.oneTimeCode <= 9999);
+  assert.equal(sentMail.to, newEmail);
+  assert.ok(sentMail.html.includes(String(storedPending.oneTimeCode)));
+  assert.ok(!sentMail.html.includes('<Admin>'));
+
+  // 3. Reject wrong OTP
+  t.mock.method(User, 'findOneAndUpdate', filter => {
+    if (filter && filter['pendingEmailChange.oneTimeCode']) {
+      return Promise.resolve({
+        ...user,
+        email: newEmail,
+        tokenVersion: 1,
+      });
+    }
+    return select({
+      ...user,
+      pendingEmailChange: storedPending,
+    });
+  });
+
+  await assert.rejects(
+    UserService.verifyEmailChangeToDB(
+      { id: userId },
+      { newEmail, oneTimeCode: storedPending.oneTimeCode === 1234 ? 9999 : 1234 },
+    ),
+    /Invalid or expired verification code/,
+  );
+
+  // 4. Valid OTP commits new email and rotates tokenVersion + tokens
+  const verified = await UserService.verifyEmailChangeToDB(
+    { id: userId },
+    { newEmail, oneTimeCode: storedPending.oneTimeCode },
+  );
+  assert.equal(verified.user.email, newEmail);
+  assert.equal(verified.user.tokenVersion, 1);
+  const claims = jwtHelper.verifyToken(
+    verified.accessToken,
+    config.jwt.jwt_secret,
+  );
+  assert.equal(claims.email, newEmail);
+  assert.equal(claims.tokenVersion, 1);
+
+  // 5. HTTP endpoints require authentication
+  const app = express();
+  app.use(express.json());
+  app.use('/user', UserRoutes);
+  app.use((error, _req, res, _next) =>
+    res.status(error.statusCode || 400).json({ message: error.message }),
+  );
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const unauthRes = await fetch(
+    `http://127.0.0.1:${server.address().port}/user/email-change/request`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newEmail }),
+    },
+  );
+  assert.equal(unauthRes.status, 401);
+});
+
 test('verifying an unverified account OTP issues session tokens while verified reset OTP issues a reset token', async t => {
   t.mock.method(User, 'findOneAndUpdate', () =>
     select({

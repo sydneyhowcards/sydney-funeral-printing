@@ -19,7 +19,7 @@ import generateOTP from '../../../util/generateOTP';
 import { ResetToken } from '../resetToken/resetToken.model';
 import { User } from '../user/user.model';
 
-const createSessionTokens = (user: {
+export const createSessionTokens = (user: {
   _id: unknown;
   email: string;
   role: string;

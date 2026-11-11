@@ -15,9 +15,10 @@ export const authRateLimit: RequestHandler = async (req, _res, next) => {
   try {
     const windowMs = 15 * 60 * 1000;
     const window = Math.floor(Date.now() / windowMs);
+    const rawEmail = req.body?.email ?? req.body?.newEmail;
     const email =
-      typeof req.body?.email === 'string'
-        ? req.body.email.trim().toLowerCase()
+      typeof rawEmail === 'string'
+        ? rawEmail.trim().toLowerCase()
         : '';
     const keys = [`ip:${req.ip}`];
     if (email) keys.push(`email:${email}`);

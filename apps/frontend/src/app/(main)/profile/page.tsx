@@ -5,11 +5,16 @@ import { useAuth } from "@/context/AuthContext";
 import { RequireCustomerAuth } from "@/components/RequireAuth";
 import { buildLoginRedirectUrl, getCurrentBrowserUrl } from "@/lib/auth-redirect";
 import { useRouter } from "next/navigation";
-import { getUserProfile, updateUserProfile } from "@/lib/profile-api";
+import {
+  getUserProfile,
+  requestEmailChange,
+  updateUserProfile,
+  verifyEmailChange,
+} from "@/lib/profile-api";
 import { getMyOrders } from "@/lib/orders-api";
 import { Button } from "@/components/ui/button";
 import { toast } from "react-hot-toast";
-import { Loader2, AlertCircle } from "lucide-react";
+import { Loader2, AlertCircle, MailCheck } from "lucide-react";
 import {
   AUSTRALIAN_COUNTRY,
   AUSTRALIAN_STATES,
@@ -20,10 +25,13 @@ import {
 
 interface ProfileErrors {
   name?: string;
+  email?: string;
   phone?: string;
   state?: string;
   zipCode?: string;
 }
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function ProfilePage() {
   return (
@@ -34,7 +42,8 @@ export default function ProfilePage() {
 }
 
 function ProfileContent() {
-  const { user, isLoading: isAuthLoading } = useAuth();
+  const { user, isLoading: isAuthLoading, login } = useAuth();
+  const userId = user?.id;
   const router = useRouter();
 
   const [isLoading, setIsLoading] = useState(true);
@@ -42,6 +51,13 @@ function ProfileContent() {
   const [activeTab, setActiveTab] = useState<"settings" | "orders">("settings");
   const [orders, setOrders] = useState<any[]>([]);
   const [errors, setErrors] = useState<ProfileErrors>({});
+
+  const [currentEmail, setCurrentEmail] = useState("");
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [emailOtp, setEmailOtp] = useState("");
+  const [isRequestingEmailOtp, setIsRequestingEmailOtp] = useState(false);
+  const [isVerifyingEmailOtp, setIsVerifyingEmailOtp] = useState(false);
+  const [emailOtpError, setEmailOtpError] = useState("");
 
   const [formData, setFormData] = useState({
     name: "",
@@ -55,14 +71,14 @@ function ProfileContent() {
   });
 
   useEffect(() => {
-    if (!isAuthLoading && !user) {
+    if (!isAuthLoading && !userId) {
       router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
     }
-  }, [user, isAuthLoading, router]);
+  }, [userId, isAuthLoading, router]);
 
   useEffect(() => {
     const fetchProfile = async () => {
-      if (!user) {
+      if (!userId) {
         setIsLoading(false);
         return;
       }
@@ -74,9 +90,11 @@ function ProfileContent() {
 
         if (profileData) {
           const rawState = (profileData.shippingAddress?.state || "").trim().toUpperCase();
+          const savedEmail = profileData.email || "";
+          setCurrentEmail(savedEmail);
           setFormData({
             name: profileData.name || "",
-            email: profileData.email || "",
+            email: savedEmail,
             phone: profileData.phone || "",
             street: profileData.shippingAddress?.street || "",
             city: profileData.shippingAddress?.city || "",
@@ -96,13 +114,17 @@ function ProfileContent() {
     if (!isAuthLoading) {
       fetchProfile();
     }
-  }, [user, isAuthLoading]);
+  }, [userId, isAuthLoading]);
 
   const validateField = (field: keyof ProfileErrors, value: string): string => {
     const trimmed = value.trim();
     switch (field) {
       case "name":
         if (!trimmed) return "Full name is required";
+        return "";
+      case "email":
+        if (!trimmed) return "Email address is required";
+        if (!EMAIL_PATTERN.test(trimmed)) return "Please enter a valid email address";
         return "";
       case "phone":
         if (trimmed && !isValidAustralianPhone(trimmed)) {
@@ -128,6 +150,13 @@ function ProfileContent() {
     const { name, value } = e.target;
     if (name === "country") return;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (name === "email") {
+      setEmailOtpError("");
+      if (pendingEmail && value.trim().toLowerCase() !== pendingEmail.toLowerCase()) {
+        setPendingEmail(null);
+        setEmailOtp("");
+      }
+    }
     if (name in errors && errors[name as keyof ProfileErrors]) {
       const err = validateField(name as keyof ProfileErrors, value);
       setErrors((prev) => ({ ...prev, [name]: err || undefined }));
@@ -143,6 +172,8 @@ function ProfileContent() {
     const newErrors: ProfileErrors = {};
     const nameErr = validateField("name", formData.name);
     if (nameErr) newErrors.name = nameErr;
+    const emailErr = validateField("email", formData.email);
+    if (emailErr) newErrors.email = emailErr;
     const phoneErr = validateField("phone", formData.phone);
     if (phoneErr) newErrors.phone = phoneErr;
     const stateErr = validateField("state", formData.state);
@@ -152,6 +183,79 @@ function ProfileContent() {
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
+  };
+
+  const normalizedInputEmail = formData.email.trim().toLowerCase();
+  const isEmailChanged =
+    Boolean(currentEmail) && normalizedInputEmail !== currentEmail.trim().toLowerCase();
+
+  const handleRequestEmailOtp = async (targetEmail = normalizedInputEmail): Promise<boolean> => {
+    const emailErr = validateField("email", targetEmail);
+    if (emailErr) {
+      setErrors((prev) => ({ ...prev, email: emailErr }));
+      return false;
+    }
+    if (targetEmail === currentEmail.trim().toLowerCase()) {
+      setErrors((prev) => ({ ...prev, email: "Enter a new email address different from your current one" }));
+      return false;
+    }
+
+    try {
+      setIsRequestingEmailOtp(true);
+      setEmailOtpError("");
+      const data = await requestEmailChange(targetEmail);
+      const nextPending = data?.pendingEmail || targetEmail;
+      setPendingEmail(nextPending);
+      setEmailOtp("");
+      toast.success(`Verification OTP sent to ${nextPending}`);
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to send verification code";
+      setEmailOtpError(msg);
+      toast.error(msg);
+      return false;
+    } finally {
+      setIsRequestingEmailOtp(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    if (!pendingEmail) return;
+    const trimmedOtp = emailOtp.trim();
+    if (!/^\d{4}$/.test(trimmedOtp)) {
+      setEmailOtpError("Please enter the 4-digit verification code.");
+      return;
+    }
+
+    try {
+      setIsVerifyingEmailOtp(true);
+      setEmailOtpError("");
+      const result = await verifyEmailChange(pendingEmail, Number(trimmedOtp));
+      const updatedEmail = result?.user?.email || pendingEmail;
+      if (result?.accessToken) {
+        login(result.accessToken, result.refreshToken);
+      }
+      setCurrentEmail(updatedEmail);
+      setFormData((prev) => ({ ...prev, email: updatedEmail }));
+      setPendingEmail(null);
+      setEmailOtp("");
+      setErrors((prev) => ({ ...prev, email: undefined }));
+      toast.success("Email verified and updated successfully!");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to verify OTP";
+      setEmailOtpError(msg);
+      toast.error(msg);
+    } finally {
+      setIsVerifyingEmailOtp(false);
+    }
+  };
+
+  const handleCancelEmailChange = () => {
+    setFormData((prev) => ({ ...prev, email: currentEmail }));
+    setPendingEmail(null);
+    setEmailOtp("");
+    setEmailOtpError("");
+    setErrors((prev) => ({ ...prev, email: undefined }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -174,6 +278,16 @@ function ProfileContent() {
           country: AUSTRALIAN_COUNTRY,
         },
       });
+
+      if (isEmailChanged) {
+        if (pendingEmail !== normalizedInputEmail) {
+          await handleRequestEmailOtp(normalizedInputEmail);
+        } else {
+          toast.success("Profile saved! Enter the OTP below to verify your new email.");
+        }
+        return;
+      }
+
       toast.success("Profile updated successfully!");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update profile.");
@@ -244,15 +358,96 @@ function ProfileContent() {
                   </p>
                 )}
               </div>
-              <div>
+              <div className="md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
-                <input
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  disabled
-                  className="w-full px-4 py-2 border rounded-lg bg-gray-100 text-gray-500 outline-none cursor-not-allowed"
-                />
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="email"
+                    name="email"
+                    value={formData.email}
+                    onChange={handleChange}
+                    onBlur={(e) => handleBlur("email", e.target.value)}
+                    className={`flex-1 px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[#1C75BC] outline-none ${errors.email ? "border-red-500" : ""}`}
+                    required
+                  />
+                  {isEmailChanged && (
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        onClick={() => handleRequestEmailOtp(normalizedInputEmail)}
+                        disabled={isRequestingEmailOtp || Boolean(errors.email)}
+                        className="bg-[#1C75BC] hover:bg-[#15609c] text-white whitespace-nowrap"
+                      >
+                        {isRequestingEmailOtp && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                        {pendingEmail === normalizedInputEmail ? "Resend OTP" : "Send Verification OTP"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleCancelEmailChange}
+                        disabled={isRequestingEmailOtp || isVerifyingEmailOtp}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                {errors.email && (
+                  <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                    <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span>{errors.email}</span>
+                  </p>
+                )}
+                {isEmailChanged && !pendingEmail && !errors.email && (
+                  <p className="text-xs text-amber-700 font-medium mt-1.5">
+                    Click &ldquo;Send Verification OTP&rdquo; (or &ldquo;Save Changes&rdquo;) to verify this new email before updating your login email.
+                  </p>
+                )}
+                {pendingEmail && (
+                  <div className="mt-3 p-4 rounded-xl border border-blue-200 bg-blue-50/60 space-y-3">
+                    <div className="flex items-start gap-2 text-xs text-slate-700">
+                      <MailCheck className="w-4 h-4 text-[#1C75BC] mt-0.5 flex-shrink-0" />
+                      <span>
+                        Enter the 4-digit verification OTP sent to <strong>{pendingEmail}</strong> to confirm your new email address.
+                      </span>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={emailOtp}
+                        onChange={(e) => {
+                          setEmailOtp(e.target.value.replace(/\D/g, "").slice(0, 4));
+                          setEmailOtpError("");
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleVerifyEmailOtp();
+                          }
+                        }}
+                        placeholder="4-digit OTP"
+                        className="w-full sm:w-40 px-4 py-2 border border-blue-200 bg-white rounded-lg text-center font-bold tracking-widest focus:ring-2 focus:ring-[#1C75BC] outline-none"
+                      />
+                      <Button
+                        type="button"
+                        onClick={handleVerifyEmailOtp}
+                        disabled={isVerifyingEmailOtp || emailOtp.length !== 4}
+                        className="bg-[#1C75BC] hover:bg-[#15609c] text-white"
+                      >
+                        {isVerifyingEmailOtp && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                        Verify OTP &amp; Update Email
+                      </Button>
+                    </div>
+                    {emailOtpError && (
+                      <p className="text-xs text-red-600 font-medium flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span>{emailOtpError}</span>
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number (Australia)</label>

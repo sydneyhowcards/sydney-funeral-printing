@@ -70,7 +70,34 @@ const updateUserZodSchema = z.object({
     .optional(),
 });
 
+const requestEmailChangeZodSchema = z.object({
+  body: z.object({
+    newEmail: z
+      .string({ required_error: 'New email is required' })
+      .trim()
+      .email('Please enter a valid email address')
+      .toLowerCase(),
+  }),
+});
+
+const verifyEmailChangeZodSchema = z.object({
+  body: z.object({
+    newEmail: z
+      .string({ required_error: 'New email is required' })
+      .trim()
+      .email('Please enter a valid email address')
+      .toLowerCase(),
+    oneTimeCode: z.coerce
+      .number({ required_error: 'Verification OTP is required' })
+      .int()
+      .min(1000, 'Please enter the 4-digit OTP')
+      .max(9999, 'Please enter the 4-digit OTP'),
+  }),
+});
+
 export const UserValidation = {
   createUserZodSchema,
   updateUserZodSchema,
+  requestEmailChangeZodSchema,
+  verifyEmailChangeZodSchema,
 };
