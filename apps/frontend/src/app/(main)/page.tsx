@@ -102,7 +102,7 @@ export default function Home() {
       const data = await res.json();
 
       if (!res.ok) {
-        if (data.message === 'Please verify your account, then try to login again') {
+        if ((data.message || "").toLowerCase().includes("verify")) {
           try {
             await fetch(`${getApiUrl()}/auth/resend-verify-email`, {
               method: "POST",

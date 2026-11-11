@@ -2,6 +2,7 @@
 "use client";
 
 import { useAuth } from "@/context/AuthContext";
+import { buildLoginRedirectUrl, getCurrentBrowserUrl } from "@/lib/auth-redirect";
 import { getTemplateIndex } from "@/lib/template-storage";
 import { saveUserDesign, updateUserDesign } from "@/lib/user-designs-api";
 import { addToCart } from "@/lib/cart-api";
@@ -301,7 +302,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       if (e.message === "Session Expired") {
         localStorage.removeItem("sfp-access-token");
         toast.error("Session expired. Please log in again to add to cart.");
-        router.push("/login");
+        router.push(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       } else {
         toast.error(e.message || "Failed to add to cart");
       }
@@ -525,7 +526,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       if (e.message === "Session Expired") {
         localStorage.removeItem("sfp-access-token");
         toast.error("Session expired. Please log in again to save your design.");
-        router.push("/login");
+        router.push(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       } else {
         toast.error(e.message || "Failed to save design");
       }
@@ -3891,7 +3892,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               <div className="flex flex-col items-center gap-2">
                 <p className="text-sm text-slate-500 font-medium">Log in to save designs and checkout.</p>
                 <Button
-                  onClick={() => router.push("/login")}
+                  onClick={() => router.push(buildLoginRedirectUrl(getCurrentBrowserUrl()))}
                   className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
                 >
                   Login to Continue

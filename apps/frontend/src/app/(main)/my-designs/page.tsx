@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { getUserDesigns, deleteUserDesign, duplicateUserDesign } from "@/lib/user-designs-api";
 import { addToCart, getCartItems } from "@/lib/cart-api";
 import { useAuth } from "@/context/AuthContext";
+import { RequireCustomerAuth } from "@/components/RequireAuth";
+import { buildLoginRedirectUrl, getCurrentBrowserUrl } from "@/lib/auth-redirect";
 import { useRouter } from "next/navigation";
 import { Loader2, Trash2, ShoppingCart, LayoutTemplate, Edit, Copy, CheckCircle, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,6 +15,14 @@ import { fetchCategories, fetchSingleCategory } from "@/lib/categories-store";
 import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
 
 export default function MyDesignsPage() {
+  return (
+    <RequireCustomerAuth>
+      <MyDesignsContent />
+    </RequireCustomerAuth>
+  );
+}
+
+function MyDesignsContent() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
   const [designs, setDesigns] = useState<any[]>([]);
@@ -28,7 +38,7 @@ export default function MyDesignsPage() {
 
   useEffect(() => {
     if (!isAuthLoading && !user) {
-      router.push("/login?redirect=/my-designs");
+      router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       return;
     }
     if (user) {
@@ -69,7 +79,7 @@ export default function MyDesignsPage() {
       if (e?.message === "Session Expired" || e?.message === "jwt expired" || e?.message?.includes("not authorized")) {
         toast.error("Session expired. Please log in again.");
         localStorage.removeItem("sfp-access-token");
-        router.push("/login?redirect=/my-designs");
+        router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       } else {
         console.warn("Failed to load your designs:", e.message);
         toast.error("Failed to load your designs.");
@@ -150,7 +160,7 @@ export default function MyDesignsPage() {
     }
   };
 
-  if (isAuthLoading || loading) {
+  if (isAuthLoading || !user || loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-[#1C75BC]" />

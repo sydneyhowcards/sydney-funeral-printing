@@ -802,3 +802,43 @@ test('HTTP success query without a paid session cannot change the verification r
   );
   assert.equal((await result.json()).data.paymentStatus, 'Pending');
 });
+
+test('verifying an unverified account OTP issues session tokens while verified reset OTP issues a reset token', async t => {
+  t.mock.method(User, 'findOneAndUpdate', () =>
+    select({
+      ...user,
+      verified: false,
+      authentication: { oneTimeCode: 1234 },
+    }),
+  );
+  t.mock.method(User, 'updateOne', async () => ({ modifiedCount: 1 }));
+  const createReset = t.mock.method(ResetToken, 'create', async () => ({}));
+
+  const signupVerified = await AuthService.verifyEmailToDB({
+    email: user.email,
+    oneTimeCode: 1234,
+  });
+  assert.equal(createReset.mock.callCount(), 0);
+  assert.equal(typeof signupVerified.data.accessToken, 'string');
+  assert.equal(typeof signupVerified.data.refreshToken, 'string');
+  const claims = jwtHelper.verifyToken(
+    signupVerified.data.accessToken,
+    config.jwt.jwt_secret,
+  );
+  assert.equal(claims.id, userId);
+  assert.equal(claims.role, 'USER');
+
+  t.mock.method(User, 'findOneAndUpdate', () =>
+    select({
+      ...user,
+      verified: true,
+      authentication: { oneTimeCode: 5678 },
+    }),
+  );
+  const resetVerified = await AuthService.verifyEmailToDB({
+    email: user.email,
+    oneTimeCode: 5678,
+  });
+  assert.equal(createReset.mock.callCount(), 1);
+  assert.equal(typeof resetVerified.data, 'string');
+});

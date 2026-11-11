@@ -6,6 +6,8 @@ import { getCartItems, removeCartItem } from "@/lib/cart-api";
 import { getUserProfile } from "@/lib/profile-api";
 import { createCheckoutSession, verifyStripeSession, cancelStripeSession } from "@/lib/orders-api";
 import { useAuth } from "@/context/AuthContext";
+import { RequireCustomerAuth } from "@/components/RequireAuth";
+import { buildLoginRedirectUrl, getCurrentBrowserUrl } from "@/lib/auth-redirect";
 import { Loader2, Check, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +28,14 @@ interface FormErrors {
 }
 
 export default function CheckoutPage() {
+  return (
+    <RequireCustomerAuth>
+      <CheckoutContent />
+    </RequireCustomerAuth>
+  );
+}
+
+function CheckoutContent() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
   const [cartItems, setCartItems] = useState<any[]>([]);
@@ -198,7 +208,7 @@ export default function CheckoutPage() {
 
     if (isAuthLoading) return;
     if (!user) {
-      router.push("/login?redirect=/checkout");
+      router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       return;
     }
 
@@ -328,7 +338,7 @@ export default function CheckoutPage() {
     }
   };
 
-  if (isAuthLoading || loading) {
+  if (isAuthLoading || !user || loading) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-[#1C75BC]" />

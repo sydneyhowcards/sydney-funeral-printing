@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -12,6 +13,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/context/AuthContext"
+import { buildAuthUrl, getSafeRedirectUrl } from "@/lib/auth-redirect"
 
 export function OtpForm({
   className,
@@ -19,7 +21,7 @@ export function OtpForm({
 }: React.ComponentProps<"form">) {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { getApiUrl } = useAuth()
+  const { login, getApiUrl } = useAuth()
 
   const [otp, setOtp] = useState("")
   const [email, setEmail] = useState("")
@@ -27,6 +29,8 @@ export function OtpForm({
   const [error, setError] = useState("")
 
   const mode = searchParams.get("mode") || "verify"
+  const redirectParam = searchParams.get("redirect")
+  const safeRedirect = getSafeRedirectUrl(redirectParam, "/")
 
   useEffect(() => {
     const savedEmail = localStorage.getItem("sfp-verification-email")
@@ -61,14 +65,28 @@ export function OtpForm({
       }
 
       if (data.success) {
-        if (mode === "reset" && data.data) {
+        if (mode === "reset" && typeof data.data === "string") {
           // data.data contains the reset token
           localStorage.setItem("sfp-reset-token", data.data)
-          router.push("/reset-password")
+          router.push(buildAuthUrl("/reset-password", redirectParam))
         } else {
-          // Account verified, go to login
+          // Account verified
           localStorage.removeItem("sfp-verification-email")
-          router.push("/login")
+          const accessToken = data.data?.accessToken
+          const refreshToken = data.data?.refreshToken
+          if (accessToken) {
+            try {
+              const decoded = JSON.parse(atob(accessToken.split(".")[1]))
+              if (decoded?.role === "USER") {
+                login(accessToken, refreshToken)
+                router.replace(safeRedirect)
+                return
+              }
+            } catch {
+              // Fall back to login route below if token is malformed
+            }
+          }
+          router.push(buildAuthUrl("/login", redirectParam))
         }
       } else {
         throw new Error("Verification failed")
@@ -98,20 +116,20 @@ export function OtpForm({
 
         <Field>
           <FieldLabel htmlFor="otp">4-Digit OTP</FieldLabel>
-          <Input 
-            id="otp" 
-            type="text" 
-            maxLength={4} 
-            placeholder="••••" 
-            required 
+          <Input
+            id="otp"
+            type="text"
+            maxLength={4}
+            placeholder="••••"
+            required
             value={otp}
             onChange={(e) => setOtp(e.target.value)}
-            className="h-14 text-center text-2xl tracking-widest border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent" 
+            className="h-14 text-center text-2xl tracking-widest border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent"
           />
         </Field>
         <Field>
-          <Button 
-            type="submit" 
+          <Button
+            type="submit"
             disabled={loading}
             className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white h-11 rounded-xl shadow-lg shadow-blue-500/20 w-full mt-2 font-bold tracking-widest uppercase"
           >
@@ -121,14 +139,20 @@ export function OtpForm({
         <Field>
           <div className="flex justify-between items-center mt-4">
             <FieldDescription>
-              <a href="/forgot-password" className="underline underline-offset-4 text-[#1C75BC] font-bold">
+              <Link
+                href={buildAuthUrl("/forgot-password", redirectParam)}
+                className="underline underline-offset-4 text-[#1C75BC] font-bold"
+              >
                 Wrong email?
-              </a>
+              </Link>
             </FieldDescription>
             <FieldDescription>
-              <a href="/login" className="underline underline-offset-4 text-[#1C75BC] font-bold">
+              <Link
+                href={buildAuthUrl("/login", redirectParam)}
+                className="underline underline-offset-4 text-[#1C75BC] font-bold"
+              >
                 Back to Login
-              </a>
+              </Link>
             </FieldDescription>
           </div>
         </Field>

@@ -1,10 +1,11 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
+import React, { createContext, useContext, useEffect, useState, useMemo, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 
 import { canAccessAdminPath, ROLE_GROUPS } from "@sfp/shared-types";
 import { getApiUrl } from "@/lib/api-url";
+import { buildLoginRedirectUrl, getCurrentBrowserUrl, getSafeRedirectUrl } from "@/lib/auth-redirect";
 
 export const CUSTOMER_TOKEN_KEY = "sfp-access-token";
 export const CUSTOMER_REFRESH_TOKEN_KEY = "sfp-refresh-token";
@@ -26,6 +27,7 @@ interface AuthContextType {
   adminAccessToken: string | null;
   customerAccessToken: string | null;
   isLoading: boolean;
+  isLoggingOut: boolean;
   login: (token: string, refreshToken?: string) => void;
   adminLogin: (token: string, refreshToken?: string) => void;
   logout: () => void;
@@ -41,6 +43,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [adminUser, setAdminUser] = useState<UserPayload | null>(null);
   const [adminAccessToken, setAdminAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const isLoggingOutRef = useRef(false);
   const router = useRouter();
   const pathname = usePathname();
 
@@ -54,6 +58,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const initAuth = () => {
+      if (pathname === "/login" || pathname === "/admin/login") {
+        isLoggingOutRef.current = false;
+        setIsLoggingOut(false);
+      }
+
       // 1. Initialize Customer Session (Strictly role === 'USER')
       const custToken = localStorage.getItem(CUSTOMER_TOKEN_KEY);
       if (custToken) {
@@ -115,18 +124,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (pathname.startsWith("/admin")) {
         // Admin portal routes
         if (pathname === "/admin/login") {
-          // If already logged in as admin, redirect to admin dashboard
+          // If already logged in as admin, redirect to requested admin page or dashboard
           if (currentAdmin && ROLE_GROUPS.designers.some((role) => role === currentAdmin.role)) {
-            router.push(currentAdmin.role === "EDITOR" ? "/admin/add-design" : "/admin");
+            const defaultTarget = currentAdmin.role === "EDITOR" ? "/admin/add-design" : "/admin";
+            const rawRedirect =
+              typeof window !== "undefined"
+                ? new URLSearchParams(window.location.search).get("redirect")
+                : null;
+            const candidate = getSafeRedirectUrl(rawRedirect, defaultTarget, { portal: "admin" });
+            const destination = canAccessAdminPath(currentAdmin.role, candidate) ? candidate : defaultTarget;
+            router.replace(destination);
           }
           return;
         }
 
         // For all other /admin routes, strictly require valid admin session
         if (!currentAdmin) {
-          router.push("/admin/login");
+          if (!isLoggingOutRef.current) {
+            router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl(), "/admin/login"));
+          }
         } else if (!canAccessAdminPath(currentAdmin.role, pathname)) {
-          router.push(currentAdmin.role === "EDITOR" ? "/admin/add-design" : "/admin/login");
+          router.replace(currentAdmin.role === "EDITOR" ? "/admin/add-design" : "/admin/login");
         }
       }
     };
@@ -138,6 +156,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = (token: string, refreshToken?: string) => {
     const decoded = parseJwt(token);
     if (decoded && decoded.role === "USER") {
+      isLoggingOutRef.current = false;
+      setIsLoggingOut(false);
       setCustomerUser(decoded);
       setCustomerAccessToken(token);
       localStorage.setItem(CUSTOMER_TOKEN_KEY, token);
@@ -151,6 +171,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const adminLogin = (token: string, refreshToken?: string) => {
     const decoded = parseJwt(token);
     if (decoded && ROLE_GROUPS.designers.some((r) => r === decoded.role)) {
+      isLoggingOutRef.current = false;
+      setIsLoggingOut(false);
       setAdminUser(decoded);
       setAdminAccessToken(token);
       localStorage.setItem(ADMIN_TOKEN_KEY, token);
@@ -166,6 +188,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       adminLogout();
       return;
     }
+    isLoggingOutRef.current = true;
+    setIsLoggingOut(true);
     setCustomerUser(null);
     setCustomerAccessToken(null);
     localStorage.removeItem(CUSTOMER_TOKEN_KEY);
@@ -175,6 +199,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Admin Logout
   const adminLogout = () => {
+    isLoggingOutRef.current = true;
+    setIsLoggingOut(true);
     setAdminUser(null);
     setAdminAccessToken(null);
     localStorage.removeItem(ADMIN_TOKEN_KEY);
@@ -209,6 +235,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         adminAccessToken,
         customerAccessToken,
         isLoading,
+        isLoggingOut,
         login,
         adminLogin,
         logout,

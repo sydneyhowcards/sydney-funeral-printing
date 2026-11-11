@@ -1,7 +1,8 @@
 "use client"
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useState, useEffect } from "react"
+import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,18 +13,29 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/context/AuthContext"
+import { buildAuthUrl, getSafeRedirectUrl } from "@/lib/auth-redirect"
 
 export function LoginForm({
   className,
   ...props
 }: React.ComponentProps<"form">) {
   const router = useRouter()
-  const { login, getApiUrl } = useAuth()
-  
+  const searchParams = useSearchParams()
+  const { customerUser, isLoading: isAuthLoading, login, getApiUrl } = useAuth()
+
+  const redirectParam = searchParams.get("redirect")
+  const safeRedirect = getSafeRedirectUrl(redirectParam, "/")
+
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
+
+  useEffect(() => {
+    if (!isAuthLoading && customerUser) {
+      router.replace(safeRedirect)
+    }
+  }, [isAuthLoading, customerUser, router, safeRedirect])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -39,7 +51,8 @@ export function LoginForm({
       const data = await res.json()
 
       if (!res.ok) {
-        if (data.message === 'Please verify your account, then try to login again') {
+        const msg = (data.message || "").toLowerCase()
+        if (msg.includes("verify")) {
           // Automatically send a fresh OTP to their email
           try {
             await fetch(`${getApiUrl()}/auth/resend-verify-email`, {
@@ -50,11 +63,11 @@ export function LoginForm({
           } catch (e) {
             // ignore failure here
           }
-          
+
           if (typeof window !== "undefined") {
             localStorage.setItem("sfp-verification-email", email)
           }
-          router.push("/otp?mode=verify")
+          router.push(buildAuthUrl("/otp?mode=verify", redirectParam))
           return
         }
         throw new Error(data.message || "Login failed")
@@ -71,7 +84,7 @@ export function LoginForm({
         }
 
         login(data.data.accessToken, data.data.refreshToken)
-        router.push("/")
+        router.replace(safeRedirect)
       } else {
         throw new Error("Login failed")
       }
@@ -91,7 +104,7 @@ export function LoginForm({
             Enter your email below to login to your account
           </p>
         </div>
-        
+
         {error && (
           <div className="bg-red-50 text-red-500 p-3 rounded-md text-sm text-center">
             {error}
@@ -105,38 +118,38 @@ export function LoginForm({
 
         <Field>
           <FieldLabel htmlFor="email">Email</FieldLabel>
-          <Input 
-            id="email" 
-            type="email" 
-            placeholder="m@example.com" 
-            required 
+          <Input
+            id="email"
+            type="email"
+            placeholder="m@example.com"
+            required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent" 
+            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent"
           />
         </Field>
         <Field>
           <div className="flex items-center">
             <FieldLabel htmlFor="password">Password</FieldLabel>
-            <a
-              href="/forgot-password"
+            <Link
+              href={buildAuthUrl("/forgot-password", redirectParam)}
               className="ml-auto text-sm underline-offset-4 hover:underline text-[#1C75BC]"
             >
               Forgot your password?
-            </a>
+            </Link>
           </div>
-          <Input 
-            id="password" 
-            type="password" 
-            required 
+          <Input
+            id="password"
+            type="password"
+            required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent" 
+            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent"
           />
         </Field>
         <Field>
-          <Button 
-            type="submit" 
+          <Button
+            type="submit"
             disabled={loading}
             className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white h-11 rounded-xl shadow-lg shadow-blue-500/20 w-full mt-2 font-bold tracking-widest uppercase"
           >
@@ -146,9 +159,12 @@ export function LoginForm({
         <Field>
           <FieldDescription className="text-center mt-4">
             Don&apos;t have an account?{" "}
-            <a href="/register" className="underline underline-offset-4 text-[#1C75BC] font-bold">
+            <Link
+              href={buildAuthUrl("/register", redirectParam)}
+              className="underline underline-offset-4 text-[#1C75BC] font-bold"
+            >
               Sign up
-            </a>
+            </Link>
           </FieldDescription>
         </Field>
       </FieldGroup>

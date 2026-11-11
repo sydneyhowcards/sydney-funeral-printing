@@ -9,6 +9,7 @@ import { preloadDesignFonts } from "@/lib/font-loader";
 import { FileText, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
+import { RequireCustomerAuth } from "@/components/RequireAuth";
 
 const InvitationEditor = dynamic(
   () => import("@/components/user-editor/InvitationEditor").then((mod) => mod.InvitationEditor),
@@ -230,12 +231,14 @@ function EditorContent() {
 
 export default function EditorPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#E8F1F8]">
-        <div className="w-10 h-10 border-3 border-[#1C75BC] border-t-transparent rounded-full animate-spin" />
-      </div>
-    }>
-      <EditorContent />
-    </Suspense>
+    <RequireCustomerAuth>
+      <Suspense fallback={
+        <div className="min-h-screen flex items-center justify-center bg-[#E8F1F8]">
+          <div className="w-10 h-10 border-3 border-[#1C75BC] border-t-transparent rounded-full animate-spin" />
+        </div>
+      }>
+        <EditorContent />
+      </Suspense>
+    </RequireCustomerAuth>
   );
 }

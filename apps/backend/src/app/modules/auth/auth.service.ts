@@ -19,6 +19,32 @@ import generateOTP from '../../../util/generateOTP';
 import { ResetToken } from '../resetToken/resetToken.model';
 import { User } from '../user/user.model';
 
+const createSessionTokens = (user: {
+  _id: unknown;
+  email: string;
+  role: string;
+  tokenVersion?: number;
+}) => {
+  const payload = {
+    id: user._id,
+    email: user.email,
+    role: user.role,
+    tokenVersion: user.tokenVersion ?? 0,
+  };
+  return {
+    accessToken: jwtHelper.createToken(
+      payload,
+      config.jwt.jwt_secret,
+      config.jwt.jwt_expire_in as StringValue,
+    ),
+    refreshToken: jwtHelper.createToken(
+      payload,
+      config.jwt.jwt_refresh_secret,
+      config.jwt.jwt_refresh_expire_in as StringValue,
+    ),
+  };
+};
+
 const loginUserFromDB = async ({ email, password, portal }: ILoginData) => {
   const user = await User.findOne({ email }).select('+password');
   if (
@@ -49,24 +75,7 @@ const loginUserFromDB = async ({ email, password, portal }: ILoginData) => {
       'Unauthorized. Only admins can access this portal',
     );
   }
-  const payload = {
-    id: user._id,
-    email: user.email,
-    role: user.role,
-    tokenVersion: user.tokenVersion ?? 0,
-  };
-  return {
-    accessToken: jwtHelper.createToken(
-      payload,
-      config.jwt.jwt_secret,
-      config.jwt.jwt_expire_in as StringValue,
-    ),
-    refreshToken: jwtHelper.createToken(
-      payload,
-      config.jwt.jwt_refresh_secret,
-      config.jwt.jwt_refresh_expire_in as StringValue,
-    ),
-  };
+  return createSessionTokens(user);
 };
 
 const sendCode = async (email: string, registration: boolean) => {
@@ -136,7 +145,10 @@ const verifyEmailToDB = async ({ email, oneTimeCode }: IVerifyEmail) => {
   if (consumed.modifiedCount !== 1)
     throw new ApiError(400, 'Verification code already used');
   if (!user.verified)
-    return { message: 'Email verified successfully', data: undefined };
+    return {
+      message: 'Email verified successfully',
+      data: createSessionTokens(user),
+    };
   const token = cryptoToken();
   await ResetToken.create({
     user: user._id,

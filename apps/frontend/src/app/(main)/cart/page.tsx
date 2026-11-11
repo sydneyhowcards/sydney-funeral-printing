@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getCartItems, removeCartItem, updateCartItemQuantity } from "@/lib/cart-api";
 import { useAuth } from "@/context/AuthContext";
+import { RequireCustomerAuth } from "@/components/RequireAuth";
+import { buildLoginRedirectUrl, getCurrentBrowserUrl } from "@/lib/auth-redirect";
 import { Loader2, Trash2, Plus, Minus, ArrowRight, Edit, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "react-hot-toast";
@@ -11,6 +13,14 @@ import NextImage from "next/image";
 import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
 
 export default function CartPage() {
+  return (
+    <RequireCustomerAuth>
+      <CartContent />
+    </RequireCustomerAuth>
+  );
+}
+
+function CartContent() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
   const [cartItems, setCartItems] = useState<any[]>([]);
@@ -26,7 +36,7 @@ export default function CartPage() {
 
   useEffect(() => {
     if (!isAuthLoading && !user) {
-      router.push("/login?redirect=/cart");
+      router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       return;
     }
 
@@ -49,7 +59,7 @@ export default function CartPage() {
       ) {
         toast.error("Session expired. Please log in again.");
         localStorage.removeItem("sfp-access-token");
-        router.push("/login?redirect=/cart");
+        router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       } else {
         console.warn("Failed to load cart:", e.message);
         toast.error("Failed to load cart items");
@@ -96,7 +106,7 @@ export default function CartPage() {
     }
   };
 
-  if (isAuthLoading || loading) {
+  if (isAuthLoading || !user || loading) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-[#1C75BC]" />

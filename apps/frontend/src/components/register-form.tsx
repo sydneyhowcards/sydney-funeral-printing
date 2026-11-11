@@ -1,7 +1,8 @@
 "use client"
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useState, useEffect } from "react"
+import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,13 +13,18 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/context/AuthContext"
+import { buildAuthUrl, getSafeRedirectUrl } from "@/lib/auth-redirect"
 
 export function RegisterForm({
   className,
   ...props
 }: React.ComponentProps<"form">) {
   const router = useRouter()
-  const { getApiUrl } = useAuth()
+  const searchParams = useSearchParams()
+  const { customerUser, isLoading: isAuthLoading, getApiUrl } = useAuth()
+
+  const redirectParam = searchParams.get("redirect")
+  const safeRedirect = getSafeRedirectUrl(redirectParam, "/")
 
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
@@ -27,10 +33,16 @@ export function RegisterForm({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
+  useEffect(() => {
+    if (!isAuthLoading && customerUser) {
+      router.replace(safeRedirect)
+    }
+  }, [isAuthLoading, customerUser, router, safeRedirect])
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError("")
-    
+
     if (password !== confirmPassword) {
       setError("Passwords do not match")
       return
@@ -61,7 +73,7 @@ export function RegisterForm({
                 localStorage.setItem("sfp-verification-email", email)
               }
               alert("An unverified account with this email exists. We have sent a new verification code to your email.")
-              router.push("/otp?mode=verify")
+              router.push(buildAuthUrl("/otp?mode=verify", redirectParam))
               return
             }
           } catch (resendErr) {
@@ -72,11 +84,11 @@ export function RegisterForm({
       }
 
       if (data.success) {
-        // Redirect to OTP verification page, passing the email via query params or local storage
+        // Redirect to OTP verification page, preserving the redirect target
         if (typeof window !== "undefined") {
           localStorage.setItem("sfp-verification-email", email)
         }
-        router.push("/otp?mode=verify")
+        router.push(buildAuthUrl("/otp?mode=verify", redirectParam))
       } else {
         throw new Error("Registration failed")
       }
@@ -105,53 +117,53 @@ export function RegisterForm({
 
         <Field>
           <FieldLabel htmlFor="name">Full Name</FieldLabel>
-          <Input 
-            id="name" 
-            type="text" 
-            placeholder="John Doe" 
-            required 
+          <Input
+            id="name"
+            type="text"
+            placeholder="John Doe"
+            required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent" 
+            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent"
           />
         </Field>
         <Field>
           <FieldLabel htmlFor="email">Email</FieldLabel>
-          <Input 
-            id="email" 
-            type="email" 
-            placeholder="m@example.com" 
-            required 
+          <Input
+            id="email"
+            type="email"
+            placeholder="m@example.com"
+            required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent" 
+            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent"
           />
         </Field>
         <Field>
           <FieldLabel htmlFor="password">Password</FieldLabel>
-          <Input 
-            id="password" 
-            type="password" 
-            required 
+          <Input
+            id="password"
+            type="password"
+            required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent" 
+            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent"
           />
         </Field>
         <Field>
           <FieldLabel htmlFor="confirm-password">Confirm Password</FieldLabel>
-          <Input 
-            id="confirm-password" 
-            type="password" 
-            required 
+          <Input
+            id="confirm-password"
+            type="password"
+            required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent" 
+            className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent"
           />
         </Field>
         <Field>
-          <Button 
-            type="submit" 
+          <Button
+            type="submit"
             disabled={loading}
             className="bg-[#4A86E8] hover:bg-[#3b6dc2] text-white h-11 rounded-xl shadow-lg shadow-blue-500/20 w-full mt-2 font-bold tracking-widest uppercase"
           >
@@ -161,9 +173,12 @@ export function RegisterForm({
         <Field>
           <FieldDescription className="text-center mt-4">
             Already have an account?{" "}
-            <a href="/login" className="underline underline-offset-4 text-[#1C75BC] font-bold">
+            <Link
+              href={buildAuthUrl("/login", redirectParam)}
+              className="underline underline-offset-4 text-[#1C75BC] font-bold"
+            >
               Login
-            </a>
+            </Link>
           </FieldDescription>
         </Field>
       </FieldGroup>

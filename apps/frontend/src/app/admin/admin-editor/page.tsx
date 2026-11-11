@@ -7,6 +7,7 @@ import { ToolPalette } from "@/components/admin-editor/ToolPalette";
 import { TopMenuBar } from "@/components/admin-editor/TopMenuBar";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { RequireAdminAuth } from "@/components/RequireAuth";
 import {
   Dialog,
   DialogContent,
@@ -26,6 +27,14 @@ import {
 import { getOrders, saveOrders } from "@/lib/orders-store";
 
 export default function Page() {
+  return (
+    <RequireAdminAuth>
+      <AdminEditorV1Content />
+    </RequireAdminAuth>
+  );
+}
+
+function AdminEditorV1Content() {
   const router = useRouter();
   const [activeCanvas, setActiveCanvas] = useState<fabric.Canvas | null>(null);
   const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);

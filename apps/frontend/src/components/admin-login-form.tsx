@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
+import { canAccessAdminPath } from "@sfp/shared-types"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -14,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { updateCurrentAdmin } from "@/lib/admins-store"
 import { getApiUrl } from "@/lib/api-url"
 import { useAuth } from "@/context/AuthContext"
+import { getSafeRedirectUrl } from "@/lib/auth-redirect"
 
 const parseJwt = (token: string) => {
   try {
@@ -28,7 +30,9 @@ export function AdminLoginForm({
   ...props
 }: React.ComponentProps<"form">) {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { adminLogin } = useAuth()
+  const redirectParam = searchParams.get("redirect")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
@@ -73,8 +77,11 @@ export function AdminLoginForm({
           name: decoded.email.split("@")[0], // fallback since name might not be in token
         })
 
-        // Redirect to admin dashboard
-        router.push(decoded.role === "EDITOR" ? "/admin/add-design" : "/admin")
+        // Redirect back to the requested admin page (if permitted) or default dashboard
+        const defaultTarget = decoded.role === "EDITOR" ? "/admin/add-design" : "/admin"
+        const candidate = getSafeRedirectUrl(redirectParam, defaultTarget, { portal: "admin" })
+        const destination = canAccessAdminPath(decoded.role, candidate) ? candidate : defaultTarget
+        router.replace(destination)
       } else {
         throw new Error("Invalid response from server")
       }

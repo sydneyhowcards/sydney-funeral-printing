@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { RequireCustomerAuth } from "@/components/RequireAuth";
+import { buildLoginRedirectUrl, getCurrentBrowserUrl } from "@/lib/auth-redirect";
 import { useRouter } from "next/navigation";
 import { getUserProfile, updateUserProfile } from "@/lib/profile-api";
 import { getMyOrders } from "@/lib/orders-api";
@@ -10,6 +12,14 @@ import { toast } from "react-hot-toast";
 import { Loader2 } from "lucide-react";
 
 export default function ProfilePage() {
+  return (
+    <RequireCustomerAuth>
+      <ProfileContent />
+    </RequireCustomerAuth>
+  );
+}
+
+function ProfileContent() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
 
@@ -31,7 +41,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!isAuthLoading && !user) {
-      router.push("/login?redirect=/profile");
+      router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
     }
   }, [user, isAuthLoading, router]);
 
@@ -100,7 +110,7 @@ export default function ProfilePage() {
     }
   };
 
-  if (isAuthLoading || isLoading) {
+  if (isAuthLoading || !user || isLoading) {
     return (
       <div className="min-h-screen pt-24 pb-12 flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-[#1C75BC]" />
