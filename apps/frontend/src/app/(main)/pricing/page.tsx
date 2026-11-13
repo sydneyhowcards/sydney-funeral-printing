@@ -292,7 +292,7 @@ function PricingContent() {
                   <div className="text-5xl font-black tracking-tighter mb-1">
                     ${price}
                   </div>
-                  <div className="text-xs font-bold uppercase tracking-widest opacity-60">(Ex GST)</div>
+                  <div className="text-xs font-bold uppercase tracking-widest opacity-60">(INCL GST)</div>
                 </div>
               )}
             </div>

@@ -568,7 +568,7 @@ export function PdfUploadModal({
                   <div className="border-t border-[#1C75BC]/15 pt-3 flex justify-between items-baseline">
                     <div>
                       <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                        Total Price (Ex GST)
+                        Total Price (INCL GST)
                       </span>
                       <p className="text-[10px] text-slate-400 font-medium">
                         ${unitPrice.toFixed(2)} per copy

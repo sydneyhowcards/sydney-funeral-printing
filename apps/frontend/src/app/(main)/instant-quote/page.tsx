@@ -222,7 +222,7 @@ function PricingRow({ label, inputs, price, onAdd }: {
         <div className="flex-1 h-14 bg-gradient-to-br from-blue-50 to-white overflow-hidden border border-blue-100 rounded-2xl flex flex-col items-center justify-center shadow-inner relative">
           <div className="absolute inset-0 bg-blue-400/5 opacity-0 group-hover:opacity-100 transition-opacity" />
           <span className={`text-[#1C75BC] font-black leading-tight ${price.length > 5 ? 'text-xl' : 'text-2xl'} transition-all`}>{price}</span>
-          {price !== "Price" && <span className="text-[#1C75BC]/60 text-[9px] font-black uppercase tracking-widest top-0">Inc GST</span>}
+          {price !== "Price" && <span className="text-[#1C75BC]/60 text-[9px] font-black uppercase tracking-widest top-0">INCL GST</span>}
         </div>
         <Button 
           onClick={onAdd}
