@@ -439,6 +439,8 @@ test('Google Drive OAuth connect URL generation sets drive.file scope, derives a
     'http://localhost:5001/api/v1/social/google/callback',
   );
   assert.equal(url.searchParams.get('response_type'), 'code');
+  assert.equal(url.searchParams.get('access_type'), 'offline');
+  assert.ok(url.searchParams.get('prompt').includes('consent'));
   assert.ok(!url.searchParams.has('client_secret'));
   assert.notEqual(create.mock.calls[0].arguments[0].stateHash, state);
   assert.equal(create.mock.calls[0].arguments[0].userId, userId);
@@ -510,36 +512,22 @@ test('Google Drive import validates metadata MIME type and size before downloadi
   }));
 
   let fetchCount = 0;
-  t.mock.method(global, 'fetch', async () => {
-    fetchCount++;
-    return new Response(
-      JSON.stringify({
-        id: 'file-pdf',
-        name: 'order.pdf',
-        mimeType: 'application/pdf',
-        size: '1024',
-      }),
-      { status: 200, headers: { 'content-type': 'application/json' } },
-    );
-  });
-
-  await assert.rejects(
-    SocialService.importPhoto(
-      'google',
-      userId,
-      'USER',
-      connectionId,
-      'file-pdf',
-      undefined,
-      'http://localhost',
-    ),
-    /Select a JPEG, PNG, WebP, or GIF image/,
-  );
-  assert.equal(fetchCount, 1);
-
+  let allowJpeg = false;
   const fetchedUrls = [];
   t.mock.method(global, 'fetch', async url => {
     const href = String(url);
+    if (!allowJpeg) {
+      fetchCount++;
+      return new Response(
+        JSON.stringify({
+          id: 'file-pdf',
+          name: 'order.pdf',
+          mimeType: 'application/pdf',
+          size: '1024',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
     fetchedUrls.push(href);
     if (href.includes('fields=')) {
       return new Response(
@@ -557,6 +545,22 @@ test('Google Drive import validates metadata MIME type and size before downloadi
       headers: { 'content-type': 'image/jpeg' },
     });
   });
+
+  await assert.rejects(
+    SocialService.importPhoto(
+      'google',
+      userId,
+      'USER',
+      connectionId,
+      'file-pdf',
+      undefined,
+      'http://localhost',
+    ),
+    /Select a JPEG, PNG, WebP, or GIF image/,
+  );
+  assert.equal(fetchCount, 1);
+
+  allowJpeg = true;
   let uploadedName = '';
   t.mock.method(MediaService, 'uploadMedia', async file => {
     uploadedName = file.originalname;
@@ -597,4 +601,209 @@ test('Google Drive image URLs and hosts are validated while rejecting non-approv
     assert.equal(isGoogleImageUrl(invalidUrl), false);
     assert.equal(isApprovedImageUrl(invalidUrl), false);
   }
+});
+
+test('GET /:provider/connection restores active connected session only for the authenticated owner with no-store header', async t => {
+  const headers = login(t, 'USER');
+  setEnvironment(t, 'NODE_ENV', 'test');
+  setEnvironment(t, 'SOCIAL_FRONTEND_ORIGIN', 'http://localhost:5000');
+  setEnvironment(t, 'SOCIAL_CALLBACK_BASE_URL', 'http://localhost:5001/api/v1');
+  setEnvironment(
+    t,
+    'GOOGLE_CLIENT_ID',
+    '133850107014-test.apps.googleusercontent.com',
+  );
+  setEnvironment(t, 'GOOGLE_CLIENT_SECRET', 'test-google-secret');
+  setEnvironment(t, 'GOOGLE_PICKER_API_KEY', 'AIzaTestPickerKey');
+  setEnvironment(
+    t,
+    'SOCIAL_TOKEN_ENCRYPTION_KEY',
+    Buffer.alloc(32, 7).toString('base64'),
+  );
+
+  const expiresAt = new Date(Date.now() + 20 * 60000);
+  let activeRecord = { _id: connectionId, expiresAt };
+  t.mock.method(SocialSession, 'findOne', filter => {
+    assert.equal(filter.provider, 'google');
+    assert.equal(filter.userId, userId);
+    assert.equal(filter.status, 'connected');
+    assert.ok(filter.expiresAt.$gt instanceof Date);
+    return {
+      sort: sortSpec => {
+        assert.deepEqual(sortSpec, { expiresAt: -1 });
+        return {
+          select: async () => activeRecord,
+        };
+      },
+    };
+  });
+
+  const base = await server(t, SocialRoutes);
+  const response = await fetch(`${base}/google/connection`, { headers });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(body.data.connected, true);
+  assert.equal(body.data.connectionId, connectionId);
+  assert.equal(body.data.expiresAt, expiresAt.toISOString());
+
+  activeRecord = null;
+  const emptyResponse = await fetch(`${base}/google/connection`, { headers });
+  assert.deepEqual((await emptyResponse.json()).data, { connected: false });
+});
+
+test('DELETE /:provider/connections/:id clears all sessions for that user and provider', async t => {
+  const headers = login(t, 'USER');
+  const removed = t.mock.method(SocialSession, 'deleteMany', async filter => ({
+    deletedCount: 1,
+    filter,
+  }));
+  const base = await server(t, SocialRoutes);
+  const response = await fetch(`${base}/google/connections/${connectionId}`, {
+    method: 'DELETE',
+    headers,
+  });
+  assert.equal(response.status, 200);
+  assert.equal(removed.mock.callCount(), 1);
+  assert.deepEqual(removed.mock.calls[0].arguments[0], {
+    provider: 'google',
+    userId,
+  });
+});
+
+test('Google Drive callback stores encrypted refresh token and 24-hour session lifetime', async t => {
+  const encryptionKey = Buffer.alloc(32, 7);
+  setEnvironment(t, 'NODE_ENV', 'test');
+  setEnvironment(t, 'SOCIAL_FRONTEND_ORIGIN', 'http://localhost:5000');
+  setEnvironment(t, 'SOCIAL_CALLBACK_BASE_URL', 'http://localhost:5001/api/v1');
+  setEnvironment(
+    t,
+    'GOOGLE_CLIENT_ID',
+    '133850107014-test.apps.googleusercontent.com',
+  );
+  setEnvironment(t, 'GOOGLE_CLIENT_SECRET', 'test-google-secret');
+  setEnvironment(t, 'GOOGLE_PICKER_API_KEY', 'AIzaTestPickerKey');
+  setEnvironment(
+    t,
+    'SOCIAL_TOKEN_ENCRYPTION_KEY',
+    encryptionKey.toString('base64'),
+  );
+
+  const sessionDoc = {
+    _id: connectionId,
+    provider: 'google',
+    userId,
+    token: undefined,
+    refreshToken: undefined,
+    tokenExpiresAt: undefined,
+    accountId: undefined,
+    status: 'exchanging',
+    expiresAt: undefined,
+    save: async () => sessionDoc,
+  };
+  t.mock.method(SocialSession, 'findOneAndUpdate', async () => sessionDoc);
+  t.mock.method(SocialSession, 'deleteMany', async () => ({ deletedCount: 0 }));
+  t.mock.method(global, 'fetch', async url => {
+    const href = String(url);
+    if (href.includes('oauth2.googleapis.com/token')) {
+      return new Response(
+        JSON.stringify({
+          access_token: 'short-access-token',
+          expires_in: 3600,
+          refresh_token: 'long-refresh-token',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return new Response(JSON.stringify({ sub: 'google-user-123' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  });
+
+  const before = Date.now();
+  const savedId = await SocialService.callback('google', 'a'.repeat(64), 'code');
+  assert.equal(savedId, connectionId);
+  assert.equal(
+    decryptSocialToken(sessionDoc.token, encryptionKey),
+    'short-access-token',
+  );
+  assert.equal(
+    decryptSocialToken(sessionDoc.refreshToken, encryptionKey),
+    'long-refresh-token',
+  );
+  const ttlMs = sessionDoc.expiresAt.getTime() - before;
+  assert.ok(ttlMs >= 23.9 * 60 * 60000 && ttlMs <= 24.1 * 60 * 60000);
+});
+
+test('Google Drive pickerSession silently refreshes expired access tokens and clears revoked sessions', async t => {
+  const encryptionKey = Buffer.alloc(32, 7);
+  setEnvironment(t, 'NODE_ENV', 'test');
+  setEnvironment(t, 'SOCIAL_FRONTEND_ORIGIN', 'http://localhost:5000');
+  setEnvironment(t, 'SOCIAL_CALLBACK_BASE_URL', 'http://localhost:5001/api/v1');
+  setEnvironment(
+    t,
+    'GOOGLE_CLIENT_ID',
+    '133850107014-test.apps.googleusercontent.com',
+  );
+  setEnvironment(t, 'GOOGLE_CLIENT_SECRET', 'test-google-secret');
+  setEnvironment(t, 'GOOGLE_PICKER_API_KEY', 'AIzaTestPickerKey');
+  setEnvironment(
+    t,
+    'SOCIAL_TOKEN_ENCRYPTION_KEY',
+    encryptionKey.toString('base64'),
+  );
+
+  let savedCount = 0;
+  const sessionDoc = {
+    _id: connectionId,
+    token: encryptSocialToken('stale-access-token', encryptionKey),
+    refreshToken: encryptSocialToken('valid-refresh-token', encryptionKey),
+    tokenExpiresAt: new Date(Date.now() - 10 * 60000),
+    save: async () => {
+      savedCount++;
+      return sessionDoc;
+    },
+  };
+  t.mock.method(SocialSession, 'findOne', () => ({
+    select: async () => sessionDoc,
+  }));
+
+  let refreshStatus = 200;
+  t.mock.method(global, 'fetch', async () => {
+    if (refreshStatus !== 200) {
+      return new Response(JSON.stringify({ error: 'invalid_grant' }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response(
+      JSON.stringify({
+        access_token: 'fresh-access-token',
+        expires_in: 3600,
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  });
+
+  const config = await SocialService.pickerSession(userId, connectionId);
+  assert.equal(config.oauthToken, 'fresh-access-token');
+  assert.equal(savedCount, 1);
+  assert.equal(
+    decryptSocialToken(sessionDoc.token, encryptionKey),
+    'fresh-access-token',
+  );
+  assert.ok(sessionDoc.tokenExpiresAt.getTime() > Date.now() + 50 * 60000);
+
+  // When Google revokes the refresh token, the dead session is deleted and 401 is raised
+  sessionDoc.tokenExpiresAt = new Date(Date.now() - 1000);
+  refreshStatus = 400;
+  const deleted = t.mock.method(SocialSession, 'deleteOne', async () => ({
+    deletedCount: 1,
+  }));
+  await assert.rejects(
+    SocialService.pickerSession(userId, connectionId),
+    /Social connection expired/,
+  );
+  assert.equal(deleted.mock.callCount(), 1);
 });

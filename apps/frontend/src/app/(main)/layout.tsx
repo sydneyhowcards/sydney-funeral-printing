@@ -1,5 +1,6 @@
 import { Navbar } from "@/components/navbar";
 import { FloatingActions } from "@/components/FloatingActions";
+import { ProfileCompletionModal } from "@/components/ProfileCompletionModal";
 
 export default function MainLayout({
   children,
@@ -13,6 +14,7 @@ export default function MainLayout({
         {children}
       </main>
       <FloatingActions />
+      <ProfileCompletionModal />
     </>
   );
 }

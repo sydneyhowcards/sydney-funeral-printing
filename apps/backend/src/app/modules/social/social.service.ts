@@ -34,6 +34,8 @@ const sessionSchema = new Schema({
     required: true,
   },
   token: { type: String, select: false },
+  refreshToken: { type: String, select: false },
+  tokenExpiresAt: Date,
   accountId: String,
   photos: { type: Schema.Types.Mixed, default: [] },
   expiresAt: { type: Date, required: true, expires: 0 },
@@ -43,6 +45,17 @@ const hash = (value: string) =>
   createHash('sha256').update(value).digest('hex');
 
 const MAX_SOCIAL_PHOTO_BYTES = 10 * 1024 * 1024;
+const GOOGLE_SESSION_TTL_MS = 24 * 60 * 60000;
+const META_SESSION_TTL_MS = 30 * 60000;
+const TOKEN_REFRESH_BUFFER_MS = 60000;
+
+function googleTokenExpiry(expiresIn?: number) {
+  const seconds =
+    typeof expiresIn === 'number' && Number.isFinite(expiresIn)
+      ? expiresIn
+      : 3600;
+  return new Date(Date.now() + Math.max(60, seconds - 60) * 1000);
+}
 const APPROVED_IMAGE_EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -184,7 +197,7 @@ const ownedSession = async (
     userId,
     status: 'connected',
     expiresAt: { $gt: new Date() },
-  }).select('+token');
+  }).select('+token +refreshToken');
   if (!session?.token)
     throw new ApiError(
       401,
@@ -192,6 +205,70 @@ const ownedSession = async (
     );
   return session;
 };
+async function googleAccessToken(
+  session: {
+    _id: unknown;
+    token?: string | null;
+    refreshToken?: string | null;
+    tokenExpiresAt?: Date | null;
+    save: () => Promise<unknown>;
+  },
+  configuration: ReturnType<typeof socialConfiguration>,
+) {
+  if (
+    !session.refreshToken ||
+    !session.tokenExpiresAt ||
+    session.tokenExpiresAt.getTime() > Date.now() + TOKEN_REFRESH_BUFFER_MS
+  ) {
+    return decryptSocialToken(session.token!, configuration.key);
+  }
+  const refreshToken = decryptSocialToken(
+    session.refreshToken,
+    configuration.key,
+  );
+  const params = new URLSearchParams({
+    client_id: configuration.clientId,
+    client_secret: configuration.clientSecret,
+    refresh_token: refreshToken,
+    grant_type: 'refresh_token',
+  });
+  const response = await fetch(new URL('https://oauth2.googleapis.com/token'), {
+    method: 'POST',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: params.toString(),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    await SocialSession.deleteOne({ _id: session._id });
+    throw new ApiError(
+      401,
+      'Social connection expired. Reconnect your account.',
+    );
+  }
+  const refreshed = (await response.json()) as {
+    access_token?: string;
+    expires_in?: number;
+    refresh_token?: string;
+  };
+  if (!refreshed.access_token) {
+    await SocialSession.deleteOne({ _id: session._id });
+    throw new ApiError(
+      401,
+      'Social connection expired. Reconnect your account.',
+    );
+  }
+  session.token = encryptSocialToken(refreshed.access_token, configuration.key);
+  session.tokenExpiresAt = googleTokenExpiry(refreshed.expires_in);
+  if (refreshed.refresh_token) {
+    session.refreshToken = encryptSocialToken(
+      refreshed.refresh_token,
+      configuration.key,
+    );
+  }
+  await session.save();
+  return refreshed.access_token;
+}
 export const SocialService = {
   connect: async (provider: SocialProvider, userId: string) => {
     const configuration = configured(provider);
@@ -210,7 +287,8 @@ export const SocialService = {
         redirect_uri: configuration.redirectUri,
         response_type: 'code',
         scope: 'https://www.googleapis.com/auth/drive.file openid profile',
-        prompt: 'select_account',
+        access_type: 'offline',
+        prompt: 'select_account consent',
         state,
       }).toString();
       return { url: url.toString(), connectionId: String(connection._id) };
@@ -249,6 +327,8 @@ export const SocialService = {
       throw new ApiError(400, 'Connection request expired or already used');
     try {
       let accessToken: string, accountId: string;
+      let googleRefreshToken: string | undefined;
+      let googleTokenExpiresAt: Date | undefined;
       if (provider === 'google') {
         const params = new URLSearchParams({
           client_id: configuration.clientId,
@@ -259,6 +339,8 @@ export const SocialService = {
         });
         const tokenResponse = await graphJson<{
           access_token: string;
+          expires_in?: number;
+          refresh_token?: string;
         }>(new URL('https://oauth2.googleapis.com/token'), {
           method: 'POST',
           headers: {
@@ -267,6 +349,8 @@ export const SocialService = {
           body: params.toString(),
         });
         accessToken = tokenResponse.access_token;
+        googleRefreshToken = tokenResponse.refresh_token;
+        googleTokenExpiresAt = googleTokenExpiry(tokenResponse.expires_in);
         const identity = await graphJson<{
           sub?: string;
           id?: string;
@@ -315,20 +399,61 @@ export const SocialService = {
       if (!accessToken || !accountId)
         throw new ApiError(502, 'Social account could not be connected');
       session.token = encryptSocialToken(accessToken, configuration.key);
+      session.refreshToken = googleRefreshToken
+        ? encryptSocialToken(googleRefreshToken, configuration.key)
+        : undefined;
+      session.tokenExpiresAt = googleTokenExpiresAt;
       session.accountId = accountId;
       session.status = 'connected';
-      session.expiresAt = new Date(Date.now() + 30 * 60000);
+      session.expiresAt =
+        provider === 'google'
+          ? googleRefreshToken
+            ? new Date(Date.now() + GOOGLE_SESSION_TTL_MS)
+            : googleTokenExpiresAt!
+          : new Date(Date.now() + META_SESSION_TTL_MS);
       await session.save();
-      return String(session._id);
     } catch (error) {
       await SocialSession.deleteOne({ _id: session._id });
       throw error;
     }
+    try {
+      await SocialSession.deleteMany({
+        _id: { $ne: session._id },
+        provider: session.provider,
+        userId: session.userId,
+        status: 'connected',
+      });
+    } catch {
+      /* Non-fatal cleanup of superseded sessions. */
+    }
+    return String(session._id);
+  },
+  activeConnection: async (provider: SocialProvider, userId: string) => {
+    if (!socialConfiguration(provider).enabled) {
+      return { connected: false as const };
+    }
+    const session = await SocialSession.findOne({
+      provider,
+      userId,
+      status: 'connected',
+      expiresAt: { $gt: new Date() },
+    })
+      .sort({ expiresAt: -1 })
+      .select('expiresAt');
+    if (!session) return { connected: false as const };
+    return {
+      connected: true as const,
+      connectionId: String(session._id),
+      expiresAt: session.expiresAt,
+    };
+  },
+  disconnect: async (provider: SocialProvider, userId: string) => {
+    await SocialSession.deleteMany({ provider, userId });
   },
   pickerSession: async (userId: string, connectionId: string) => {
     const configuration = configured('google');
     const session = await ownedSession('google', userId, connectionId);
-    const oauthToken = decryptSocialToken(session.token!, configuration.key);
+    const oauthToken = await googleAccessToken(session, configuration);
     return {
       oauthToken,
       developerKey: configuration.pickerApiKey,
@@ -430,7 +555,7 @@ export const SocialService = {
     if (provider === 'google') {
       if (configuration.key.length !== 32)
         throw new ApiError(503, 'Google Drive photo import is not configured yet');
-      token = decryptSocialToken(session.token!, configuration.key);
+      token = await googleAccessToken(session, configuration);
       const encodedId = encodeURIComponent(photoId);
       const metadataUrl = new URL(
         `https://www.googleapis.com/drive/v3/files/${encodedId}`,

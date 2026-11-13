@@ -132,6 +132,16 @@ SocialRoutes.post(
   }),
 );
 SocialRoutes.get(
+  '/:provider/connection',
+  catchAsync(async (req, res) => {
+    const provider = providerSchema.parse(req.params.provider);
+    res.set('Cache-Control', 'no-store').json({
+      success: true,
+      data: await SocialService.activeConnection(provider, req.user.id),
+    });
+  }),
+);
+SocialRoutes.get(
   '/:provider/connections/:id',
   catchAsync(async (req, res) => {
     const provider = providerSchema.parse(req.params.provider);
@@ -151,11 +161,8 @@ SocialRoutes.delete(
   '/:provider/connections/:id',
   catchAsync(async (req, res) => {
     const provider: SocialProvider = providerSchema.parse(req.params.provider);
-    await SocialSession.deleteOne({
-      _id: id.parse(req.params.id),
-      provider,
-      userId: req.user.id,
-    });
+    id.parse(req.params.id);
+    await SocialService.disconnect(provider, req.user.id);
     res.json({ success: true });
   }),
 );

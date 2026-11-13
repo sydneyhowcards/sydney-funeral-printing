@@ -11,6 +11,7 @@ export const CUSTOMER_TOKEN_KEY = "sfp-access-token";
 export const CUSTOMER_REFRESH_TOKEN_KEY = "sfp-refresh-token";
 export const ADMIN_TOKEN_KEY = "sfp-admin-access-token";
 export const ADMIN_REFRESH_TOKEN_KEY = "sfp-admin-refresh-token";
+export const PROFILE_COMPLETION_CHECK_KEY = "sfp-check-profile-completion";
 
 interface UserPayload {
   id: string;
@@ -163,6 +164,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(CUSTOMER_TOKEN_KEY, token);
       if (refreshToken) {
         localStorage.setItem(CUSTOMER_REFRESH_TOKEN_KEY, refreshToken);
+      }
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem(PROFILE_COMPLETION_CHECK_KEY, "true");
       }
     }
   };

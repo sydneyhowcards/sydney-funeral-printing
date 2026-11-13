@@ -1,6 +1,6 @@
 # Direct Google Drive, Facebook and Instagram photo imports
 
-The application code supports authenticated customers connecting an account, browsing accessible photos and importing selected images into their own media gallery. Provider tokens remain encrypted on the backend. Connections expire after 30 minutes; imported images remain in the gallery. Customers can disconnect early.
+The application code supports authenticated customers connecting an account, browsing accessible photos and importing selected images into their own media gallery. Provider tokens remain encrypted on the backend. Google Drive connections remain active for 24 hours with encrypted refresh tokens; Facebook and Instagram connections expire after 30 minutes. Imported images remain in the gallery, and customers can disconnect early.
 
 This feature requires actual provider application configuration and live verification. Blank configuration disables each provider with an explicit message; adding the buttons alone does not activate account access.
 

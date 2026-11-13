@@ -559,6 +559,7 @@ test('editor photo sources include Google Drive alongside device, gallery, faceb
     'utf8',
   );
   assert.ok(socialApiFile.includes("'facebook' | 'instagram' | 'google'"));
+  assert.ok(socialApiFile.includes('connection: (provider: SocialProvider)'));
 
   const pickerFile = fs.readFileSync(
     path.resolve(
@@ -570,6 +571,9 @@ test('editor photo sources include Google Drive alongside device, gallery, faceb
   assert.ok(pickerFile.includes("provider === 'google'"));
   assert.ok(pickerFile.includes('Google Drive'));
   assert.ok(pickerFile.includes('openGoogleDrivePicker'));
+  assert.ok(pickerFile.includes('socialPhotos'));
+  assert.ok(pickerFile.includes('.connection(provider)'));
+  assert.ok(pickerFile.includes('Browse Google Drive'));
   assert.ok(modalFile.includes("modal={source !== 'google'}"));
 });
 
