@@ -93,7 +93,7 @@ import { Input } from "@/components/ui/input";
 
 import * as fabric from "fabric";
 import { pageLabel } from "@/lib/website-editor";
-import { captureCanvas, reorderSelection, nudgeSelection } from "@/lib/editor-canvas";
+import { captureCanvas, reorderSelection, nudgeSelection, applyImageBorderRender } from "@/lib/editor-canvas";
 import { useDraggable } from "@/hooks/use-draggable";
 import { ImageEditModal } from "./ImageEditModal";
 import { ImageElement, TextElement, ShapeElement, Page } from "./typs";
@@ -676,7 +676,17 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
     // Efficiently update state for all cloned objects at once
     const serializedItems = clonedObjects.map((c) =>
-      c.toObject(["id", "data", "selectable", "evented"]),
+      c.toObject([
+        "id",
+        "data",
+        "selectable",
+        "evented",
+        "isOval",
+        "customBorderWidth",
+        "customBorderColor",
+        "borderWidth",
+        "borderColor",
+      ]),
     );
 
     setPages((prevPages) => {
@@ -864,10 +874,20 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           });
           setEditingText(textElement);
         } else if (target && target.type === "image") {
+          const curPage = pages.find((p) => p.id === currentPage);
+          const stateEl = (curPage?.elements || []).find((e: any) => e.id === target.id) as ImageElement | undefined;
+          const isOval = Boolean(
+            (target as any).isOval ??
+            stateEl?.isOval ??
+            ((target as any).clipPath && ['ellipse', 'circle'].includes((target as any).clipPath?.type?.toLowerCase()))
+          );
+          const borderWidth = Number((target as any).customBorderWidth ?? (target as any).borderWidth ?? stateEl?.borderWidth ?? 0);
+          const borderColor = String((target as any).customBorderColor ?? (target as any).borderColor ?? stateEl?.borderColor ?? "#000000");
+
           const imageElement: ImageElement = {
             id: target.id,
             type: "image",
-            url: target.getSrc?.() || target._element?.src || "",
+            url: target.getSrc?.() || target._element?.src || stateEl?.url || "",
             left: target.left,
             top: target.top,
             width: target.width * target.scaleX,
@@ -875,9 +895,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             scaleX: target.scaleX,
             scaleY: target.scaleY,
             rotation: target.angle,
-            brightness: target.brightness || 100,
-            contrast: target.contrast || 100,
-            saturation: target.saturation || 100,
+            brightness: target.brightness || stateEl?.brightness || 100,
+            contrast: target.contrast || stateEl?.contrast || 100,
+            saturation: target.saturation || stateEl?.saturation || 100,
+            isOval,
+            borderWidth,
+            borderColor,
           };
           const rect = target.getBoundingRect(true);
           setElementPosition({
@@ -1583,6 +1606,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             };
 
             await staticCanvas.loadFromJSON(cleanData);
+            staticCanvas.getObjects().forEach((obj: any) => {
+              if (obj.type === "image" || obj.type === "Image" || obj.type === "FabricImage") {
+                applyImageBorderRender(obj);
+              }
+            });
             staticCanvas.renderAll();
 
             thumbs[p.id] = staticCanvas.toDataURL({ format: "png", multiplier: 1 });
@@ -1675,6 +1703,21 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             locked: !!obj.lockMovementX,
           });
         } else if (type === "image") {
+          const isOval = Boolean(
+            obj.isOval ||
+            (obj.clipPath && ['ellipse', 'circle'].includes(obj.clipPath?.type?.toLowerCase()))
+          );
+          const borderWidth = Number(
+            obj.customBorderWidth ??
+            obj.borderWidth ??
+            (obj.stroke && obj.strokeWidth ? obj.strokeWidth : 0)
+          ) || 0;
+          const borderColor = String(
+            obj.customBorderColor ||
+            obj.borderColor ||
+            obj.stroke ||
+            "#000000"
+          );
           elements.push({
             id: id,
             type: "image",
@@ -1683,10 +1726,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             top: obj.top,
             width: obj.width * (obj.scaleX || 1),
             height: obj.height * (obj.scaleY || 1),
+            scaleX: obj.scaleX || 1,
+            scaleY: obj.scaleY || 1,
             rotation: obj.angle || 0,
-            brightness: 100,
-            contrast: 100,
-            saturation: 100,
+            brightness: obj.brightness ?? 100,
+            contrast: obj.contrast ?? 100,
+            saturation: obj.saturation ?? 100,
+            isOval,
+            borderWidth,
+            borderColor,
             locked: !!obj.lockMovementX,
           });
         } else if (type === "group") {
@@ -1729,8 +1777,20 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       setBleed(bleedMm);
 
       const initializedPages = template.pages.map((p: any) => {
-        // Extract elements from canvasData if elements array doesn't exist
-        const elements = p.elements || extractElementsFromCanvasData(p.canvasData);
+        // Extract elements from canvasData if elements array doesn't exist, and merge shape & border properties
+        const extracted = extractElementsFromCanvasData(p.canvasData);
+        const elements = (p.elements || extracted).map((el: any) => {
+          if (el.type === "image") {
+            const fromCanvas = extracted.find((ex: any) => ex.id === el.id);
+            return {
+              ...el,
+              isOval: el.isOval !== undefined ? el.isOval : (fromCanvas?.isOval ?? false),
+              borderWidth: el.borderWidth !== undefined ? el.borderWidth : (fromCanvas?.borderWidth ?? 0),
+              borderColor: el.borderColor || fromCanvas?.borderColor || "#000000",
+            };
+          }
+          return el;
+        });
 
         // Filter out bleed guide objects from canvasData
         let cleanedCanvasData = p.canvasData;
@@ -1979,7 +2039,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           }
 
           const initializedPages = data.pages.map((p: any) => {
-            const elements = p.elements || extractElementsFromCanvasData(p.canvasData);
+            const extracted = extractElementsFromCanvasData(p.canvasData);
+            const elements = (p.elements || extracted).map((el: any) => {
+              if (el.type === "image") {
+                const fromCanvas = extracted.find((ex: any) => ex.id === el.id);
+                return {
+                  ...el,
+                  isOval: el.isOval !== undefined ? el.isOval : (fromCanvas?.isOval ?? false),
+                  borderWidth: el.borderWidth !== undefined ? el.borderWidth : (fromCanvas?.borderWidth ?? 0),
+                  borderColor: el.borderColor || fromCanvas?.borderColor || "#000000",
+                };
+              }
+              return el;
+            });
 
             // Filter out bleed guide objects from canvasData
             let cleanedCanvasData = p.canvasData;
@@ -2109,6 +2181,17 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             fabricObj._element?.src ||
             fabricObj.src ||
             "";
+          const curPage = pages.find((p) => p.id === currentPage);
+          const stateEl = (curPage?.elements || []).find((e: any) => e.id === elementId) as ImageElement | undefined;
+          const isOval = Boolean(
+            (fabricObj as any)?.isOval ??
+            (element as any)?.isOval ??
+            stateEl?.isOval ??
+            ((fabricObj as any)?.clipPath && ['ellipse', 'circle'].includes((fabricObj as any)?.clipPath?.type?.toLowerCase()))
+          );
+          const borderWidth = Number((fabricObj as any)?.customBorderWidth ?? (fabricObj as any)?.borderWidth ?? (element as any)?.borderWidth ?? stateEl?.borderWidth ?? 0);
+          const borderColor = String((fabricObj as any)?.customBorderColor ?? (fabricObj as any)?.borderColor ?? (element as any)?.borderColor ?? stateEl?.borderColor ?? "#000000");
+
           element = {
             ...(element || {}),
             id: elementId,
@@ -2118,10 +2201,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             top: fabricObj.top,
             width: fabricObj.width * (fabricObj.scaleX || 1),
             height: fabricObj.height * (fabricObj.scaleY || 1),
+            scaleX: fabricObj.scaleX || 1,
+            scaleY: fabricObj.scaleY || 1,
             rotation: fabricObj.angle,
-            brightness: (element as any)?.brightness ?? 100,
-            contrast: (element as any)?.contrast ?? 100,
-            saturation: (element as any)?.saturation ?? 100,
+            brightness: (element as any)?.brightness ?? (fabricObj as any)?.brightness ?? stateEl?.brightness ?? 100,
+            contrast: (element as any)?.contrast ?? (fabricObj as any)?.contrast ?? stateEl?.contrast ?? 100,
+            saturation: (element as any)?.saturation ?? (fabricObj as any)?.saturation ?? stateEl?.saturation ?? 100,
+            isOval,
+            borderWidth,
+            borderColor,
           };
         } else if (
           type === "rect" ||
@@ -2233,6 +2321,26 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             currentUpdated.left = obj.left;
             currentUpdated.top = obj.top;
           }
+          if (updatedImage.isOval !== undefined) {
+            (obj as any).isOval = updatedImage.isOval;
+            if (updatedImage.isOval) {
+              obj.clipPath = new fabric.Ellipse({
+                rx: obj.width! / 2,
+                ry: obj.height! / 2,
+                originX: "center",
+                originY: "center",
+              });
+            } else {
+              obj.clipPath = undefined;
+            }
+          }
+          if (updatedImage.borderWidth !== undefined) {
+            (obj as any).customBorderWidth = updatedImage.borderWidth;
+          }
+          if (updatedImage.borderColor !== undefined) {
+            (obj as any).customBorderColor = updatedImage.borderColor;
+          }
+          applyImageBorderRender(obj);
           canvas.requestRenderAll();
         }
       }
@@ -2555,6 +2663,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           });
 
           await staticCanvas.loadFromJSON(p.canvasData);
+          staticCanvas.getObjects().forEach((obj: any) => {
+            if (obj.type === "image" || obj.type === "Image" || obj.type === "FabricImage") {
+              applyImageBorderRender(obj);
+            }
+          });
 
           // Remove bleed guides from static canvas
           const bleedGuides = staticCanvas.getObjects().filter(o => (o as any).id?.startsWith('bleed-'));
@@ -2816,36 +2929,122 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       fabric.FabricImage.fromURL(data, {
         crossOrigin: "anonymous",
       }).then((newImg) => {
+        const curPage = pages.find((p) => p.id === currentPage);
+        const existingEl = curPage?.elements?.find((e: any) => e.id === replaceImageId) as ImageElement | undefined;
         const targetObj = canvas.getObjects().find((obj) => (obj as any).id === replaceImageId);
+
+        const isOval = Boolean(
+          (targetObj as any)?.isOval ??
+          existingEl?.isOval ??
+          ((targetObj as any)?.clipPath && ['ellipse', 'circle'].includes((targetObj as any)?.clipPath?.type?.toLowerCase()))
+        );
+        const borderWidth = Number((targetObj as any)?.customBorderWidth ?? (targetObj as any)?.borderWidth ?? existingEl?.borderWidth ?? 0);
+        const borderColor = String((targetObj as any)?.customBorderColor ?? (targetObj as any)?.borderColor ?? existingEl?.borderColor ?? "#000000");
+
         if (targetObj && targetObj.type === "image") {
           const imgObj = targetObj as fabric.FabricImage;
 
           imgObj.setSrc(data, { crossOrigin: "anonymous" }).then(() => {
-            const scale = Math.min(200 / imgObj.width!, 200 / imgObj.height!);
+            const targetW = existingEl?.width || (imgObj.width! * (imgObj.scaleX || 1)) || 200;
+            const targetH = existingEl?.height || (imgObj.height! * (imgObj.scaleY || 1)) || 200;
+            const scale = Math.min(targetW / imgObj.width!, targetH / imgObj.height!);
             imgObj.set({
               scaleX: scale,
               scaleY: scale,
             });
+
+            // Reapply oval clipPath sized to the new image dimensions
+            if (isOval) {
+              imgObj.clipPath = new fabric.Ellipse({
+                rx: imgObj.width! / 2,
+                ry: imgObj.height! / 2,
+                originX: "center",
+                originY: "center",
+              });
+            } else {
+              imgObj.clipPath = undefined;
+            }
+
+            (imgObj as any).isOval = isOval;
+            (imgObj as any).customBorderWidth = borderWidth;
+            (imgObj as any).customBorderColor = borderColor;
+            applyImageBorderRender(imgObj);
+
             imgObj.setCoords();
             canvas.renderAll();
+
+            const updatedElements = curPage?.elements?.map((e: any) => e.id === replaceImageId ? {
+              ...e,
+              url: data,
+              width: imgObj.width! * scale,
+              height: imgObj.height! * scale,
+              scaleX: scale,
+              scaleY: scale,
+              isOval,
+              borderWidth,
+              borderColor,
+            } : e) || [];
 
             const updated = pages.map((p) => {
               if (p.id === currentPage) {
                 return {
                   ...p,
-                  elements: p.elements?.map((e: any) => e.id === replaceImageId ? {
-                    ...e,
-                    url: data,
-                    width: imgObj.width! * scale,
-                    height: imgObj.height! * scale
-                  } : e) || []
+                  elements: updatedElements,
                 };
               }
               return p;
             });
             setPages(updated);
             saveToHistory(updated);
+
+            // Reopen photo editor modal with the new image, preserving shape & border
+            const rect = imgObj.getBoundingRect();
+            setElementPosition({
+              x: rect.left,
+              y: rect.top,
+              width: rect.width,
+              height: rect.height,
+            });
+            const updatedImageElement: ImageElement = {
+              id: replaceImageId,
+              type: "image",
+              url: data,
+              left: imgObj.left,
+              top: imgObj.top,
+              width: imgObj.width! * scale,
+              height: imgObj.height! * scale,
+              scaleX: scale,
+              scaleY: scale,
+              rotation: imgObj.angle,
+              brightness: existingEl?.brightness ?? 100,
+              contrast: existingEl?.contrast ?? 100,
+              saturation: existingEl?.saturation ?? 100,
+              isOval,
+              borderWidth,
+              borderColor,
+            };
+            initialEditingImageRef.current = { ...updatedImageElement };
+            setEditingImage(updatedImageElement);
           });
+        } else {
+          // If targetObj not currently found on canvas, update elements in state
+          const updated = pages.map((p) => {
+            if (p.id === currentPage) {
+              return {
+                ...p,
+                elements: p.elements?.map((e: any) => e.id === replaceImageId ? {
+                  ...e,
+                  url: data,
+                  isOval,
+                  borderWidth,
+                  borderColor,
+                } : e) || []
+              };
+            }
+            return p;
+          });
+          setPages(updated);
+          saveToHistory(updated);
         }
         setReplaceImageId(null);
       });
@@ -4272,7 +4471,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
       <ImageGalleryModal
         isOpen={isImagePickerOpen}
-        onClose={() => setIsImagePickerOpen(false)}
+        onClose={() => {
+          setIsImagePickerOpen(false);
+          setReplaceImageId(null);
+        }}
         onSelectImage={handleImageUpload}
         designId={designId || template?.id || tempDesignIdRef.current}
       />

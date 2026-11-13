@@ -17,7 +17,7 @@ for (const extension of ['.ts', '.tsx']) require.extensions[extension] = (module
 };
 const { NUDGE_PT, pageLabel, textPreviewColor, previewRatio, clampPanel } = require('../src/lib/website-editor');
 const { drawPrintCropMarks } = require('../src/lib/pdf-helpers');
-const { captureCanvas, reorderSelection, nudgeSelection } = require('../src/lib/editor-canvas');
+const { captureCanvas, reorderSelection, nudgeSelection, applyImageBorderRender } = require('../src/lib/editor-canvas');
 
 test('arrow nudge represents exactly half a millimetre at every zoom', async () => {
   for (const zoom of [0.25, 1, 3]) {
@@ -640,4 +640,68 @@ test('artwork editor top navigation buttons say Previous Page and Next Page', ()
   assert.ok(editorFile.includes('title="Next Page"'));
   assert.ok(editorFile.includes('aria-label="Previous Page"'));
   assert.ok(editorFile.includes('aria-label="Next Page"'));
+});
+
+test('photo editor shape and border properties persist across captureCanvas, serialization, and render wrapper', async () => {
+  const canvas = new fabric.Canvas(undefined, { renderOnAddRemove: false });
+  const imgObj = new fabric.FabricObject({ left: 10, top: 10, width: 200, height: 200 });
+  imgObj.id = 'photo-1';
+  imgObj.isOval = true;
+  imgObj.customBorderWidth = 5;
+  imgObj.customBorderColor = '#1C75BC';
+  canvas.add(imgObj);
+
+  const captured = captureCanvas(canvas);
+  assert.equal(captured.objects[0].id, 'photo-1');
+  assert.equal(captured.objects[0].isOval, true);
+  assert.equal(captured.objects[0].customBorderWidth, 5);
+  assert.equal(captured.objects[0].customBorderColor, '#1C75BC');
+
+  // Verify applyImageBorderRender attaches custom border render function
+  let stroked = false;
+  let ellipseDrawn = false;
+  const mockCtx = {
+    save: () => {},
+    beginPath: () => {},
+    ellipse: () => { ellipseDrawn = true; },
+    rect: () => {},
+    stroke: () => { stroked = true; },
+    restore: () => {},
+  };
+
+  imgObj._render = () => {};
+  applyImageBorderRender(imgObj);
+  assert.equal(typeof imgObj._originalRender, 'function');
+
+  imgObj._render(mockCtx);
+  assert.equal(stroked, true);
+  assert.equal(ellipseDrawn, true);
+
+  await canvas.dispose();
+});
+
+test('InvitationEditor preserves Shape & Border on element double-click, template extraction, and image replace', () => {
+  const editorFile = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../src/components/user-editor/InvitationEditor.tsx',
+    ),
+    'utf8',
+  );
+
+  // Verifies mouse:dblclick extracts isOval, borderWidth, borderColor
+  assert.ok(editorFile.includes('(target as any).isOval ??'));
+  assert.ok(editorFile.includes('(target as any).customBorderWidth ??'));
+  assert.ok(editorFile.includes('(target as any).customBorderColor ??'));
+
+  // Verifies extractElementsFromCanvasData extracts isOval, borderWidth, borderColor from canvas data
+  assert.ok(editorFile.includes('obj.customBorderWidth ??'));
+  assert.ok(editorFile.includes("['ellipse', 'circle'].includes(obj.clipPath?.type?.toLowerCase())"));
+
+  // Verifies handleImageUpload preserves shape and border during replacement
+  assert.ok(editorFile.includes('(targetObj as any)?.isOval ??'));
+  assert.ok(editorFile.includes('imgObj.clipPath = new fabric.Ellipse({'));
+  assert.ok(editorFile.includes('(imgObj as any).customBorderWidth = borderWidth;'));
+  assert.ok(editorFile.includes('(imgObj as any).customBorderColor = borderColor;'));
+  assert.ok(editorFile.includes('applyImageBorderRender(imgObj);'));
 });

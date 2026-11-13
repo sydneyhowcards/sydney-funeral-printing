@@ -1,8 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import * as fabric from "fabric";
 import { ensureFontLoaded, preloadDesignFonts } from "@/lib/font-loader";
+import { applyImageBorderRender } from "@/lib/editor-canvas";
 
 interface PageCanvasProps {
   page: any;
@@ -206,6 +208,54 @@ export function PageCanvas({
               });
 
               styleControls(obj);
+
+              if (obj.type === "image" || obj.type === "Image" || obj.type === "FabricImage") {
+                const el = (page.elements || []).find((e: any) => e.id === obj.id);
+                const isOval = Boolean(
+                  jsonObj.isOval ??
+                  (obj as any).isOval ??
+                  el?.isOval ??
+                  ((obj as any).clipPath && ['ellipse', 'circle'].includes((obj as any).clipPath?.type?.toLowerCase())) ??
+                  (jsonObj.clipPath && ['ellipse', 'circle'].includes(jsonObj.clipPath?.type?.toLowerCase()))
+                );
+                const borderWidth = Number(
+                  jsonObj.customBorderWidth ??
+                  jsonObj.borderWidth ??
+                  (obj as any).customBorderWidth ??
+                  (obj as any).borderWidth ??
+                  el?.borderWidth ??
+                  (jsonObj.stroke && jsonObj.strokeWidth ? jsonObj.strokeWidth : ((obj as any).stroke && (obj as any).strokeWidth ? (obj as any).strokeWidth : 0))
+                ) || 0;
+                const borderColor = String(
+                  jsonObj.customBorderColor ??
+                  jsonObj.borderColor ??
+                  (obj as any).customBorderColor ??
+                  (obj as any).borderColor ??
+                  el?.borderColor ??
+                  jsonObj.stroke ??
+                  (obj as any).stroke ??
+                  "#000000"
+                );
+
+                (obj as any).isOval = isOval;
+                (obj as any).customBorderWidth = borderWidth;
+                (obj as any).customBorderColor = borderColor;
+
+                if (isOval && !obj.clipPath) {
+                  obj.clipPath = new fabric.Ellipse({
+                    rx: obj.width! / 2,
+                    ry: obj.height! / 2,
+                    originX: 'center',
+                    originY: 'center',
+                  });
+                }
+
+                if (borderWidth > 0 && obj.strokeWidth) {
+                  obj.set({ strokeWidth: 0 });
+                }
+
+                applyImageBorderRender(obj);
+              }
 
               const nestedFabObjects =
                 obj._objects || (obj.getObjects && obj.getObjects());
@@ -796,41 +846,10 @@ export function PageCanvas({
               imageObj.clipPath = undefined;
             }
 
-            // Apply custom render for border
-            if (!(imageObj as any)._originalRender) {
-              (imageObj as any)._originalRender = imageObj._render;
-              imageObj._render = function(ctx: CanvasRenderingContext2D) {
-                (this as any)._originalRender(ctx);
-                const customBorderWidth = (this as any).customBorderWidth;
-                if (customBorderWidth && customBorderWidth > 0) {
-                  ctx.save();
-                  ctx.beginPath();
-                  
-                  // Inverse scale the line width so it remains consistent regardless of object scale
-                  const scaleX = Math.abs(this.scaleX || 1);
-                  const scaleY = Math.abs(this.scaleY || 1);
-                  const maxScale = Math.max(scaleX, scaleY);
-                  ctx.lineWidth = customBorderWidth / maxScale;
-                  ctx.strokeStyle = (this as any).customBorderColor || '#000000';
-                  
-                  const w = this.width || 0;
-                  const h = this.height || 0;
-                  
-                  if ((this as any).isOval) {
-                    ctx.ellipse(0, 0, w/2, h/2, 0, 0, 2 * Math.PI);
-                  } else {
-                    ctx.rect(-w/2, -h/2, w, h);
-                  }
-                  
-                  ctx.stroke();
-                  ctx.restore();
-                }
-              };
-            }
-            
             (imageObj as any).isOval = el.isOval;
             (imageObj as any).customBorderWidth = el.borderWidth;
             (imageObj as any).customBorderColor = el.borderColor;
+            applyImageBorderRender(imageObj);
 
             imageObj.setCoords();
             needsRender = true;
@@ -946,6 +965,19 @@ export function PageCanvas({
                   selectable: !el.locked,
                   evented: !el.locked,
                 } as any);
+
+                if (el.isOval) {
+                  imageObj.clipPath = new fabric.Ellipse({
+                    rx: imageObj.width! / 2,
+                    ry: imageObj.height! / 2,
+                    originX: 'center',
+                    originY: 'center',
+                  });
+                }
+                (imageObj as any).isOval = el.isOval;
+                (imageObj as any).customBorderWidth = el.borderWidth;
+                (imageObj as any).customBorderColor = el.borderColor;
+                applyImageBorderRender(imageObj);
 
                 styleControls(imageObj);
                 canvas.add(imageObj);
