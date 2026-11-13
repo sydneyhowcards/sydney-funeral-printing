@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowUpRight, Mail, Lock, Clock, Truck, MapPin, Eye, EyeOff } from "lucide-react";
+import { ArrowUpRight, Mail, Lock, Clock, Truck, MapPin, Eye, EyeOff, BookOpen, Bookmark, Layers, FileText } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { fetchCategories, ID_TO_SLUG } from "@/lib/categories-store";
@@ -28,6 +28,20 @@ function PasswordInput(props: React.ComponentProps<typeof Input>) {
       </button>
     </div>
   );
+}
+
+function getCategoryIcon(title: string) {
+  const lower = title.toLowerCase();
+  if (lower.includes("booklet") || lower.includes("ceremony")) {
+    return <BookOpen className="w-8 h-8" />;
+  }
+  if (lower.includes("bookmark")) {
+    return <Bookmark className="w-8 h-8" />;
+  }
+  if (lower.includes("folded")) {
+    return <Layers className="w-8 h-8" />;
+  }
+  return <FileText className="w-8 h-8" />;
 }
 
 export default function Home() {
@@ -53,22 +67,22 @@ export default function Home() {
   const [categories, setCategories] = useState<{ title: string; image: string; link: string; description?: string }[]>([
     {
       title: "A5 Booklets/Order of Ceremony",
-      image: "/home/booklets.jpg",
+      image: "",
       link: "/pricing?type=booklets",
     },
     {
       title: "Folded Cards",
-      image: "/home/folded-card.jpg",
+      image: "",
       link: "/pricing?type=foldedCards",
     },
     {
       title: "Flat Cards",
-      image: "/home/flat-cards.png",
+      image: "",
       link: "/pricing?type=flatCards",
     },
     {
       title: "Bookmarks",
-      image: "/home/bookmarks.jpg",
+      image: "",
       link: "/pricing?type=bookmarks",
     },
   ]);
@@ -76,14 +90,16 @@ export default function Home() {
   useEffect(() => {
     const initCategories = async () => {
       const loaded = await fetchCategories();
-      setCategories(
-        loaded.map((cat) => ({
-          title: cat.name,
-          description: cat.description,
-          image: cat.image || '',
-          link: `/pricing?type=${cat.slug || ID_TO_SLUG[cat.id] || cat.id}`,
-        }))
-      );
+      if (loaded && loaded.length > 0) {
+        setCategories(
+          loaded.map((cat) => ({
+            title: cat.name,
+            description: cat.description,
+            image: cat.image || '',
+            link: `/pricing?type=${cat.slug || ID_TO_SLUG[cat.id] || cat.id}`,
+          }))
+        );
+      }
     };
     initCategories();
   }, []);
@@ -213,12 +229,20 @@ export default function Home() {
             <div key={index} className="flex flex-col items-center group">
               <Link href={category.link} className="w-full">
                 <div className="relative aspect-[4/3] rounded-xl overflow-hidden border-2 border-[#1C75BC]/20 shadow-2xl shadow-blue-900/5 group-hover:shadow-blue-500/20 group-hover:border-[#1C75BC]/40 transition-all duration-500 bg-white transform group-hover:-translate-y-2">
-                  <Image
-                    src={category.image}
-                    alt={category.title}
-                    fill
-                    className="object-cover transition-transform duration-700 group-hover:scale-110"
-                  />
+                  {category.image ? (
+                    <Image
+                      src={category.image}
+                      alt={category.title}
+                      fill
+                      className="object-cover transition-transform duration-700 group-hover:scale-110"
+                    />
+                  ) : (
+                    <div className="absolute inset-0 bg-gradient-to-br from-blue-50/80 via-white to-blue-100/50 flex flex-col items-center justify-center pb-8 p-6 text-center">
+                      <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#1C75BC]/10 to-blue-400/20 border border-[#1C75BC]/20 flex items-center justify-center text-[#1C75BC] shadow-inner group-hover:scale-110 group-hover:bg-[#1C75BC]/15 transition-all duration-500">
+                        {getCategoryIcon(category.title)}
+                      </div>
+                    </div>
+                  )}
                   <div className="absolute bottom-0 left-0 right-0 bg-[#0070c0]/90 backdrop-blur-sm text-white py-3 shadow-inner text-center text-sm font-semibold tracking-wide">
                     {category.title}
                   </div>
