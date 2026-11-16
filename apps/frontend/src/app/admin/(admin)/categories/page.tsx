@@ -55,14 +55,12 @@ export default function CategoriesPage() {
 
   const [isLoading, setIsLoading] = useState(true);
 
-  // Fallback list of hardcoded names/slugs to protect core categories
-  const CORE_CATEGORY_NAMES = ["Booklets", "Folded A5 Cards", "Flat A5 Cards", "Bookmarks"];
+  // Protect the 4 original system seed categories only
+  const CORE_CATEGORY_IDS = ["cat-001", "cat-002", "cat-003", "cat-004"];
 
   const isFixedCategory = (category: Category | Partial<Category> | null | undefined): boolean => {
     if (!category) return false;
-    const slugMatch = category.slug && ["booklets", "folded-a5-cards", "flat-a5-cards", "bookmarks"].includes(category.slug.toLowerCase());
-    const nameMatch = CORE_CATEGORY_NAMES.some(name => category.name?.includes(name));
-    return !!slugMatch || !!nameMatch;
+    return !!category.id && CORE_CATEGORY_IDS.includes(category.id);
   };
 
   const loadData = async () => {
