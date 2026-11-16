@@ -7,10 +7,11 @@ const createConfiguredTransporter = async () => {
   const hasSmtpConfig =
     !!config.email.host && !!config.email.user && !!config.email.pass;
   if (hasSmtpConfig) {
+    const port = Number(config.email.port ?? 587);
     return nodemailer.createTransport({
       host: config.email.host,
-      port: Number(config.email.port ?? 587),
-      secure: false,
+      port,
+      secure: port === 465,
       auth: {
         user: config.email.user,
         pass: config.email.pass,
