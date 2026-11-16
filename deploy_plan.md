@@ -7,7 +7,7 @@
 
 ## 📋 Status Checklist
 
-- [x] **Step 1: Domain DNS** ➡️ `test.sydneyfuneralprinting.com.au` points to `76.13.22.47`
+- [x] **Step 1: Domain DNS** ➡️ `sydneyfuneralprinting.com.au` points to `76.13.22.47`
 - [x] **Step 2: GitHub Repository Secrets** ➡️ Added all 17 secrets
 - [x] **Step 3: GitHub Repository Variables** ➡️ Added `DOMAIN`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_API_URL`
 - [ ] **Step 4: Push to GitHub** ➡️ Trigger the automated deployment
@@ -30,9 +30,9 @@
 - `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`: *(configured)*
 
 ### Variables Configured (3 total):
-- `DOMAIN`: `test.sydneyfuneralprinting.com.au`
-- `NEXT_PUBLIC_SITE_URL`: `https://test.sydneyfuneralprinting.com.au`
-- `NEXT_PUBLIC_API_URL`: `https://test.sydneyfuneralprinting.com.au/api/v1`
+- `DOMAIN`: `sydneyfuneralprinting.com.au`
+- `NEXT_PUBLIC_SITE_URL`: `https://sydneyfuneralprinting.com.au`
+- `NEXT_PUBLIC_API_URL`: `https://sydneyfuneralprinting.com.au/api/v1`
 
 ---
 
@@ -51,7 +51,7 @@ git push origin main
 2. **Connect to VPS**: Connects securely to `76.13.22.47` as `root` using your `VPS_PASSWORD`.
 3. **Auto-Bootstrap VPS**: Installs Docker Engine, Compose v2, Nginx, Certbot, and enables firewall rules (if fresh server).
 4. **Auto-Generate Environment**: Creates `/srv/sfp/.env` with your MongoDB database connection, JWT tokens, Stripe keys, and SMTP settings.
-5. **Auto-Provision SSL**: Automatically requests and installs a free Let's Encrypt SSL certificate for `test.sydneyfuneralprinting.com.au`.
+5. **Auto-Provision SSL**: Automatically requests and installs a free Let's Encrypt SSL certificate for `sydneyfuneralprinting.com.au`.
 6. **Launch Stack**: Starts **Self-Hosted MongoDB** (capped at 512MB RAM), **Backend API**, and **Next.js Frontend**.
 7. **Persist Storage**: Safely mounts `sfp_mongo_data` for database records and `sfp_uploads` for local media files.
 8. **Automate Maintenance**: Sets up daily compressed database backups to `/srv/backups/mongo/` with 7-day auto-rotation and prunes dangling Docker images.
