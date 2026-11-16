@@ -5,7 +5,7 @@ import { Server as HttpServer } from 'http';
 import app from './app';
 import config from './config';
 import { seedSuperAdmin } from './DB/seedAdmin';
-import { backfillPaperDescriptions } from './DB/adminMigration';
+import { backfillPaperDescriptions, migrateUploadUrls } from './DB/adminMigration';
 import { socketHelper } from './helpers/socketHelper';
 
 //uncaught exception
@@ -31,6 +31,7 @@ async function main() {
     //Seed Super Admin after database connection is successful
     await seedSuperAdmin();
     await backfillPaperDescriptions();
+    await migrateUploadUrls();
 
     const port =
       typeof config.port === 'number' ? config.port : Number(config.port);

@@ -11,6 +11,7 @@ import { fetchCategories, ID_TO_SLUG, fetchSingleCategory } from "@/lib/categori
 import { categoriesData } from "@/lib/categoriesData";
 import { previewRatio } from "@/lib/website-editor";
 import { loadTemplate, TemplateDesign } from "@/lib/template-storage";
+import { normalizeUploadUrl } from "@/lib/image-url";
 
 export default function DesignOverviewPage() {
   const params = useParams();
@@ -192,7 +193,7 @@ export default function DesignOverviewPage() {
               <div className="absolute inset-0 bg-radial-gradient from-transparent to-black/5 opacity-40 pointer-events-none z-10" />
               {template.thumbnailUrl ? (
                 <Image 
-                  src={template.thumbnailUrl} 
+                  src={normalizeUploadUrl(template.thumbnailUrl)} 
                   alt={template.title}
                   fill
                   className="object-contain p-3"

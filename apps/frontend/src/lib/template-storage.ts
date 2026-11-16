@@ -1,5 +1,6 @@
 "use client";
 import { handleApiResponse } from './api-client';
+import { normalizeUploadUrl } from './image-url';
 
 import { saveToDB, getFromDB } from "./storage";
 
@@ -113,11 +114,16 @@ export async function loadTemplate(designId: string): Promise<TemplateDesign | n
     if (!res.ok) return null;
     const json = await handleApiResponse(res);
     const data = json.data;
-    if (data && Array.isArray(data.pages)) {
-      data.pages = data.pages.map((p: any, i: number) => ({
-        ...p,
-        id: p.id || p._id || (i + 1)
-      }));
+    if (data) {
+      if (data.thumbnailUrl) {
+        data.thumbnailUrl = normalizeUploadUrl(data.thumbnailUrl);
+      }
+      if (Array.isArray(data.pages)) {
+        data.pages = data.pages.map((p: any, i: number) => ({
+          ...p,
+          id: p.id || p._id || (i + 1)
+        }));
+      }
     }
     return data as TemplateDesign;
   } catch (e) {
@@ -142,7 +148,7 @@ export async function getTemplateIndex(categoryId?: string): Promise<
       title: t.title,
       category: t.category,
       updatedAt: new Date(t.updatedAt).getTime(),
-      thumbnailUrl: t.thumbnailUrl,
+      thumbnailUrl: normalizeUploadUrl(t.thumbnailUrl),
       canvasSize: t.canvasSize,
       categoryId: t.categoryId,
     }));

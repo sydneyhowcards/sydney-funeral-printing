@@ -9,6 +9,7 @@ import { ArrowUpRight, Mail, Lock, Clock, Truck, MapPin, Eye, EyeOff, BookOpen, 
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { fetchCategories, ID_TO_SLUG } from "@/lib/categories-store";
+import { normalizeUploadUrl } from "@/lib/image-url";
 
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
@@ -95,7 +96,7 @@ export default function Home() {
           loaded.map((cat) => ({
             title: cat.name,
             description: cat.description,
-            image: cat.image || '',
+            image: normalizeUploadUrl(cat.image) || '',
             link: `/pricing?type=${cat.slug || ID_TO_SLUG[cat.id] || cat.id}`,
           }))
         );

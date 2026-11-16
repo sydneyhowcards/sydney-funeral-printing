@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { useEditor } from "@/context/EditorContext";
+import { normalizeUploadUrl } from "@/lib/image-url";
 
 interface CategoryInfo {
   id?: string;
@@ -70,10 +71,10 @@ function PricingContent() {
         const qtyField = targetCat.fields?.find(f => f.key === "quantity" || f.key === "qty");
 
         const subImages = targetCat.images && targetCat.images.length > 0 
-          ? [targetCat.image, ...targetCat.images].filter(Boolean) as string[]
-          : [targetCat.image, "/home/floral-booklet.png", "/home/folded-memorial.png"].filter(Boolean) as string[];
+          ? [targetCat.image, ...targetCat.images].filter(Boolean).map((img) => normalizeUploadUrl(img)) as string[]
+          : [targetCat.image, "/home/floral-booklet.png", "/home/folded-memorial.png"].filter(Boolean).map((img) => normalizeUploadUrl(img)) as string[];
 
-        const defaultImg = targetCat.image || subImages[0] || "";
+        const defaultImg = normalizeUploadUrl(targetCat.image) || subImages[0] || "";
 
         // Resolve pricing matrix from the populated 'pricing' subdocument
         const categoryPricing = targetCat.pricing && typeof targetCat.pricing === 'object'

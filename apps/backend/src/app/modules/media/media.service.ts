@@ -43,7 +43,7 @@ const uploadMedia = async (
 
   if (provider === 'local' || (provider === 'imgbb' && file.mimetype === 'application/pdf')) {
     // File is already saved to 'uploads/' by multer (configured in route)
-    url = `${hostUrl}/uploads/${file.filename}`;
+    url = `/uploads/${file.filename}`;
   } else if (provider === 'imgbb') {
     // ImgBB Upload
     const apiKey = settings?.imgbbConfig?.apiKey;
@@ -148,7 +148,14 @@ const getAllMedia = async (
       ? { $or: [{ uploadedBy: userId }, { visibility: 'shared' }] }
       : {}),
   };
-  return await Media.find(query).sort({ createdAt: -1 });
+  const list = await Media.find(query).sort({ createdAt: -1 });
+  return list.map(item => {
+    if (item.url && item.url.includes('/uploads/')) {
+      const idx = item.url.indexOf('/uploads/');
+      item.url = item.url.slice(idx);
+    }
+    return item;
+  });
 };
 
 const deleteMedia = async (id: string, userId: string, role: string) => {

@@ -33,6 +33,71 @@ export function categorySuggestion(
   return matches.length === 1 ? matches[0].id : undefined;
 }
 
+export function normalizeUploadUrlString(url?: string | null): string {
+  if (!url) return '';
+  const trimmed = String(url).trim();
+  const idx = trimmed.indexOf('/uploads/');
+  if (idx !== -1) {
+    return trimmed.slice(idx);
+  }
+  return trimmed;
+}
+
+export async function migrateUploadUrls() {
+  try {
+    const categories = await Category.find({
+      $or: [
+        { image: { $regex: '/uploads/' } },
+        { images: { $elemMatch: { $regex: '/uploads/' } } },
+      ],
+    });
+    for (const cat of categories) {
+      let changed = false;
+      if (cat.image && typeof cat.image === 'string' && cat.image.startsWith('http')) {
+        const norm = normalizeUploadUrlString(cat.image);
+        if (norm !== cat.image) {
+          cat.image = norm;
+          changed = true;
+        }
+      }
+      if (Array.isArray(cat.images)) {
+        const normImages = cat.images.map(img =>
+          typeof img === 'string' && img.startsWith('http')
+            ? normalizeUploadUrlString(img)
+            : img,
+        );
+        if (JSON.stringify(normImages) !== JSON.stringify(cat.images)) {
+          cat.images = normImages;
+          changed = true;
+        }
+      }
+      if (changed) {
+        await Category.updateOne(
+          { _id: cat._id },
+          { $set: { image: cat.image, images: cat.images } },
+        );
+      }
+    }
+
+    const templates = await Template.find({
+      thumbnailUrl: { $regex: '^http.*\\/uploads\\/' },
+    });
+    for (const t of templates) {
+      if (t.thumbnailUrl) {
+        const norm = normalizeUploadUrlString(t.thumbnailUrl);
+        if (norm !== t.thumbnailUrl) {
+          await Template.updateOne(
+            { _id: t._id },
+            { $set: { thumbnailUrl: norm } },
+          );
+        }
+      }
+    }
+  } catch (err) {
+    console.error('Error migrating upload URLs:', err);
+  }
+}
+
 // Read-only audit. Assignments require an explicit update from the Admin UI.
 export async function auditTemplateCategories() {
   const categories = await Category.find({}).select('id name').lean();

@@ -15,6 +15,7 @@ import { fetchSingleCategory } from "@/lib/categories-store";
 import { getTemplateIndex } from "@/lib/template-storage";
 import { useEditor } from "@/context/EditorContext";
 import { PdfUploadModal } from "@/components/user-editor/PdfUploadModal";
+import { normalizeUploadUrl } from "@/lib/image-url";
 
 const ITEMS_PER_PAGE = 6;
 
@@ -185,7 +186,7 @@ function SelectDesignContent() {
                     
                     {template.thumbnailUrl ? (
                       <Image 
-                        src={template.thumbnailUrl} 
+                        src={normalizeUploadUrl(template.thumbnailUrl)} 
                         alt={template.title}
                         fill
                         className="object-contain p-3"
