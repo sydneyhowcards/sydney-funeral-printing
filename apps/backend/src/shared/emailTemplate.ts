@@ -51,26 +51,6 @@ const renderEmailWrapper = (title: string, subtitle: string, bodyContent: string
             </td>
           </tr>
 
-          <!-- Footer -->
-          <tr>
-            <td style="background-color: #F8FAFC; padding: 24px 28px; border-top: 1px solid #E2E8F0; text-align: center;">
-              <p style="margin: 0 0 8px 0; font-size: 13px; font-weight: 600; color: #475569;">
-                Need help or have questions?
-              </p>
-              <p style="margin: 0 0 16px 0; font-size: 13px; color: #64748B;">
-                Email our support team directly at 
-                <a href="mailto:support@sydneyfuneralprinting.com.au" style="color: #1C75BC; font-weight: 700; text-decoration: underline;">
-                  support@sydneyfuneralprinting.com.au
-                </a>
-              </p>
-              <div style="height: 1px; background-color: #E2E8F0; margin: 16px auto; width: 80%;"></div>
-              <p style="margin: 0; font-size: 12px; color: #94A3B8; line-height: 1.5;">
-                &copy; ${new Date().getFullYear()} Sydney Funeral Printing. All rights reserved.<br>
-                Supporting families across Australia with compassionate, premium memorial printing.
-              </p>
-            </td>
-          </tr>
-
         </table>
       </td>
     </tr>
