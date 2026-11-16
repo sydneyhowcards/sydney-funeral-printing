@@ -240,9 +240,14 @@ jobs:
 
               # Issue Let's Encrypt SSL certificate if not already present
               if [ ! -f "/etc/letsencrypt/live/${TARGET_DOMAIN}/fullchain.pem" ]; then
-                echo "==> Obtaining Let's Encrypt SSL Certificate..."
+                echo "==> Obtaining Let's Encrypt SSL Certificate for ${TARGET_DOMAIN}..."
                 systemctl stop nginx || true
-                certbot certonly --standalone -d "${TARGET_DOMAIN}" --non-interactive --agree-tos --register-unsafely-without-email || true
+                if ! certbot certonly --standalone -d "${TARGET_DOMAIN}" --non-interactive --agree-tos --register-unsafely-without-email; then
+                  echo "ERROR: Let's Encrypt failed to issue SSL certificate for ${TARGET_DOMAIN}."
+                  echo "Check that only the VPS IP (${{ steps.env.outputs.VPS_HOST }}) is in your DNS A records."
+                  systemctl start nginx || true
+                  exit 1
+                fi
                 systemctl start nginx || true
               fi
 
