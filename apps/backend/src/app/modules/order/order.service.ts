@@ -8,6 +8,9 @@ import { UserDesignService } from '../userDesign/userDesign.service';
 import { Order } from './order.model';
 import { IOrderItem, IShippingAddress } from './order.interface';
 import ApiError from '../../../errors/ApiError';
+import { emailHelper } from '../../../helpers/emailHelper';
+import { emailTemplate } from '../../../shared/emailTemplate';
+import { debugError } from '../../../shared/debug';
 
 const createCheckoutSession = async (
   userId: string,
@@ -113,6 +116,7 @@ const markPaid = async (session: Stripe.Checkout.Session) => {
   )
     throw new ApiError(409, 'Payment total does not match order');
   if (order.paymentStatus === 'Refunded') return;
+  const wasAlreadyPaid = order.paymentStatus === 'Paid';
   await Order.updateOne(
     { _id: order._id, paymentStatus: { $ne: 'Refunded' } },
     {
@@ -132,6 +136,29 @@ const markPaid = async (session: Stripe.Checkout.Session) => {
       _id: { $in: order.cartItemIds },
       userId: order.userId,
     });
+
+  if (!wasAlreadyPaid && order.email) {
+    try {
+      await emailHelper.sendEmail(
+        emailTemplate.orderConfirmation({
+          orderNumber: order.orderNumber,
+          customerName: order.customerName,
+          email: order.email,
+          items: (order.items || []).map(item => ({
+            title: item.title,
+            category: item.category,
+            quantity: item.quantity,
+            price: item.price,
+            pageCount: item.pageCount,
+          })),
+          totalPrice: order.totalPrice,
+          shippingAddress: order.shippingAddress,
+        }),
+      );
+    } catch (err) {
+      debugError('order.confirmation_email.failed', err);
+    }
+  }
 };
 
 const handleWebhook = async (sig: string, rawBody: Buffer) => {

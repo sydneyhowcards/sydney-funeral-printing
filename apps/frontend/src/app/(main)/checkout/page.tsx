@@ -368,9 +368,18 @@ function CheckoutContent() {
             <Check className="w-10 h-10 text-green-500" />
           </div>
           <h2 className="text-3xl font-black text-slate-800 mb-4">Order Confirmed!</h2>
-          <p className="text-slate-600 mb-8">
-            Thank you for your purchase. We have received your order and will begin processing it shortly.
+          <p className="text-slate-600 mb-6">
+            Thank you for your purchase. We have received your order and sent a confirmation email to your inbox.
           </p>
+          <div className="mb-6 p-4 bg-blue-50/80 rounded-xl border border-blue-100 text-xs text-slate-600">
+            Need help or changes? Contact support:
+            <a
+              href="mailto:support@sydneyfuneralprinting.com.au"
+              className="block font-bold text-[#1C75BC] hover:underline text-sm mt-1"
+            >
+              support@sydneyfuneralprinting.com.au
+            </a>
+          </div>
           <Button
             onClick={() => router.push("/")}
             className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold h-14 rounded-xl text-lg"

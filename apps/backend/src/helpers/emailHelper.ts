@@ -45,9 +45,14 @@ const sendEmail = async (values: ISendEmail) => {
       }
       return;
     }
+    const fromAddress =
+      values.from ||
+      config.email.from ||
+      '"Sydney Funeral Printing" <no-reply@sydneyfuneralprinting.com.au>';
     const info = await transporter.sendMail({
-      from: config.email.from || 'no-reply@example.com',
+      from: fromAddress,
       to: values.to,
+      replyTo: values.replyTo || 'support@sydneyfuneralprinting.com.au',
       subject: values.subject,
       html: values.html,
     });
