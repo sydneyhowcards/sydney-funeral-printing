@@ -64,6 +64,7 @@ export default function Home() {
   const [signupError, setSignupError] = useState("");
 
   const [loading, setLoading] = useState(false);
+  const [imgErrors, setImgErrors] = useState<Record<number, boolean>>({});
 
   const [categories, setCategories] = useState<{ title: string; image: string; link: string; description?: string }[]>([
     {
@@ -230,12 +231,13 @@ export default function Home() {
             <div key={index} className="flex flex-col items-center group">
               <Link href={category.link} className="w-full">
                 <div className="relative aspect-[4/3] rounded-xl overflow-hidden border-2 border-[#1C75BC]/20 shadow-2xl shadow-blue-900/5 group-hover:shadow-blue-500/20 group-hover:border-[#1C75BC]/40 transition-all duration-500 bg-white transform group-hover:-translate-y-2">
-                  {category.image ? (
+                  {category.image && !imgErrors[index] ? (
                     <Image
                       src={category.image}
                       alt={category.title}
                       fill
                       className="object-cover transition-transform duration-700 group-hover:scale-110"
+                      onError={() => setImgErrors(prev => ({ ...prev, [index]: true }))}
                     />
                   ) : (
                     <div className="absolute inset-0 bg-gradient-to-br from-blue-50/80 via-white to-blue-100/50 flex flex-col items-center justify-center pb-8 p-6 text-center">

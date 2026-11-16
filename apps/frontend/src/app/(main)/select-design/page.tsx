@@ -31,6 +31,7 @@ function SelectDesignContent() {
   const [currentPage, setCurrentPage] = useState(1);
   const [description, setDescription] = useState("");
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(searchParams.get("uploadPdf") === "true");
+  const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
 
   // Determine the best category name to use (from URL or first template)
   const categoryName = urlCategoryName || (templates.length > 0 ? templates[0].category : undefined);
@@ -184,12 +185,13 @@ function SelectDesignContent() {
                   <div style={{ aspectRatio: previewRatio(template) }} className="w-full bg-slate-50 border-b flex items-center justify-center relative overflow-hidden">
                     <div className="absolute inset-0 bg-radial-gradient from-transparent to-black/5 opacity-40 pointer-events-none z-10" />
                     
-                    {template.thumbnailUrl ? (
+                    {template.thumbnailUrl && !imgErrors[template.id] ? (
                       <Image 
                         src={normalizeUploadUrl(template.thumbnailUrl)} 
                         alt={template.title}
                         fill
                         className="object-contain p-3"
+                        onError={() => setImgErrors(prev => ({ ...prev, [template.id]: true }))}
                       />
                     ) : (
                       <div className="text-slate-400 font-bold uppercase tracking-widest text-xs z-20">No Preview</div>

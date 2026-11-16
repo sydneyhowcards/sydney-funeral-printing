@@ -45,6 +45,7 @@ function PricingContent() {
   });
   const [price, setPrice] = useState<number | null>(null);
   const [displayImage, setDisplayImage] = useState("");
+  const [imgError, setImgError] = useState(false);
 
   const isBooklet = info ? (info.id === "cat-001" || info.id === "cat-174" || info.title.toLowerCase().includes("booklet")) : false;
 
@@ -145,7 +146,13 @@ function PricingContent() {
           {/* Product Showcase */}
           <div className="space-y-8">
             <div className="relative aspect-square w-full max-w-[500px] rounded-3xl overflow-hidden bg-white shadow-2xl shadow-blue-900/10 group-hover:shadow-blue-900/20 transition-all duration-500">
-              <Image src={displayImage} alt={info.title} fill className="object-cover" />
+              <Image 
+                src={imgError || !displayImage ? "/home/floral-booklet.png" : displayImage} 
+                alt={info.title} 
+                fill 
+                className="object-cover" 
+                onError={() => setImgError(true)}
+              />
               <div className="absolute bottom-0 left-0 right-0 bg-[#1C75BC]/90 backdrop-blur-md text-white py-4 text-center text-xl font-black tracking-tight">
                 {info.title}
               </div>

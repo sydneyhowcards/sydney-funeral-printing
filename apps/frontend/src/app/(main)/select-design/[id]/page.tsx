@@ -26,6 +26,7 @@ export default function DesignOverviewPage() {
   
   const [template, setTemplate] = useState<TemplateDesign | null>(null);
   const [loading, setLoading] = useState(true);
+  const [imgError, setImgError] = useState(false);
 
   const [qty, setQty] = useState(urlQty || quote?.qty || "50");
   const [pages, setPages] = useState(urlPages || quote?.pages || "4");
@@ -191,12 +192,13 @@ export default function DesignOverviewPage() {
             {/* Visual Schematic Layout Preview Container */}
             <div style={{ aspectRatio: previewRatio(template) }} className={`w-full md:w-1/2 self-start bg-slate-50 rounded-2xl flex items-center justify-center border border-slate-150 shadow-inner relative overflow-hidden`}>
               <div className="absolute inset-0 bg-radial-gradient from-transparent to-black/5 opacity-40 pointer-events-none z-10" />
-              {template.thumbnailUrl ? (
+              {template.thumbnailUrl && !imgError ? (
                 <Image 
                   src={normalizeUploadUrl(template.thumbnailUrl)} 
                   alt={template.title}
                   fill
                   className="object-contain p-3"
+                  onError={() => setImgError(true)}
                 />
               ) : (
                 <div className="text-slate-400 font-bold uppercase tracking-widest text-xs z-20">No Preview</div>
