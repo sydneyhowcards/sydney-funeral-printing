@@ -1,6 +1,7 @@
 import { Navbar } from "@/components/navbar";
 import { FloatingActions } from "@/components/FloatingActions";
 import { ProfileCompletionModal } from "@/components/ProfileCompletionModal";
+import { UnderDevelopmentBanner } from "@/components/UnderDevelopmentBanner";
 
 export default function MainLayout({
   children,
@@ -9,6 +10,7 @@ export default function MainLayout({
 }) {
   return (
     <>
+      <UnderDevelopmentBanner />
       <Navbar />
       <main className="min-h-screen">
         {children}

@@ -854,3 +854,42 @@ test('InvitationEditor integrates ghosting back across double-click, selection, 
   // staticCanvas calls applyFilters for thumbnails and PDF export
   assert.ok(editorFile.includes('if (obj.filters && obj.filters.length > 0 && typeof obj.applyFilters === \'function\')'));
 });
+
+test('UnderDevelopmentBanner is mounted in MainLayout and renders popup notice with dismissal key', () => {
+  const layoutFile = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../src/app/(main)/layout.tsx',
+    ),
+    'utf8',
+  );
+  assert.ok(layoutFile.includes('import { UnderDevelopmentBanner } from "@/components/UnderDevelopmentBanner";'));
+  assert.ok(layoutFile.includes('<UnderDevelopmentBanner />'));
+
+  const bannerFile = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../src/components/UnderDevelopmentBanner.tsx',
+    ),
+    'utf8',
+  );
+  assert.ok(bannerFile.includes('sfp-under-dev-banner-dismissed'));
+  assert.ok(bannerFile.includes('Website Currently Under Development'));
+  assert.ok(bannerFile.includes('Under Development'));
+  assert.ok(bannerFile.includes('support@sydneyfuneralprinting.com.au'));
+});
+
+test('WebsiteContent admin page provides controls to enable/disable and edit under-development banner', () => {
+  const adminPage = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../src/app/admin/(admin)/website-content/page.tsx',
+    ),
+    'utf8',
+  );
+  assert.ok(adminPage.includes('Website Under Development Popup Banner'));
+  assert.ok(adminPage.includes('Save Banner Settings'));
+  assert.ok(adminPage.includes('Preview Popup'));
+  assert.ok(adminPage.includes('notice.enabled'));
+  assert.ok(adminPage.includes('saveSiteNotice'));
+});

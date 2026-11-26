@@ -40,6 +40,7 @@ const {
   WebsiteContentRoutes,
   WebsiteContent,
   artworkContentSchema,
+  siteNoticeSchema,
 } = require('../src/app/modules/websiteContent/websiteContent.route');
 const { SocialRoutes } = require('../src/app/modules/social/social.route');
 const {
@@ -245,6 +246,76 @@ test('content validation rejects executable image URLs and invalid layouts', () 
         imageUrl: 'javascript:alert(1)',
       })),
     }).success,
+    false,
+  );
+});
+
+test('public site notice reads return published notice and cache-control no-store', async t => {
+  t.mock.method(WebsiteContent, 'findOne', () => ({
+    lean: async () => null,
+  }));
+  const base = await server(t, WebsiteContentRoutes);
+  const response = await fetch(`${base}/site-notice`);
+  const data = await response.json();
+  assert.equal(data.success, true);
+  assert.equal(data.data.enabled, true);
+  assert.equal(data.data.title, 'Website Currently Under Development');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+});
+
+test('customers cannot update site notice', async t => {
+  const headers = login(t, 'USER');
+  const update = t.mock.method(
+    WebsiteContent,
+    'findOneAndUpdate',
+    async () => ({}),
+  );
+  const base = await server(t, WebsiteContentRoutes);
+  const response = await fetch(`${base}/site-notice`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({
+      enabled: false,
+      title: 'Hacked',
+      message: 'Hacked message',
+      supportEmail: 'hacker@example.com',
+      buttonLabel: 'Click',
+    }),
+  });
+  assert.equal(response.status, 403);
+  assert.equal(update.mock.callCount(), 0);
+});
+
+test('administrators can update site notice and schema validates fields', async t => {
+  const headers = login(t);
+  const update = t.mock.method(
+    WebsiteContent,
+    'findOneAndUpdate',
+    async () => ({}),
+  );
+  const base = await server(t, WebsiteContentRoutes);
+  const validNotice = {
+    enabled: false,
+    title: 'Site Launched',
+    message: 'Welcome to our launched platform.',
+    supportEmail: 'support@sydneyfuneralprinting.com.au',
+    buttonLabel: 'Enter Store',
+  };
+  const response = await fetch(`${base}/site-notice`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify(validNotice),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(update.mock.callCount(), 1);
+
+  // Zod schema rejects invalid email and empty title
+  assert.equal(
+    siteNoticeSchema.safeParse({ ...validNotice, supportEmail: 'not-an-email' }).success,
+    false,
+  );
+  assert.equal(
+    siteNoticeSchema.safeParse({ ...validNotice, title: '' }).success,
     false,
   );
 });
