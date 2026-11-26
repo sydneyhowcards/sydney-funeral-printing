@@ -21,6 +21,7 @@ interface FormErrors {
   lastName?: string;
   email?: string;
   phone?: string;
+  deliveryOption?: string;
   street?: string;
   city?: string;
   state?: string;
@@ -68,7 +69,14 @@ function CheckoutContent() {
   const [state, setState] = useState("");
   const [zipCode, setZipCode] = useState("");
   const [country, setCountry] = useState("Australia");
-  const [deliveryOption, setDeliveryOption] = useState<"pickup" | "post">("pickup");
+  const [deliveryOption, setDeliveryOption] = useState<"pickup" | "post" | null>(null);
+
+  const selectDelivery = (option: "pickup" | "post") => {
+    setDeliveryOption(option);
+    if (errors.deliveryOption) {
+      setErrors((prev) => ({ ...prev, deliveryOption: undefined }));
+    }
+  };
 
   // Validation errors
   const [errors, setErrors] = useState<FormErrors>({});
@@ -146,6 +154,10 @@ function CheckoutContent() {
 
   const validateAll = (): boolean => {
     const newErrors: FormErrors = {};
+
+    if (!deliveryOption) {
+      newErrors.deliveryOption = "Please select a delivery method";
+    }
 
     const fnErr = validateField("firstName", firstName);
     if (fnErr) newErrors.firstName = fnErr;
@@ -319,6 +331,19 @@ function CheckoutContent() {
   }, [user, isAuthLoading, router]);
 
   const handleCheckout = async () => {
+    if (!deliveryOption) {
+      toast.error("Please select a delivery method (Pick-up from Shop or Australia Post).");
+      setErrors((prev) => ({
+        ...prev,
+        deliveryOption: "Please select whether you will pick up your order or require postal delivery",
+      }));
+      const deliveryEl = document.getElementById("delivery-methods-section");
+      if (deliveryEl) {
+        deliveryEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+
     if (!validateAll()) {
       toast.error("Please fill in all required contact and shipping details.");
       return;
@@ -445,17 +470,24 @@ function CheckoutContent() {
           {/* Checkout Form */}
           <div className="flex-1 space-y-6">
             {/* Delivery Method Selection */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-              <h3 className="text-xl font-bold text-gray-800 mb-1">1. Choose Delivery Method</h3>
-              <p className="text-xs text-gray-500 mb-5">Select how you would like to receive your printed memorial stationery.</p>
+            <div id="delivery-methods-section" className={`bg-white p-6 rounded-2xl shadow-sm border transition-all ${errors.deliveryOption ? "border-red-400 ring-2 ring-red-400/20" : "border-gray-100"}`}>
+              <h3 className="text-xl font-bold text-gray-800 mb-1">1. Choose Delivery Method <span className="text-red-500">*</span></h3>
+              <p className="text-xs text-gray-500 mb-5">Select whether you will pick up your order or require postal delivery.</p>
+
+              {errors.deliveryOption && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl mb-4 flex items-center gap-2 text-xs font-semibold text-red-600">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{errors.deliveryOption}</span>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Pick-up Option */}
                 <div
                   role="button"
                   tabIndex={0}
-                  onClick={() => setDeliveryOption("pickup")}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setDeliveryOption("pickup"); }}
+                  onClick={() => selectDelivery("pickup")}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") selectDelivery("pickup"); }}
                   className={`p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
                     deliveryOption === "pickup"
                       ? "border-[#1C75BC] bg-blue-50/40 shadow-sm ring-2 ring-[#1C75BC]/20"
@@ -478,7 +510,7 @@ function CheckoutContent() {
                         id="delivery-pickup"
                         name="deliveryOption"
                         checked={deliveryOption === "pickup"}
-                        onChange={() => setDeliveryOption("pickup")}
+                        onChange={() => selectDelivery("pickup")}
                         className="w-4 h-4 text-[#1C75BC] focus:ring-[#1C75BC] cursor-pointer mt-1"
                       />
                     </div>
@@ -496,8 +528,8 @@ function CheckoutContent() {
                 <div
                   role="button"
                   tabIndex={0}
-                  onClick={() => setDeliveryOption("post")}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setDeliveryOption("post"); }}
+                  onClick={() => selectDelivery("post")}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") selectDelivery("post"); }}
                   className={`p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
                     deliveryOption === "post"
                       ? "border-[#1C75BC] bg-blue-50/40 shadow-sm ring-2 ring-[#1C75BC]/20"
@@ -520,7 +552,7 @@ function CheckoutContent() {
                         id="delivery-post"
                         name="deliveryOption"
                         checked={deliveryOption === "post"}
-                        onChange={() => setDeliveryOption("post")}
+                        onChange={() => selectDelivery("post")}
                         className="w-4 h-4 text-[#1C75BC] focus:ring-[#1C75BC] cursor-pointer mt-1"
                       />
                     </div>
@@ -544,7 +576,9 @@ function CheckoutContent() {
               <p className="text-xs text-gray-500 mb-6">
                 {deliveryOption === "post"
                   ? "Enter your delivery address so we can mail your order via Australia Post."
-                  : "We need your contact information to notify you as soon as your job is ready to pick up."}
+                  : deliveryOption === "pickup"
+                  ? "We need your contact information to notify you as soon as your job is ready to pick up."
+                  : "Enter your contact details and select a delivery method above."}
               </p>
 
               {deliveryOption === "pickup" && (
@@ -833,10 +867,14 @@ function CheckoutContent() {
                   <span>${subtotal.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-gray-600 text-sm">
-                  <span>Delivery ({deliveryOption === "post" ? "Australia Post" : "Pick-up"})</span>
-                  <span className={deliveryOption === "post" ? "font-bold text-[#1C75BC]" : "font-bold text-emerald-600"}>
-                    {deliveryOption === "post" ? "$20.00" : "Free"}
-                  </span>
+                  <span>Delivery</span>
+                  {deliveryOption === "post" ? (
+                    <span className="font-bold text-[#1C75BC]">$20.00 (Australia Post)</span>
+                  ) : deliveryOption === "pickup" ? (
+                    <span className="font-bold text-emerald-600">Free (Shop Pick-up)</span>
+                  ) : (
+                    <span className="text-amber-600 font-semibold text-xs">Please select above</span>
+                  )}
                 </div>
                 <div className="flex justify-between font-bold text-lg text-gray-800 pt-2 border-t border-gray-100 mt-2">
                   <span>Total</span>
