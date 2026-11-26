@@ -17,7 +17,15 @@ for (const extension of ['.ts', '.tsx']) require.extensions[extension] = (module
 };
 const { NUDGE_PT, pageLabel, textPreviewColor, previewRatio, clampPanel } = require('../src/lib/website-editor');
 const { drawPrintCropMarks } = require('../src/lib/pdf-helpers');
-const { captureCanvas, reorderSelection, nudgeSelection, applyImageBorderRender } = require('../src/lib/editor-canvas');
+const {
+  captureCanvas,
+  reorderSelection,
+  nudgeSelection,
+  applyImageBorderRender,
+  buildImageFilters,
+  applyImageFilters,
+  extractImageAdjustments,
+} = require('../src/lib/editor-canvas');
 
 test('arrow nudge represents exactly half a millimetre at every zoom', async () => {
   for (const zoom of [0.25, 1, 3]) {
@@ -704,4 +712,144 @@ test('InvitationEditor preserves Shape & Border on element double-click, templat
   assert.ok(editorFile.includes('(imgObj as any).customBorderWidth = borderWidth;'));
   assert.ok(editorFile.includes('(imgObj as any).customBorderColor = borderColor;'));
   assert.ok(editorFile.includes('applyImageBorderRender(imgObj);'));
+});
+
+test('ghosting back adjustment calculates correct white tint BlendColor filter for 10% increments', () => {
+  // 100% = original full image (no BlendColor tint filter)
+  const filters100 = buildImageFilters({ ghosting: 100 });
+  const blend100 = filters100.find(f => f.type === 'BlendColor' || f.mode === 'tint');
+  assert.equal(blend100, undefined, '100% ghosting should not have a BlendColor filter');
+
+  // 90% = slight fade towards white (alpha 0.1)
+  const filters90 = buildImageFilters({ ghosting: 90 });
+  const blend90 = filters90.find(f => f.type === 'BlendColor' || f.mode === 'tint');
+  assert.ok(blend90, '90% ghosting should have BlendColor');
+  assert.equal(blend90.color, '#ffffff');
+  assert.equal(blend90.mode, 'tint');
+  assert.ok(Math.abs(blend90.alpha - 0.1) < 1e-6);
+
+  // 70% = 30% fade towards white (alpha 0.3)
+  const filters70 = buildImageFilters({ ghosting: 70 });
+  const blend70 = filters70.find(f => f.type === 'BlendColor' || f.mode === 'tint');
+  assert.ok(blend70);
+  assert.ok(Math.abs(blend70.alpha - 0.3) < 1e-6);
+
+  // 0% = completely faded to white (alpha 1.0)
+  const filters0 = buildImageFilters({ ghosting: 0 });
+  const blend0 = filters0.find(f => f.type === 'BlendColor' || f.mode === 'tint');
+  assert.ok(blend0);
+  assert.equal(blend0.alpha, 1.0);
+
+  // Combined with brightness, contrast, saturation
+  const combined = buildImageFilters({
+    brightness: 120,
+    contrast: 90,
+    saturation: 110,
+    ghosting: 60,
+  });
+  assert.equal(combined.length, 4);
+  assert.equal(combined[0].type, 'Brightness');
+  assert.equal(combined[1].type, 'Contrast');
+  assert.equal(combined[2].type, 'Saturation');
+  assert.equal(combined[3].type, 'BlendColor');
+  assert.ok(Math.abs(combined[3].alpha - 0.4) < 1e-6);
+});
+
+test('ghosting and adjustments persist across captureCanvas, serialization, and extractImageAdjustments', async () => {
+  const canvas = new fabric.Canvas(undefined, { renderOnAddRemove: false });
+  const imgObj = new fabric.FabricObject({ left: 10, top: 10, width: 200, height: 200 });
+  imgObj.id = 'photo-ghost-1';
+  imgObj.ghosting = 40;
+  imgObj.brightness = 110;
+  imgObj.contrast = 90;
+  imgObj.saturation = 120;
+  canvas.add(imgObj);
+
+  const captured = captureCanvas(canvas);
+  const serialized = captured.objects[0];
+  assert.equal(serialized.id, 'photo-ghost-1');
+  assert.equal(serialized.ghosting, 40);
+  assert.equal(serialized.brightness, 110);
+  assert.equal(serialized.contrast, 90);
+  assert.equal(serialized.saturation, 120);
+
+  // Verify ghosting 0% is not falsy-coalesced to 100%
+  imgObj.ghosting = 0;
+  const capturedZero = captureCanvas(canvas);
+  assert.equal(capturedZero.objects[0].ghosting, 0);
+
+  // extractImageAdjustments handles direct properties
+  const extractedDirect = extractImageAdjustments(capturedZero.objects[0]);
+  assert.equal(extractedDirect.ghosting, 0);
+
+  // extractImageAdjustments handles deserialized filters fallback
+  const extractedFromFilter = extractImageAdjustments({
+    filters: [
+      { type: 'BlendColor', color: '#ffffff', mode: 'tint', alpha: 0.3 },
+    ],
+  });
+  assert.equal(extractedFromFilter.ghosting, 70);
+
+  await canvas.dispose();
+});
+
+test('ImageEditModal has Ghosting Back slider with 10% steps positioned above other adjustments', () => {
+  const modalFile = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../src/components/user-editor/ImageEditModal.tsx',
+    ),
+    'utf8',
+  );
+
+  // Must contain Ghosting Back text and Ghost icon
+  assert.ok(modalFile.includes('Ghosting Back'));
+  assert.ok(modalFile.includes('Ghost className='));
+
+  // Must have 10% increments from 100 to 0
+  assert.ok(modalFile.includes('step="10"'));
+  assert.ok(modalFile.includes('min="0"'));
+  assert.ok(modalFile.includes('max="100"'));
+  assert.ok(modalFile.includes('0% (White)'));
+  assert.ok(modalFile.includes('100% (Full)'));
+
+  // Ghosting Back must appear ABOVE Brightness in the adjustments panel
+  const ghostingIndex = modalFile.indexOf('/> Ghosting Back');
+  const brightnessIndex = modalFile.indexOf('/> Brightness');
+  const contrastIndex = modalFile.indexOf('/> Contrast');
+  const saturationIndex = modalFile.indexOf('/> Saturation');
+
+  assert.ok(ghostingIndex > 0);
+  assert.ok(brightnessIndex > ghostingIndex, 'Ghosting Back must appear before Brightness');
+  assert.ok(contrastIndex > brightnessIndex, 'Brightness must appear before Contrast');
+  assert.ok(saturationIndex > contrastIndex, 'Contrast must appear before Saturation');
+
+  // Reset handler resets ghosting to 100
+  assert.ok(modalFile.includes('setGhosting(100)'));
+  assert.ok(modalFile.includes('ghosting: 100'));
+});
+
+test('InvitationEditor integrates ghosting back across double-click, selection, canvas extraction, and PDF export', () => {
+  const editorFile = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      '../src/components/user-editor/InvitationEditor.tsx',
+    ),
+    'utf8',
+  );
+
+  // Double click extraction includes ghosting
+  assert.ok(editorFile.includes('target.ghosting ??'));
+
+  // extractElementsFromCanvasData includes ghosting
+  assert.ok(editorFile.includes('obj.ghosting ??'));
+
+  // onElementSelect includes ghosting
+  assert.ok(editorFile.includes('ghosting: (element as any)?.ghosting ??'));
+
+  // Image replacement preserves ghosting
+  assert.ok(editorFile.includes('ghosting: existingEl?.ghosting ?? 100'));
+
+  // staticCanvas calls applyFilters for thumbnails and PDF export
+  assert.ok(editorFile.includes('if (obj.filters && obj.filters.length > 0 && typeof obj.applyFilters === \'function\')'));
 });

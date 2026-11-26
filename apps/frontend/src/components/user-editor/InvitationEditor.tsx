@@ -94,7 +94,14 @@ import { Input } from "@/components/ui/input";
 
 import * as fabric from "fabric";
 import { pageLabel } from "@/lib/website-editor";
-import { captureCanvas, reorderSelection, nudgeSelection, applyImageBorderRender } from "@/lib/editor-canvas";
+import {
+  captureCanvas,
+  reorderSelection,
+  nudgeSelection,
+  applyImageBorderRender,
+  applyImageFilters,
+  extractImageAdjustments,
+} from "@/lib/editor-canvas";
 import { useDraggable } from "@/hooks/use-draggable";
 import { ImageEditModal } from "./ImageEditModal";
 import { ImageElement, TextElement, ShapeElement, Page } from "./typs";
@@ -931,9 +938,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             scaleX: target.scaleX,
             scaleY: target.scaleY,
             rotation: target.angle,
-            brightness: target.brightness || stateEl?.brightness || 100,
-            contrast: target.contrast || stateEl?.contrast || 100,
-            saturation: target.saturation || stateEl?.saturation || 100,
+            brightness: target.brightness ?? stateEl?.brightness ?? 100,
+            contrast: target.contrast ?? stateEl?.contrast ?? 100,
+            saturation: target.saturation ?? stateEl?.saturation ?? 100,
+            ghosting: target.ghosting ?? stateEl?.ghosting ?? (Array.isArray(target.filters) ? extractImageAdjustments(target).ghosting : 100),
             isOval,
             borderWidth,
             borderColor,
@@ -1622,6 +1630,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             staticCanvas.getObjects().forEach((obj: any) => {
               if (obj.type === "image" || obj.type === "Image" || obj.type === "FabricImage") {
                 applyImageBorderRender(obj);
+                if (obj.filters && obj.filters.length > 0 && typeof obj.applyFilters === 'function') {
+                  obj.applyFilters();
+                }
               }
             });
             staticCanvas.renderAll();
@@ -1745,6 +1756,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             brightness: obj.brightness ?? 100,
             contrast: obj.contrast ?? 100,
             saturation: obj.saturation ?? 100,
+            ghosting: obj.ghosting ?? (Array.isArray(obj.filters) ? extractImageAdjustments(obj).ghosting : 100),
             isOval,
             borderWidth,
             borderColor,
@@ -2226,6 +2238,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             brightness: (element as any)?.brightness ?? (fabricObj as any)?.brightness ?? stateEl?.brightness ?? 100,
             contrast: (element as any)?.contrast ?? (fabricObj as any)?.contrast ?? stateEl?.contrast ?? 100,
             saturation: (element as any)?.saturation ?? (fabricObj as any)?.saturation ?? stateEl?.saturation ?? 100,
+            ghosting: (element as any)?.ghosting ?? (fabricObj as any)?.ghosting ?? stateEl?.ghosting ?? (Array.isArray((fabricObj as any)?.filters) ? extractImageAdjustments(fabricObj).ghosting : 100),
             isOval,
             borderWidth,
             borderColor,
@@ -2360,6 +2373,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             (obj as any).customBorderColor = updatedImage.borderColor;
           }
           applyImageBorderRender(obj);
+          applyImageFilters(obj, updatedImage);
           canvas.requestRenderAll();
         }
       }
@@ -2722,6 +2736,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           staticCanvas.getObjects().forEach((obj: any) => {
             if (obj.type === "image" || obj.type === "Image" || obj.type === "FabricImage") {
               applyImageBorderRender(obj);
+              if (obj.filters && obj.filters.length > 0 && typeof obj.applyFilters === 'function') {
+                obj.applyFilters();
+              }
             }
           });
 
@@ -2922,6 +2939,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             (imgObj as any).customBorderWidth = borderWidth;
             (imgObj as any).customBorderColor = borderColor;
             applyImageBorderRender(imgObj);
+            applyImageFilters(imgObj, {
+              brightness: existingEl?.brightness ?? 100,
+              contrast: existingEl?.contrast ?? 100,
+              saturation: existingEl?.saturation ?? 100,
+              ghosting: existingEl?.ghosting ?? 100,
+            });
 
             imgObj.setCoords();
             canvas.renderAll();
@@ -2972,6 +2995,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               brightness: existingEl?.brightness ?? 100,
               contrast: existingEl?.contrast ?? 100,
               saturation: existingEl?.saturation ?? 100,
+              ghosting: existingEl?.ghosting ?? 100,
               isOval,
               borderWidth,
               borderColor,
@@ -3034,6 +3058,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         brightness: 100,
         contrast: 100,
         saturation: 100,
+        ghosting: 100,
       };
 
       const updated = pages.map((p) => {

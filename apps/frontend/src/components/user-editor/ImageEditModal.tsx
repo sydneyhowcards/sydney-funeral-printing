@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Camera,
   Crop,
+  Ghost,
 } from "lucide-react";
 import type { ImageElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
@@ -44,9 +45,10 @@ export function ImageEditModal({
   onRequestReplace,
 }: ImageEditModalProps) {
   const initialImageRef = useRef<ImageElement>({ ...image });
-  const [brightness, setBrightness] = useState(image.brightness || 100);
-  const [contrast, setContrast] = useState(image.contrast || 100);
-  const [saturation, setSaturation] = useState(image.saturation || 100);
+  const [ghosting, setGhosting] = useState(image.ghosting ?? 100);
+  const [brightness, setBrightness] = useState(image.brightness ?? 100);
+  const [contrast, setContrast] = useState(image.contrast ?? 100);
+  const [saturation, setSaturation] = useState(image.saturation ?? 100);
   const [isCropping, setIsCropping] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [showColorPlate, setShowColorPlate] = useState(false);
@@ -136,11 +138,13 @@ export function ImageEditModal({
   };
 
   const handleReset = () => {
+    setGhosting(100);
     setBrightness(100);
     setContrast(100);
     setSaturation(100);
     onUpdate({
       ...image,
+      ghosting: 100,
       brightness: 100,
       contrast: 100,
       saturation: 100,
@@ -149,9 +153,10 @@ export function ImageEditModal({
   };
 
   const updateFilter = (
-    type: "brightness" | "contrast" | "saturation",
+    type: "ghosting" | "brightness" | "contrast" | "saturation",
     val: number,
   ) => {
+    if (type === "ghosting") setGhosting(val);
     if (type === "brightness") setBrightness(val);
     if (type === "contrast") setContrast(val);
     if (type === "saturation") setSaturation(val);
@@ -239,22 +244,56 @@ export function ImageEditModal({
 
       <div className="p-4 grid grid-cols-1 md:grid-cols-[1fr_320px] gap-4 overflow-y-auto">
         <div className="border border-slate-300 rounded bg-slate-50 min-h-[200px] md:min-h-75 flex items-center justify-center p-4">
-          <img
-            src={normalizeUploadUrl(image.url)}
-            crossOrigin="anonymous"
-            alt="Preview"
-            className="max-h-90 max-w-full object-contain"
+          <div
+            className="relative flex items-center justify-center"
             style={{
               transform: `rotate(${image.rotation || 0}deg)`,
-              filter: `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`,
               borderRadius: image.isOval ? '50%' : '0',
               border: image.borderWidth ? `${image.borderWidth}px solid ${image.borderColor || '#000000'}` : 'none',
-              boxSizing: 'border-box'
+              overflow: 'hidden',
+              backgroundColor: '#ffffff',
+              boxSizing: 'border-box',
             }}
-          />
+          >
+            <img
+              src={normalizeUploadUrl(image.url)}
+              crossOrigin="anonymous"
+              alt="Preview"
+              className="max-h-90 max-w-full object-contain"
+              style={{
+                opacity: ghosting / 100,
+                filter: `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`,
+                display: 'block',
+              }}
+            />
+          </div>
         </div>
 
         <div className="space-y-4 border border-slate-300 rounded bg-white p-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-sm text-slate-700">
+              <span className="flex items-center gap-1.5 font-medium">
+                <Ghost className="w-4 h-4 text-indigo-500" /> Ghosting Back
+              </span>
+              <span className="font-semibold text-indigo-600">{ghosting}%</span>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="10"
+              value={ghosting}
+              onChange={(e) =>
+                updateFilter("ghosting", Number(e.target.value))
+              }
+              className="w-full accent-indigo-500 cursor-pointer"
+            />
+            <div className="flex justify-between text-[11px] text-slate-400 font-medium">
+              <span>0% (White)</span>
+              <span>100% (Full)</span>
+            </div>
+          </div>
+
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-sm text-slate-700">
               <span className="flex items-center gap-1.5">

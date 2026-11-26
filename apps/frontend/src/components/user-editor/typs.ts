@@ -40,6 +40,7 @@ export interface ImageElement extends BaseElement {
   brightness: number;
   contrast: number;
   saturation: number;
+  ghosting?: number;
   isOval?: boolean;
   borderWidth?: number;
   borderColor?: string;

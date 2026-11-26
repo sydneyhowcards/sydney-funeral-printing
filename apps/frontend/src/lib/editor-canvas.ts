@@ -1,4 +1,4 @@
-import { ActiveSelection, Canvas, config } from 'fabric';
+import { ActiveSelection, Canvas, config, filters } from 'fabric';
 import { NUDGE_PT } from './website-editor';
 
 export type CanvasBorderObject = {
@@ -45,6 +45,102 @@ export function applyImageBorderRender(imageObj: CanvasBorderObject | null | und
   }
 }
 
+export interface ImageAdjustments {
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  ghosting?: number;
+}
+
+export function buildImageFilters(el: ImageAdjustments): any[] {
+  const filterList: any[] = [];
+
+  if (el.brightness !== undefined && el.brightness !== 100) {
+    filterList.push(
+      new filters.Brightness({
+        brightness: (el.brightness - 100) / 100,
+      }),
+    );
+  }
+  if (el.contrast !== undefined && el.contrast !== 100) {
+    filterList.push(
+      new filters.Contrast({
+        contrast: (el.contrast - 100) / 100,
+      }),
+    );
+  }
+  if (el.saturation !== undefined && el.saturation !== 100) {
+    filterList.push(
+      new filters.Saturation({
+        saturation: (el.saturation - 100) / 100,
+      }),
+    );
+  }
+  // Ghosting back: 100 = full image (no tint), 0 = completely white (alpha = 1.0)
+  // Step increments: 100 down to 0 fading towards white
+  const ghostingVal = el.ghosting ?? 100;
+  if (ghostingVal < 100) {
+    const alpha = Math.min(1, Math.max(0, (100 - ghostingVal) / 100));
+    filterList.push(
+      new filters.BlendColor({
+        color: '#ffffff',
+        mode: 'tint',
+        alpha,
+      }),
+    );
+  }
+
+  return filterList;
+}
+
+export function applyImageFilters(imageObj: any, el?: ImageAdjustments) {
+  if (!imageObj) return;
+  if (el) {
+    if (el.brightness !== undefined) imageObj.brightness = el.brightness;
+    if (el.contrast !== undefined) imageObj.contrast = el.contrast;
+    if (el.saturation !== undefined) imageObj.saturation = el.saturation;
+    if (el.ghosting !== undefined) imageObj.ghosting = el.ghosting;
+    imageObj.filters = buildImageFilters(el);
+  } else if (!imageObj.filters || imageObj.filters.length === 0) {
+    const adjustments: ImageAdjustments = {
+      brightness: imageObj.brightness,
+      contrast: imageObj.contrast,
+      saturation: imageObj.saturation,
+      ghosting: imageObj.ghosting,
+    };
+    imageObj.filters = buildImageFilters(adjustments);
+  }
+  if (typeof imageObj.applyFilters === 'function') {
+    imageObj.applyFilters();
+  }
+}
+
+export function extractImageAdjustments(obj: any): Required<ImageAdjustments> {
+  const brightness = obj.brightness ?? 100;
+  const contrast = obj.contrast ?? 100;
+  const saturation = obj.saturation ?? 100;
+  let ghosting = obj.ghosting;
+
+  if (ghosting === undefined && Array.isArray(obj.filters)) {
+    const blendFilter = obj.filters.find(
+      (f: any) =>
+        f &&
+        (f.type === 'BlendColor' || f.type === 'blendColor') &&
+        (f.color === '#ffffff' || f.color === '#fff' || f.color?.toLowerCase?.() === 'white')
+    );
+    if (blendFilter && typeof blendFilter.alpha === 'number') {
+      ghosting = Math.round((1 - blendFilter.alpha) * 100);
+    }
+  }
+
+  return {
+    brightness,
+    contrast,
+    saturation,
+    ghosting: ghosting ?? 100,
+  };
+}
+
 export function captureCanvas(canvas: Canvas) {
   const selected = canvas.getActiveObjects();
   const multi = selected.length > 1;
@@ -63,6 +159,10 @@ export function captureCanvas(canvas: Canvas) {
       'customBorderColor',
       'borderWidth',
       'borderColor',
+      'ghosting',
+      'brightness',
+      'contrast',
+      'saturation',
     ]);
   } finally { config.NUM_FRACTION_DIGITS = precision; }
   if (multi) canvas.setActiveObject(new ActiveSelection(selected, { canvas }));

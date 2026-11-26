@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import * as fabric from "fabric";
 import { ensureFontLoaded, preloadDesignFonts } from "@/lib/font-loader";
-import { applyImageBorderRender } from "@/lib/editor-canvas";
+import { applyImageBorderRender, applyImageFilters } from "@/lib/editor-canvas";
 import { normalizeCanvasUrls, normalizeUploadUrl } from "@/lib/image-url";
 
 interface PageCanvasProps {
@@ -258,6 +258,9 @@ export function PageCanvas({
                 }
 
                 applyImageBorderRender(obj);
+                if (obj.filters && obj.filters.length > 0 && typeof obj.applyFilters === 'function') {
+                  obj.applyFilters();
+                }
               }
 
               const nestedFabObjects =
@@ -816,34 +819,8 @@ export function PageCanvas({
               needsRender = true;
             }
 
-            // Apply filters
-            const filters: any[] = [];
-
-            if (el.brightness !== undefined && el.brightness !== 100) {
-              filters.push(
-                new fabric.filters.Brightness({
-                  brightness: (el.brightness - 100) / 100,
-                }),
-              );
-            }
-            if (el.contrast !== undefined && el.contrast !== 100) {
-              filters.push(
-                new fabric.filters.Contrast({
-                  contrast: (el.contrast - 100) / 100,
-                }),
-              );
-            }
-            if (el.saturation !== undefined && el.saturation !== 100) {
-              filters.push(
-                new fabric.filters.Saturation({
-                  saturation: (el.saturation - 100) / 100,
-                }),
-              );
-            }
-
-            // Only update filters if they changed (simple check)
-            imageObj.filters = filters;
-            imageObj.applyFilters();
+            // Apply filters (brightness, contrast, saturation, ghosting)
+            applyImageFilters(imageObj, el);
 
             // Apply oval shape (clipPath)
             if (el.isOval) {
@@ -993,6 +970,7 @@ export function PageCanvas({
                 (imageObj as any).customBorderWidth = el.borderWidth;
                 (imageObj as any).customBorderColor = el.borderColor;
                 applyImageBorderRender(imageObj);
+                applyImageFilters(imageObj, el);
 
                 styleControls(imageObj);
                 canvas.add(imageObj);
