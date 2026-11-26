@@ -296,7 +296,7 @@ export function ImageEditModal({
               type="range"
               min="0"
               max="100"
-              step="10"
+              step="1"
               value={ghosting}
               onChange={(e) =>
                 updateFilter("ghosting", Number(e.target.value))

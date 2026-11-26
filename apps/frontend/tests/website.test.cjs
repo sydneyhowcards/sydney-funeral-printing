@@ -807,8 +807,8 @@ test('ImageEditModal has Ghosting Back slider with 10% steps positioned above ot
   assert.ok(modalFile.includes('Ghosting Back'));
   assert.ok(modalFile.includes('Ghost className='));
 
-  // Must have 10% increments from 100 to 0
-  assert.ok(modalFile.includes('step="10"'));
+  // Must support granular 1% increments from 100 to 0 (1, 2, 3...)
+  assert.ok(modalFile.includes('step="1"'));
   assert.ok(modalFile.includes('min="0"'));
   assert.ok(modalFile.includes('max="100"'));
   assert.ok(modalFile.includes('0% (Transparent)'));
