@@ -574,6 +574,61 @@ test('checkout prices a print run once and starts it in Pending', async t => {
   assert.equal(params.line_items[0].quantity, 1);
   assert.equal(create.mock.calls[0].arguments[0].status, 'Pending');
   assert.equal(create.mock.calls[0].arguments[0].items[0].designId, snapshotId);
+  assert.equal(create.mock.calls[0].arguments[0].deliveryOption, 'pickup');
+  assert.equal(create.mock.calls[0].arguments[0].shippingFee, 0);
+  assert.equal(create.mock.calls[0].arguments[0].totalPrice, 132);
+});
+
+test('checkout supports Australia Post delivery option with $20 flat rate', async t => {
+  t.mock.method(CartItem, 'find', async () => [
+    { _id: cartId, designId, quantity: 50, price: 132 / 50 },
+  ]);
+  t.mock.method(CartService, 'quoteDesign', async () => ({
+    design: { _id: designId, title: 'Print', pageCount: 4 },
+    totalCents: 13200,
+    price: 132 / 50,
+  }));
+  t.mock.method(UserDesignService, 'createOrderSnapshot', async () => ({
+    _id: snapshotId,
+  }));
+  t.mock.method(CartService, 'quoteSavedDesign', async () => ({
+    design: { _id: snapshotId, title: 'Print', pageCount: 4 },
+    totalCents: 13200,
+    price: 132 / 50,
+  }));
+  const create = t.mock.method(Order, 'create', async data => ({
+    ...data,
+    _id: designId,
+    save: async () => {},
+  }));
+  let params;
+  t.mock.method(stripeHelper, 'getStripe', () => ({
+    checkout: {
+      sessions: {
+        create: async data => {
+          params = data;
+          return { id: 'cs_test_post', url: 'https://checkout.stripe.com/test' };
+        },
+      },
+    },
+  }));
+  await OrderService.createCheckoutSession(
+    userId,
+    'Customer',
+    user.email,
+    '123',
+    { street: '123 Test St', city: 'Sydney', state: 'NSW', zipCode: '2000', country: 'Australia' },
+    [cartId],
+    'https://example.com',
+    'post',
+  );
+  assert.equal(params.line_items.length, 2);
+  assert.equal(params.line_items[0].price_data.unit_amount, 13200);
+  assert.equal(params.line_items[1].price_data.unit_amount, 2000);
+  assert.equal(params.line_items[1].price_data.product_data.name, 'Postal Delivery');
+  assert.equal(create.mock.calls[0].arguments[0].deliveryOption, 'post');
+  assert.equal(create.mock.calls[0].arguments[0].shippingFee, 20);
+  assert.equal(create.mock.calls[0].arguments[0].totalPrice, 152);
 });
 
 test('verification checks order ownership before contacting Stripe', async t => {

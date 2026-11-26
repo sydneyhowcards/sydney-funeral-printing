@@ -48,6 +48,7 @@ const createCheckoutSession = async (
   shippingAddress: IShippingAddress,
   cartItemIds: string[],
   originUrl: string,
+  deliveryOption: 'pickup' | 'post' = 'pickup',
 ) => {
   const stripe = getStripe();
   const cartItems = await CartItem.find({ _id: { $in: cartItemIds }, userId });
@@ -95,17 +96,38 @@ const createCheckoutSession = async (
         quantity: 1,
       });
     }
+
+    const isPost = deliveryOption === 'post';
+    const shippingFeeCents = isPost ? 2000 : 0;
+    totalCents += shippingFeeCents;
+
+    if (isPost) {
+      lineItems.push({
+        price_data: {
+          currency: 'aud',
+          unit_amount: shippingFeeCents,
+          product_data: {
+            name: 'Postal Delivery',
+            description: 'Australia Post - Sydney Metro Area Flat Rate',
+          },
+        },
+        quantity: 1,
+      });
+    }
   } catch (err) {
     await cleanupOrderSnapshots(createdSnapshotIds, userId);
     throw err;
   }
 
+  const isPost = deliveryOption === 'post';
   const order = await Order.create({
     userId,
     orderNumber: `SFP-${randomUUID()}`,
     customerName,
     email,
     phone,
+    deliveryOption: isPost ? 'post' : 'pickup',
+    shippingFee: isPost ? 20 : 0,
     shippingAddress,
     items,
     totalPrice: totalCents / 100,

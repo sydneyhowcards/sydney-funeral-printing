@@ -25,7 +25,8 @@ import {
   IconMail,
   IconPhone,
   IconX,
-  IconReceiptRefund
+  IconReceiptRefund,
+  IconPrinter
 } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -107,6 +108,150 @@ export default function OrdersPage() {
         toast.error(err.message || "Failed to refund order");
       }
     }
+  };
+
+  const handlePrintAddressLabel = (order: any) => {
+    if (typeof window === "undefined") return;
+    const printWindow = window.open("", "_blank", "width=600,height=550");
+    if (!printWindow) {
+      toast.error("Please allow popups to print address labels");
+      return;
+    }
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Mailing Label - ${order.orderNumber}</title>
+          <style>
+            @page {
+              size: auto;
+              margin: 10mm;
+            }
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+              margin: 20px;
+              color: #111;
+              background: #fff;
+            }
+            .label-box {
+              max-width: 420px;
+              border: 3px solid #1C75BC;
+              border-radius: 12px;
+              padding: 24px;
+              box-sizing: border-box;
+            }
+            .header {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              border-bottom: 2px solid #1C75BC;
+              padding-bottom: 12px;
+              margin-bottom: 16px;
+            }
+            .title {
+              font-size: 18px;
+              font-weight: 900;
+              color: #1C75BC;
+              text-transform: uppercase;
+              letter-spacing: 1px;
+            }
+            .badge {
+              font-size: 11px;
+              font-weight: 800;
+              background: #f0f7fc;
+              color: #1C75BC;
+              border: 1px solid #c9e2f5;
+              padding: 4px 8px;
+              border-radius: 6px;
+              text-transform: uppercase;
+            }
+            .to-section {
+              margin-bottom: 20px;
+            }
+            .to-label {
+              font-size: 11px;
+              font-weight: 800;
+              color: #888;
+              text-transform: uppercase;
+              letter-spacing: 0.5px;
+              margin-bottom: 4px;
+            }
+            .to-name {
+              font-size: 20px;
+              font-weight: 800;
+              color: #111;
+              margin-bottom: 6px;
+            }
+            .to-address {
+              font-size: 15px;
+              line-height: 1.45;
+              font-weight: 600;
+              color: #222;
+            }
+            .to-phone {
+              font-size: 13px;
+              color: #444;
+              margin-top: 8px;
+              font-weight: 600;
+            }
+            .meta {
+              border-top: 1px dashed #ccc;
+              padding-top: 12px;
+              font-size: 11px;
+              color: #666;
+              display: flex;
+              justify-content: space-between;
+            }
+            .from-section {
+              margin-top: 16px;
+              border-top: 2px solid #eee;
+              padding-top: 12px;
+              font-size: 11px;
+              color: #666;
+              line-height: 1.4;
+            }
+            @media print {
+              body { margin: 0; }
+              .label-box { border: 2px solid #000; width: 100%; max-width: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="label-box">
+            <div class="header">
+              <span class="title">AUSTRALIA POST</span>
+              <span class="badge">SYDNEY METRO</span>
+            </div>
+            <div class="to-section">
+              <div class="to-label">DELIVER TO:</div>
+              <div class="to-name">${order.customerName || ""}</div>
+              <div class="to-address">
+                ${order.shippingAddress?.street || ""}<br/>
+                ${order.shippingAddress?.city || ""}, ${order.shippingAddress?.state || ""} ${order.shippingAddress?.zipCode || ""}<br/>
+                ${order.shippingAddress?.country || "AUSTRALIA"}
+              </div>
+              <div class="to-phone">Ph: ${order.phone || "N/A"}</div>
+            </div>
+            <div class="meta">
+              <span><strong>Order:</strong> ${order.orderNumber}</span>
+              <span><strong>Items:</strong> ${(order.items || []).reduce((sum: number, it: any) => sum + (it.quantity || 0), 0)} copies</span>
+            </div>
+            <div class="from-section">
+              <strong>FROM:</strong> Sydney Funeral Printing<br/>
+              Shop hours: Monday to Friday 9:30am to 5:00pm
+            </div>
+          </div>
+          <script>
+            window.onload = function() {
+              window.focus();
+              window.print();
+            };
+          </script>
+        </body>
+      </html>
+    `;
+    printWindow.document.write(html);
+    printWindow.document.close();
   };
 
   const handleViewDesign = async (order: any, item: any) => {
@@ -342,6 +487,15 @@ export default function OrdersPage() {
                       <div className="flex flex-col">
                         <span className="font-bold text-slate-900 text-xs">{order.customerName}</span>
                         <span className="text-[10px] font-semibold text-slate-400 mt-0.5">{order.email}</span>
+                        {order.deliveryOption === 'post' ? (
+                          <span className="inline-flex items-center gap-1 w-fit mt-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-blue-50 text-[#1C75BC] border border-blue-200">
+                            📮 Post ($20)
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 w-fit mt-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            🏪 Pick-up
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-6 py-4">
@@ -378,6 +532,15 @@ export default function OrdersPage() {
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-center gap-2">
+                        {order.deliveryOption === 'post' && (
+                          <button
+                            onClick={() => handlePrintAddressLabel(order)}
+                            className="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors"
+                            title="Print Address Label"
+                          >
+                            <IconPrinter className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           onClick={() => setSelectedOrder(order)}
                           className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
@@ -458,6 +621,49 @@ export default function OrdersPage() {
                 </div>
               </div>
 
+              {/* Delivery Details */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Delivery Details</h4>
+                  {selectedOrder.deliveryOption === 'post' && (
+                    <button
+                      onClick={() => handlePrintAddressLabel(selectedOrder)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#1C75BC] hover:bg-[#155a8f] text-white text-[10px] font-bold uppercase rounded-lg transition-all shadow-sm active:scale-95"
+                    >
+                      <IconPrinter className="w-3.5 h-3.5" />
+                      <span>Print Label</span>
+                    </button>
+                  )}
+                </div>
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-500">Method:</span>
+                    {selectedOrder.deliveryOption === 'post' ? (
+                      <span className="text-xs font-bold text-[#1C75BC] bg-blue-100/70 px-2.5 py-0.5 rounded-full">
+                        📮 Australia Post ($20.00 Flat Rate)
+                      </span>
+                    ) : (
+                      <span className="text-xs font-bold text-emerald-700 bg-emerald-100/70 px-2.5 py-0.5 rounded-full">
+                        🏪 Shop Pick-up (Free)
+                      </span>
+                    )}
+                  </div>
+                  {selectedOrder.deliveryOption === 'post' ? (
+                    <div className="pt-2 border-t border-slate-200/60 text-xs text-slate-700 space-y-0.5">
+                      <div className="font-bold text-slate-500 text-[10px] uppercase">Mailing Address:</div>
+                      <div className="font-bold text-slate-900">{selectedOrder.customerName}</div>
+                      <div>{selectedOrder.shippingAddress?.street}</div>
+                      <div>{selectedOrder.shippingAddress?.city}, {selectedOrder.shippingAddress?.state} {selectedOrder.shippingAddress?.zipCode}</div>
+                      <div>{selectedOrder.shippingAddress?.country || 'Australia'}</div>
+                    </div>
+                  ) : (
+                    <div className="pt-2 border-t border-slate-200/60 text-xs text-slate-600">
+                      Customer will pick up at shop: Sydney Funeral Printing (Monday &ndash; Friday 9:30am &ndash; 5:00pm).
+                    </div>
+                  )}
+                </div>
+              </div>
+
               {/* Product details */}
               <div className="space-y-3">
                 <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Ordered Designs</h4>
@@ -498,7 +704,16 @@ export default function OrdersPage() {
               </div>
             </div>
 
-            <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end">
+            <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-between items-center gap-3">
+              {selectedOrder.deliveryOption === 'post' ? (
+                <Button
+                  onClick={() => handlePrintAddressLabel(selectedOrder)}
+                  className="bg-[#1C75BC] hover:bg-[#155a8f] text-white text-xs font-bold uppercase tracking-wider rounded-xl py-5 flex items-center gap-2 shadow-sm"
+                >
+                  <IconPrinter className="w-4 h-4" />
+                  <span>Print Address Label</span>
+                </Button>
+              ) : <div />}
               <Button
                 variant="outline"
                 onClick={() => setSelectedOrder(null)}

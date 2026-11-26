@@ -41,6 +41,15 @@ const orderSchema = new Schema<IOrder>(
     customerName: { type: String, required: true },
     email: { type: String, required: true },
     phone: { type: String, required: true },
+    deliveryOption: {
+      type: String,
+      enum: ['pickup', 'post'],
+      default: 'pickup',
+    },
+    shippingFee: {
+      type: Number,
+      default: 0,
+    },
     shippingAddress: { type: ShippingAddressSchema, required: true },
     items: { type: [OrderItemSchema], required: true },
     totalPrice: { type: Number, required: true },

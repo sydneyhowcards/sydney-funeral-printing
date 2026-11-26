@@ -25,6 +25,8 @@ export type IOrder = {
   customerName: string;
   email: string;
   phone: string;
+  deliveryOption?: 'pickup' | 'post';
+  shippingFee?: number;
   shippingAddress: IShippingAddress;
   items: IOrderItem[];
   totalPrice: number;

@@ -16,6 +16,7 @@ const createCheckoutSession = catchAsync(
       shippingAddress,
       cartItemIds,
       originUrl,
+      deliveryOption = 'pickup',
     } = req.body;
 
     const origin = new URL(originUrl);
@@ -40,6 +41,7 @@ const createCheckoutSession = catchAsync(
       shippingAddress,
       cartItemIds,
       originUrl,
+      deliveryOption,
     );
 
     sendResponse(res, {

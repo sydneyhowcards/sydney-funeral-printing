@@ -8,7 +8,7 @@ import { createCheckoutSession, verifyStripeSession, cancelStripeSession } from 
 import { useAuth } from "@/context/AuthContext";
 import { RequireCustomerAuth } from "@/components/RequireAuth";
 import { buildLoginRedirectUrl, getCurrentBrowserUrl } from "@/lib/auth-redirect";
-import { Loader2, Check, AlertCircle } from "lucide-react";
+import { Loader2, Check, AlertCircle, Store, Truck } from "lucide-react";
 import { AUSTRALIAN_COUNTRY, AUSTRALIAN_STATES, isValidAustralianPhone, isValidAustralianPostcode, isValidAustralianState } from "@sfp/shared-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -68,6 +68,7 @@ function CheckoutContent() {
   const [state, setState] = useState("");
   const [zipCode, setZipCode] = useState("");
   const [country, setCountry] = useState("Australia");
+  const [deliveryOption, setDeliveryOption] = useState<"pickup" | "post">("pickup");
 
   // Validation errors
   const [errors, setErrors] = useState<FormErrors>({});
@@ -95,23 +96,27 @@ function CheckoutContent() {
         return "";
       }
       case "street":
-        if (!trimmed) return "Street address is required";
+        if (deliveryOption === "post" && !trimmed) return "Street address is required for postal delivery";
         return "";
       case "city":
-        if (!trimmed) return "Suburb or city is required";
+        if (deliveryOption === "post" && !trimmed) return "Suburb or city is required for postal delivery";
         return "";
       case "state":
-        if (!trimmed) return "Please select a state / territory";
-        if (!isValidAustralianState(trimmed)) return "Please select a valid Australian state / territory";
+        if (deliveryOption === "post") {
+          if (!trimmed) return "Please select a state / territory";
+          if (!isValidAustralianState(trimmed)) return "Please select a valid Australian state / territory";
+        }
         return "";
       case "zipCode":
-        if (!trimmed) return "Postcode is required";
-        if (currentCountry === AUSTRALIAN_COUNTRY && !isValidAustralianPostcode(trimmed)) {
-          return "Australian postcode must be 4 digits (e.g. 2000)";
+        if (deliveryOption === "post") {
+          if (!trimmed) return "Postcode is required";
+          if (currentCountry === AUSTRALIAN_COUNTRY && !isValidAustralianPostcode(trimmed)) {
+            return "Australian postcode must be 4 digits (e.g. 2000)";
+          }
         }
         return "";
       case "country":
-        if (trimmed !== AUSTRALIAN_COUNTRY) return "Shipping is only available within Australia";
+        if (deliveryOption === "post" && trimmed !== AUSTRALIAN_COUNTRY) return "Shipping is only available within Australia";
         return "";
       default:
         return "";
@@ -154,20 +159,22 @@ function CheckoutContent() {
     const phErr = validateField("phone", phone);
     if (phErr) newErrors.phone = phErr;
 
-    const stErr = validateField("street", street);
-    if (stErr) newErrors.street = stErr;
+    if (deliveryOption === "post") {
+      const stErr = validateField("street", street);
+      if (stErr) newErrors.street = stErr;
 
-    const ctErr = validateField("city", city);
-    if (ctErr) newErrors.city = ctErr;
+      const ctErr = validateField("city", city);
+      if (ctErr) newErrors.city = ctErr;
 
-    const staErr = validateField("state", state);
-    if (staErr) newErrors.state = staErr;
+      const staErr = validateField("state", state);
+      if (staErr) newErrors.state = staErr;
 
-    const zipErr = validateField("zipCode", zipCode);
-    if (zipErr) newErrors.zipCode = zipErr;
+      const zipErr = validateField("zipCode", zipCode);
+      if (zipErr) newErrors.zipCode = zipErr;
 
-    const ctyErr = validateField("country", country);
-    if (ctyErr) newErrors.country = ctyErr;
+      const ctyErr = validateField("country", country);
+      if (ctyErr) newErrors.country = ctyErr;
+    }
 
     setErrors(newErrors);
 
@@ -233,6 +240,7 @@ function CheckoutContent() {
         // Filter items based on selected IDs passed from Cart
         const searchParams = new URLSearchParams(window.location.search);
         const itemIdsStr = searchParams.get("items");
+        const isBuyNow = searchParams.get("buyNow") === "true";
         if (itemIdsStr) {
           const selectedItemIds = itemIdsStr.split(",");
           const filtered = data.filter((item: any) => selectedItemIds.includes(item._id));
@@ -242,6 +250,8 @@ function CheckoutContent() {
           } else {
             setCartItems(filtered);
           }
+        } else if (isBuyNow && data.length > 0) {
+          setCartItems([data[data.length - 1]]);
         } else {
           setCartItems(data);
         }
@@ -325,17 +335,28 @@ function CheckoutContent() {
       const cartItemIds = cartItems.map((item) => item._id);
       const originUrl = typeof window !== "undefined" ? window.location.origin : "http://localhost:5000";
 
+      const shippingAddress = deliveryOption === "post"
+        ? {
+            street: street.trim(),
+            city: city.trim(),
+            state: state.trim(),
+            zipCode: zipCode.trim(),
+            country: AUSTRALIAN_COUNTRY,
+          }
+        : {
+            street: street.trim() || "Shop Pick-up",
+            city: city.trim() || "Sydney",
+            state: state.trim() || "NSW",
+            zipCode: zipCode.trim() || "2047",
+            country: AUSTRALIAN_COUNTRY,
+          };
+
       const payload = {
         customerName: `${firstName.trim()} ${lastName.trim()}`,
         email: email.trim(),
         phone: phone.trim(),
-        shippingAddress: {
-          street: street.trim(),
-          city: city.trim(),
-          state: state.trim(),
-          zipCode: zipCode.trim(),
-          country: AUSTRALIAN_COUNTRY,
-        },
+        deliveryOption,
+        shippingAddress,
         cartItemIds,
         originUrl,
       };
@@ -412,6 +433,8 @@ function CheckoutContent() {
   }
 
   const subtotal = cartItems.reduce((acc, item) => acc + (item.price || 0) * item.quantity, 0);
+  const shippingFee = deliveryOption === "post" ? 20 : 0;
+  const grandTotal = subtotal + shippingFee;
 
   return (
     <div className="min-h-screen bg-gray-50 py-12">
@@ -421,8 +444,118 @@ function CheckoutContent() {
         <div className="flex flex-col lg:flex-row gap-8">
           {/* Checkout Form */}
           <div className="flex-1 space-y-6">
+            {/* Delivery Method Selection */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-              <h3 className="text-xl font-bold text-gray-800 mb-6">Contact & Shipping Information</h3>
+              <h3 className="text-xl font-bold text-gray-800 mb-1">1. Choose Delivery Method</h3>
+              <p className="text-xs text-gray-500 mb-5">Select how you would like to receive your printed memorial stationery.</p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Pick-up Option */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setDeliveryOption("pickup")}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setDeliveryOption("pickup"); }}
+                  className={`p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
+                    deliveryOption === "pickup"
+                      ? "border-[#1C75BC] bg-blue-50/40 shadow-sm ring-2 ring-[#1C75BC]/20"
+                      : "border-gray-200 hover:border-gray-300 bg-white"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${deliveryOption === "pickup" ? "bg-[#1C75BC] text-white" : "bg-gray-100 text-gray-600"}`}>
+                          <Store className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <span className="font-bold text-gray-900 text-sm block">Pick-up from Shop</span>
+                          <span className="inline-block text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full mt-0.5">FREE</span>
+                        </div>
+                      </div>
+                      <input
+                        type="radio"
+                        id="delivery-pickup"
+                        name="deliveryOption"
+                        checked={deliveryOption === "pickup"}
+                        onChange={() => setDeliveryOption("pickup")}
+                        className="w-4 h-4 text-[#1C75BC] focus:ring-[#1C75BC] cursor-pointer mt-1"
+                      />
+                    </div>
+                    <div className="space-y-1 text-xs text-gray-600 pt-3 border-t border-gray-100">
+                      <p className="font-bold text-gray-800">Sydney Funeral Printing</p>
+                      <p>Shop hours: Monday to Friday 9:30am &ndash; 5:00pm</p>
+                      <p className="text-gray-500 text-[11px] leading-tight">
+                        Park out front between 10am and 3pm (clearway other times, park around corner).
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Australia Post Option */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setDeliveryOption("post")}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setDeliveryOption("post"); }}
+                  className={`p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
+                    deliveryOption === "post"
+                      ? "border-[#1C75BC] bg-blue-50/40 shadow-sm ring-2 ring-[#1C75BC]/20"
+                      : "border-gray-200 hover:border-gray-300 bg-white"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${deliveryOption === "post" ? "bg-[#1C75BC] text-white" : "bg-gray-100 text-gray-600"}`}>
+                          <Truck className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <span className="font-bold text-gray-900 text-sm block">Australia Post</span>
+                          <span className="inline-block text-[10px] font-extrabold text-[#1C75BC] bg-blue-100 px-2 py-0.5 rounded-full mt-0.5">$20.00 Flat Rate</span>
+                        </div>
+                      </div>
+                      <input
+                        type="radio"
+                        id="delivery-post"
+                        name="deliveryOption"
+                        checked={deliveryOption === "post"}
+                        onChange={() => setDeliveryOption("post")}
+                        className="w-4 h-4 text-[#1C75BC] focus:ring-[#1C75BC] cursor-pointer mt-1"
+                      />
+                    </div>
+                    <div className="space-y-1 text-xs text-gray-600 pt-3 border-t border-gray-100">
+                      <p className="font-bold text-gray-800">Sydney Metro Area Delivery</p>
+                      <p>Add 3&ndash;6 business days for postal delivery.</p>
+                      <p className="text-gray-500 text-[11px] leading-tight">
+                        We will print and stick the address label on your job upon completion.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Contact Details & Shipping Address */}
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+              <h3 className="text-xl font-bold text-gray-800 mb-1">
+                2. Contact {deliveryOption === "post" ? "& Shipping Details" : "Information"}
+              </h3>
+              <p className="text-xs text-gray-500 mb-6">
+                {deliveryOption === "post"
+                  ? "Enter your delivery address so we can mail your order via Australia Post."
+                  : "We need your contact information to notify you as soon as your job is ready to pick up."}
+              </p>
+
+              {deliveryOption === "pickup" && (
+                <div className="p-4 bg-emerald-50/70 border border-emerald-100 rounded-xl mb-6 flex items-start gap-3">
+                  <Store className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+                  <div className="text-xs text-emerald-900 leading-relaxed">
+                    <span className="font-bold">Pick-up Selected:</span> No delivery address required. We will send an SMS and email notification when your printed job is ready for pick-up at our shop (Monday &ndash; Friday 9:30am to 5:00pm).
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 {/* First Name */}
                 <div className="space-y-1.5">
@@ -514,138 +647,143 @@ function CheckoutContent() {
                   )}
                 </div>
 
-                {/* Street Address */}
-                <div className="space-y-1.5 sm:col-span-2">
-                  <label htmlFor="street" className="text-sm font-bold text-gray-700">
-                    Street Address <span className="text-red-500">*</span>
-                  </label>
-                  <Input
-                    id="street"
-                    value={street}
-                    onChange={(e) => handleFieldChange("street", e.target.value, setStreet)}
-                    onBlur={(e) => handleBlur("street", e.target.value)}
-                    placeholder="123 Example St"
-                    aria-invalid={Boolean(errors.street)}
-                    className={errors.street ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
-                  />
-                  {errors.street && (
-                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
-                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span>{errors.street}</span>
-                    </p>
-                  )}
-                </div>
+                {/* Postal Delivery Address Fields - only shown when Australia Post is selected */}
+                {deliveryOption === "post" && (
+                  <>
+                    {/* Street Address */}
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <label htmlFor="street" className="text-sm font-bold text-gray-700">
+                        Street Address <span className="text-red-500">*</span>
+                      </label>
+                      <Input
+                        id="street"
+                        value={street}
+                        onChange={(e) => handleFieldChange("street", e.target.value, setStreet)}
+                        onBlur={(e) => handleBlur("street", e.target.value)}
+                        placeholder="123 Example St"
+                        aria-invalid={Boolean(errors.street)}
+                        className={errors.street ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
+                      />
+                      {errors.street && (
+                        <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span>{errors.street}</span>
+                        </p>
+                      )}
+                    </div>
 
-                {/* Suburb / City */}
-                <div className="space-y-1.5">
-                  <label htmlFor="city" className="text-sm font-bold text-gray-700">
-                    Suburb / City <span className="text-red-500">*</span>
-                  </label>
-                  <Input
-                    id="city"
-                    value={city}
-                    onChange={(e) => handleFieldChange("city", e.target.value, setCity)}
-                    onBlur={(e) => handleBlur("city", e.target.value)}
-                    placeholder="Sydney"
-                    aria-invalid={Boolean(errors.city)}
-                    className={errors.city ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
-                  />
-                  {errors.city && (
-                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
-                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span>{errors.city}</span>
-                    </p>
-                  )}
-                </div>
+                    {/* Suburb / City */}
+                    <div className="space-y-1.5">
+                      <label htmlFor="city" className="text-sm font-bold text-gray-700">
+                        Suburb / City <span className="text-red-500">*</span>
+                      </label>
+                      <Input
+                        id="city"
+                        value={city}
+                        onChange={(e) => handleFieldChange("city", e.target.value, setCity)}
+                        onBlur={(e) => handleBlur("city", e.target.value)}
+                        placeholder="Sydney"
+                        aria-invalid={Boolean(errors.city)}
+                        className={errors.city ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
+                      />
+                      {errors.city && (
+                        <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span>{errors.city}</span>
+                        </p>
+                      )}
+                    </div>
 
-                {/* State */}
-                <div className="space-y-1.5">
-                  <label htmlFor="state" className="text-sm font-bold text-gray-700">
-                    State / Territory <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    id="state"
-                    aria-invalid={Boolean(errors.state)}
-                    className={`flex h-9 w-full items-center justify-between rounded-md border ${
-                      errors.state
-                        ? "!border-red-500 focus:!ring-red-400/30"
-                        : "border-input"
-                    } bg-background px-3 py-1 text-sm shadow-xs ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50`}
-                    value={state}
-                    onChange={(e) => handleFieldChange("state", e.target.value, setState)}
-                    onBlur={(e) => handleBlur("state", e.target.value)}
-                  >
-                    <option value="" disabled>Select state</option>
-                    <option value="NSW">New South Wales (NSW)</option>
-                    <option value="VIC">Victoria (VIC)</option>
-                    <option value="QLD">Queensland (QLD)</option>
-                    <option value="WA">Western Australia (WA)</option>
-                    <option value="SA">South Australia (SA)</option>
-                    <option value="TAS">Tasmania (TAS)</option>
-                    <option value="ACT">Australian Capital Territory (ACT)</option>
-                    <option value="NT">Northern Territory (NT)</option>
-                  </select>
-                  {errors.state && (
-                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
-                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span>{errors.state}</span>
-                    </p>
-                  )}
-                </div>
+                    {/* State */}
+                    <div className="space-y-1.5">
+                      <label htmlFor="state" className="text-sm font-bold text-gray-700">
+                        State / Territory <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        id="state"
+                        aria-invalid={Boolean(errors.state)}
+                        className={`flex h-9 w-full items-center justify-between rounded-md border ${
+                          errors.state
+                            ? "!border-red-500 focus:!ring-red-400/30"
+                            : "border-input"
+                        } bg-background px-3 py-1 text-sm shadow-xs ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50`}
+                        value={state}
+                        onChange={(e) => handleFieldChange("state", e.target.value, setState)}
+                        onBlur={(e) => handleBlur("state", e.target.value)}
+                      >
+                        <option value="" disabled>Select state</option>
+                        <option value="NSW">New South Wales (NSW)</option>
+                        <option value="VIC">Victoria (VIC)</option>
+                        <option value="QLD">Queensland (QLD)</option>
+                        <option value="WA">Western Australia (WA)</option>
+                        <option value="SA">South Australia (SA)</option>
+                        <option value="TAS">Tasmania (TAS)</option>
+                        <option value="ACT">Australian Capital Territory (ACT)</option>
+                        <option value="NT">Northern Territory (NT)</option>
+                      </select>
+                      {errors.state && (
+                        <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span>{errors.state}</span>
+                        </p>
+                      )}
+                    </div>
 
-                {/* Postcode */}
-                <div className="space-y-1.5">
-                  <label htmlFor="zipCode" className="text-sm font-bold text-gray-700">
-                    Postcode <span className="text-red-500">*</span>
-                  </label>
-                  <Input
-                    id="zipCode"
-                    value={zipCode}
-                    onChange={(e) => handleFieldChange("zipCode", e.target.value, setZipCode)}
-                    onBlur={(e) => handleBlur("zipCode", e.target.value)}
-                    placeholder="2000"
-                    maxLength={4}
-                    inputMode="numeric"
-                    aria-invalid={Boolean(errors.zipCode)}
-                    className={errors.zipCode ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
-                  />
-                  {errors.zipCode && (
-                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
-                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span>{errors.zipCode}</span>
-                    </p>
-                  )}
-                </div>
+                    {/* Postcode */}
+                    <div className="space-y-1.5">
+                      <label htmlFor="zipCode" className="text-sm font-bold text-gray-700">
+                        Postcode <span className="text-red-500">*</span>
+                      </label>
+                      <Input
+                        id="zipCode"
+                        value={zipCode}
+                        onChange={(e) => handleFieldChange("zipCode", e.target.value, setZipCode)}
+                        onBlur={(e) => handleBlur("zipCode", e.target.value)}
+                        placeholder="2000"
+                        maxLength={4}
+                        inputMode="numeric"
+                        aria-invalid={Boolean(errors.zipCode)}
+                        className={errors.zipCode ? "!border-red-500 focus-visible:!ring-red-400/30" : ""}
+                      />
+                      {errors.zipCode && (
+                        <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span>{errors.zipCode}</span>
+                        </p>
+                      )}
+                    </div>
 
-                {/* Country */}
-                <div className="space-y-1.5">
-                  <label htmlFor="country" className="text-sm font-bold text-gray-700">
-                    Country <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    id="country"
-                    disabled
-                    aria-readonly="true"
-                    aria-invalid={Boolean(errors.country)}
-                    className={`flex h-9 w-full items-center justify-between rounded-md border ${
-                      errors.country
-                        ? "!border-red-500 focus:!ring-red-400/30"
-                        : "border-input"
-                    } bg-background px-3 py-1 text-sm shadow-xs ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50`}
-                    value={AUSTRALIAN_COUNTRY}
-                    onChange={(e) => handleFieldChange("country", e.target.value, setCountry)}
-                    onBlur={(e) => handleBlur("country", e.target.value)}
-                  >
-                    <option value={AUSTRALIAN_COUNTRY}>{AUSTRALIAN_COUNTRY}</option>
-                  </select>
-                  <p className="text-xs text-gray-500 mt-1">Shipping is only available within Australia.</p>
-                  {errors.country && (
-                    <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
-                      <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span>{errors.country}</span>
-                    </p>
-                  )}
-                </div>
+                    {/* Country */}
+                    <div className="space-y-1.5">
+                      <label htmlFor="country" className="text-sm font-bold text-gray-700">
+                        Country <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        id="country"
+                        disabled
+                        aria-readonly="true"
+                        aria-invalid={Boolean(errors.country)}
+                        className={`flex h-9 w-full items-center justify-between rounded-md border ${
+                          errors.country
+                            ? "!border-red-500 focus:!ring-red-400/30"
+                            : "border-input"
+                        } bg-background px-3 py-1 text-sm shadow-xs ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50`}
+                        value={AUSTRALIAN_COUNTRY}
+                        onChange={(e) => handleFieldChange("country", e.target.value, setCountry)}
+                        onBlur={(e) => handleBlur("country", e.target.value)}
+                      >
+                        <option value={AUSTRALIAN_COUNTRY}>{AUSTRALIAN_COUNTRY}</option>
+                      </select>
+                      <p className="text-xs text-gray-500 mt-1">Shipping is only available within Australia.</p>
+                      {errors.country && (
+                        <p className="text-xs text-red-500 font-medium flex items-center gap-1 mt-1">
+                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span>{errors.country}</span>
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 
@@ -659,7 +797,7 @@ function CheckoutContent() {
                   <Loader2 className="w-5 h-5 animate-spin" /> Processing...
                 </span>
               ) : (
-                `Complete Purchase ($${subtotal.toFixed(2)})`
+                `Complete Purchase ($${grandTotal.toFixed(2)})`
               )}
             </Button>
           </div>
@@ -690,13 +828,19 @@ function CheckoutContent() {
                 ))}
               </div>
               <div className="border-t border-gray-100 pt-4 space-y-2">
-                <div className="flex justify-between text-gray-600">
+                <div className="flex justify-between text-gray-600 text-sm">
                   <span>Subtotal</span>
                   <span>${subtotal.toFixed(2)}</span>
                 </div>
+                <div className="flex justify-between text-gray-600 text-sm">
+                  <span>Delivery ({deliveryOption === "post" ? "Australia Post" : "Pick-up"})</span>
+                  <span className={deliveryOption === "post" ? "font-bold text-[#1C75BC]" : "font-bold text-emerald-600"}>
+                    {deliveryOption === "post" ? "$20.00" : "Free"}
+                  </span>
+                </div>
                 <div className="flex justify-between font-bold text-lg text-gray-800 pt-2 border-t border-gray-100 mt-2">
                   <span>Total</span>
-                  <span>${subtotal.toFixed(2)}</span>
+                  <span className="text-[#1C75BC]">${grandTotal.toFixed(2)}</span>
                 </div>
               </div>
             </div>

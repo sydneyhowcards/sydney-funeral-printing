@@ -15,6 +15,7 @@ export const checkoutSchema = z.object({
       isValidAustralianPhone,
       'Please enter a valid Australian phone number',
     ),
+    deliveryOption: z.enum(['pickup', 'post']).default('pickup'),
     shippingAddress: z.object({
       street: text,
       city: text,

@@ -14,6 +14,7 @@ export const createCheckoutSession = async (payload: {
   customerName: string;
   email: string;
   phone: string;
+  deliveryOption?: 'pickup' | 'post';
   shippingAddress: {
     street: string;
     city: string;

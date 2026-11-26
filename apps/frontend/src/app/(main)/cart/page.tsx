@@ -292,8 +292,8 @@ function CartContent() {
                   <span>${subtotal.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-gray-600">
-                  <span>Shipping</span>
-                  <span>Calculated at checkout</span>
+                  <span>Delivery</span>
+                  <span className="text-xs text-slate-500 font-medium">Free Pick-up or $20 Post</span>
                 </div>
               </div>
 
