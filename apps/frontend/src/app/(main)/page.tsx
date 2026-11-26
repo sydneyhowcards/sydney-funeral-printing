@@ -368,14 +368,20 @@ export default function Home() {
         {/* Info & Login Section */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch mb-20">
           {/* Pick-up Info */}
-          <div className="lg:col-span-3 flex flex-col justify-center py-10 px-6 text-center bg-white/40 backdrop-blur-sm rounded-3xl border border-white/60 shadow-xl shadow-blue-900/5">
-            <div className="mx-auto w-12 h-12 bg-blue-100 rounded-2xl flex items-center justify-center mb-6">
+          <div className="lg:col-span-3 flex flex-col justify-center py-8 px-6 text-center bg-white/40 backdrop-blur-sm rounded-3xl border border-white/60 shadow-xl shadow-blue-900/5">
+            <div className="mx-auto w-12 h-12 bg-blue-100 rounded-2xl flex items-center justify-center mb-4">
               <MapPin className="text-[#1C75BC] w-6 h-6" />
             </div>
-            <h3 className="text-[#1C75BC] font-extrabold text-2xl leading-tight mb-4 tracking-tight">
-              Pick-up from our shop In Drummoyne NSW 2047
+            <h3 className="text-[#1C75BC] font-extrabold text-xl leading-tight mb-2 tracking-tight">
+              Pick-up at Sydney Funeral Printing
             </h3>
-            <p className="text-[#1C75BC]/80 text-lg font-semibold italic">
+            <p className="text-[#1C75BC] text-xs font-bold mb-1">
+              Shop hours: Monday to Friday 9:30am to 5pm
+            </p>
+            <p className="text-slate-600 text-xs leading-relaxed mb-3">
+              Park out front between 10am and 3pm (other times it is a clearway and you may need to park around the corner).
+            </p>
+            <p className="text-[#1C75BC]/80 text-xs font-semibold italic">
               Or Book your own Uber/Taxi to pick-up
             </p>
           </div>
@@ -396,22 +402,24 @@ export default function Home() {
           </div>
 
           {/* Australia Post Info */}
-          <div className="lg:col-span-3 flex flex-col items-center justify-center text-center space-y-6 bg-white/40 backdrop-blur-sm rounded-3xl border border-white/60 shadow-xl shadow-blue-900/5 py-10 px-6">
-            <Truck className="text-[#1C75BC] w-10 h-10 opacity-60" />
-            <div className="text-lg text-[#1C75BC] font-bold leading-tight max-w-[200px]">
-              Pick up from Drummoyne or add 3-6 days for
+          <div className="lg:col-span-3 flex flex-col items-center justify-between text-center bg-white/40 backdrop-blur-sm rounded-3xl border border-white/60 shadow-xl shadow-blue-900/5 py-8 px-6 space-y-4">
+            <div className="space-y-2">
+              <Truck className="text-[#1C75BC] w-9 h-9 opacity-70 mx-auto" />
+              <p className="text-xs text-[#1C75BC] font-bold leading-relaxed">
+                &ldquo;Your job is ready to pick up at Sydney Funeral Printing. Shop hours are Monday to Friday 9:30am to 5pm. You can park out the front between 10am and 3pm other times it is a clearway and you may need to park around the corner&rdquo;
+              </p>
             </div>
-            <div className="">
+            <div className="space-y-3 pt-1">
               <Image
                 src="/home/austrilia-post.png"
                 alt="Australia Post"
-                width={180}
-                height={60}
-                className="w-full h-auto object-contain"
+                width={160}
+                height={55}
+                className="w-full max-w-[150px] h-auto object-contain mx-auto"
               />
-            </div>
-            <div className="text-[#1C75BC] font-extrabold text-lg max-w-[220px] bg-blue-50/50 py-2 px-4 rounded-full border border-blue-100/50">
-              $20 Flat rate for post to Sydney Metro Area
+              <div className="text-[#1C75BC] font-extrabold text-xs max-w-[240px] bg-blue-50/70 py-2 px-3 rounded-full border border-blue-100/60 mx-auto">
+                $20 Flat rate for post to Sydney Metro Area
+              </div>
             </div>
           </div>
 
