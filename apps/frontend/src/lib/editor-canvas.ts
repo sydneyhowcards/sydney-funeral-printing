@@ -76,19 +76,6 @@ export function buildImageFilters(el: ImageAdjustments): any[] {
       }),
     );
   }
-  // Ghosting back: 100 = full image (no tint), 0 = completely white (alpha = 1.0)
-  // Step increments: 100 down to 0 fading towards white
-  const ghostingVal = el.ghosting ?? 100;
-  if (ghostingVal < 100) {
-    const alpha = Math.min(1, Math.max(0, (100 - ghostingVal) / 100));
-    filterList.push(
-      new filters.BlendColor({
-        color: '#ffffff',
-        mode: 'tint',
-        alpha,
-      }),
-    );
-  }
 
   return filterList;
 }
@@ -99,9 +86,25 @@ export function applyImageFilters(imageObj: any, el?: ImageAdjustments) {
     if (el.brightness !== undefined) imageObj.brightness = el.brightness;
     if (el.contrast !== undefined) imageObj.contrast = el.contrast;
     if (el.saturation !== undefined) imageObj.saturation = el.saturation;
-    if (el.ghosting !== undefined) imageObj.ghosting = el.ghosting;
+    if (el.ghosting !== undefined) {
+      imageObj.ghosting = el.ghosting;
+      const targetOpacity = Math.max(0, Math.min(1, el.ghosting / 100));
+      if (typeof imageObj.set === 'function') {
+        imageObj.set({ opacity: targetOpacity });
+      } else {
+        imageObj.opacity = targetOpacity;
+      }
+    }
     imageObj.filters = buildImageFilters(el);
-  } else if (!imageObj.filters || imageObj.filters.length === 0) {
+  } else {
+    if (imageObj.ghosting !== undefined) {
+      const targetOpacity = Math.max(0, Math.min(1, imageObj.ghosting / 100));
+      if (typeof imageObj.set === 'function') {
+        imageObj.set({ opacity: targetOpacity });
+      } else {
+        imageObj.opacity = targetOpacity;
+      }
+    }
     const adjustments: ImageAdjustments = {
       brightness: imageObj.brightness,
       contrast: imageObj.contrast,
@@ -121,16 +124,8 @@ export function extractImageAdjustments(obj: any): Required<ImageAdjustments> {
   const saturation = obj.saturation ?? 100;
   let ghosting = obj.ghosting;
 
-  if (ghosting === undefined && Array.isArray(obj.filters)) {
-    const blendFilter = obj.filters.find(
-      (f: any) =>
-        f &&
-        (f.type === 'BlendColor' || f.type === 'blendColor') &&
-        (f.color === '#ffffff' || f.color === '#fff' || f.color?.toLowerCase?.() === 'white')
-    );
-    if (blendFilter && typeof blendFilter.alpha === 'number') {
-      ghosting = Math.round((1 - blendFilter.alpha) * 100);
-    }
+  if (ghosting === undefined && typeof obj.opacity === 'number') {
+    ghosting = Math.round(obj.opacity * 100);
   }
 
   return {
@@ -160,6 +155,7 @@ export function captureCanvas(canvas: Canvas) {
       'borderWidth',
       'borderColor',
       'ghosting',
+      'opacity',
       'brightness',
       'contrast',
       'saturation',

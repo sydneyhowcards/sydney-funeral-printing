@@ -145,6 +145,7 @@ export function ImageEditModal({
     onUpdate({
       ...image,
       ghosting: 100,
+      opacity: 1,
       brightness: 100,
       contrast: 100,
       saturation: 100,
@@ -160,7 +161,11 @@ export function ImageEditModal({
     if (type === "brightness") setBrightness(val);
     if (type === "contrast") setContrast(val);
     if (type === "saturation") setSaturation(val);
-    onUpdate({ ...image, [type]: val });
+    onUpdate({
+      ...image,
+      [type]: val,
+      ...(type === "ghosting" ? { opacity: val / 100 } : {}),
+    });
   };
 
   return (
@@ -243,7 +248,18 @@ export function ImageEditModal({
       </div>
 
       <div className="p-4 grid grid-cols-1 md:grid-cols-[1fr_320px] gap-4 overflow-y-auto">
-        <div className="border border-slate-300 rounded bg-slate-50 min-h-[200px] md:min-h-75 flex items-center justify-center p-4">
+        <div 
+          className="border border-slate-300 rounded min-h-[200px] md:min-h-75 flex items-center justify-center p-4"
+          style={{
+            backgroundImage: `linear-gradient(45deg, #e2e8f0 25%, transparent 25%), 
+                              linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), 
+                              linear-gradient(45deg, transparent 75%, #e2e8f0 75%), 
+                              linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)`,
+            backgroundSize: '16px 16px',
+            backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
+            backgroundColor: '#f8fafc',
+          }}
+        >
           <div
             className="relative flex items-center justify-center"
             style={{
@@ -251,7 +267,6 @@ export function ImageEditModal({
               borderRadius: image.isOval ? '50%' : '0',
               border: image.borderWidth ? `${image.borderWidth}px solid ${image.borderColor || '#000000'}` : 'none',
               overflow: 'hidden',
-              backgroundColor: '#ffffff',
               boxSizing: 'border-box',
             }}
           >
@@ -289,8 +304,8 @@ export function ImageEditModal({
               className="w-full accent-indigo-500 cursor-pointer"
             />
             <div className="flex justify-between text-[11px] text-slate-400 font-medium">
-              <span>0% (White)</span>
-              <span>100% (Full)</span>
+              <span>0% (Transparent)</span>
+              <span>100% (Solid)</span>
             </div>
           </div>
 
