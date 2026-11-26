@@ -1,16 +1,16 @@
 import { Document, Model } from 'mongoose';
 
-export interface ITemplatePage {
+export type ITemplatePage = {
   id: number;
   name: string;
   width: number;
   height: number;
   backgroundImage: string | null;
   hasContent: boolean;
-  canvasData: any;
-}
+  canvasData: Record<string, unknown>;
+};
 
-export interface ITemplate extends Document {
+export type ITemplate = Document & {
   id: string; // Used by frontend (e.g., 'template-1234')
   title: string;
   description?: string;
@@ -24,6 +24,6 @@ export interface ITemplate extends Document {
   version: string;
   thumbnailUrl?: string; // S3 link for the thumbnail
   cloudJsonUrl?: string; // S3 link for the template JSON payload
-}
+};
 
 export type TemplateModel = Model<ITemplate>;

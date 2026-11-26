@@ -15,14 +15,20 @@ const auth =
         throw new ApiError(StatusCodes.UNAUTHORIZED, 'You are not authorized');
       }
 
-      if (tokenWithBearer && tokenWithBearer.startsWith('Bearer')) {
-        const token = tokenWithBearer.split(' ')[1];
+      if (tokenWithBearer && tokenWithBearer.startsWith('Bearer ')) {
+        const token = tokenWithBearer.slice(7).trim();
+        if (!token) {
+          throw new ApiError(StatusCodes.UNAUTHORIZED, 'You are not authorized');
+        }
 
         //verify token
         const verifyUser = jwtHelper.verifyToken(
           token,
           config.jwt.jwt_secret as string,
         );
+        if (verifyUser.tokenType === 'refresh') {
+          throw new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid access token');
+        }
         const currentUser = await requireCurrentSession(verifyUser);
         verifyUser.role = currentUser.role;
         debug('auth', {

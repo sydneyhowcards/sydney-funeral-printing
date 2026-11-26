@@ -28,7 +28,7 @@ const resolveProduct = async (payload: Partial<ITemplate>) => {
 };
 
 // Helper function to save JSON to configured storage
-const saveJsonToCloud = async (id: string, pagesData: any): Promise<string> => {
+const saveJsonToCloud = async (id: string, pagesData: unknown): Promise<string> => {
   const settings = await SettingsService.getSettings();
   const provider = settings?.activeStorageProvider || 'local';
 
@@ -45,7 +45,7 @@ const saveJsonToCloud = async (id: string, pagesData: any): Promise<string> => {
     fs.writeFileSync(filePath, jsonString);
     return `/uploads/admin/${fileName}`;
   } else if (provider === 's3' || provider === 'r2') {
-    const config: any =
+    const config =
       provider === 's3' ? settings?.s3Config : settings?.r2Config;
     if (
       !config ||
@@ -56,13 +56,13 @@ const saveJsonToCloud = async (id: string, pagesData: any): Promise<string> => {
       throw new Error(`${provider} is not fully configured to save templates`);
     }
 
-    let endpoint;
-    if (provider === 'r2' && config.accountId) {
+    let endpoint: string | undefined;
+    if (provider === 'r2' && 'accountId' in config && config.accountId) {
       endpoint = `https://${config.accountId}.r2.cloudflarestorage.com`;
     }
 
     const s3Client = new S3Client({
-      region: config.region || 'auto',
+      region: ('region' in config && config.region) || 'auto',
       endpoint,
       credentials: {
         accessKeyId: config.accessKeyId,
@@ -72,7 +72,7 @@ const saveJsonToCloud = async (id: string, pagesData: any): Promise<string> => {
 
     const key = `templates/${fileName}`;
 
-    publicObjectUrl(provider, config, key);
+    const resolvedUrl = publicObjectUrl(provider, config, key);
     await s3Client.send(
       new PutObjectCommand({
         Bucket: config.bucket,
@@ -82,11 +82,7 @@ const saveJsonToCloud = async (id: string, pagesData: any): Promise<string> => {
       }),
     );
 
-    if (provider === 'r2') {
-      return publicObjectUrl('r2', config, key);
-    } else {
-      return `https://${config.bucket}.s3.${config.region}.amazonaws.com/${key}`;
-    }
+    return resolvedUrl;
   }
 
   return '';
@@ -104,13 +100,14 @@ const saveBase64ImageToCloud = async (
   const provider = settings?.activeStorageProvider || 'local';
 
   const matches = base64String.match(
-    /^data:image\/([A-Za-z-+\/]+);base64,(.+)$/,
+    /^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i,
   );
   if (!matches || matches.length !== 3) {
-    throw new Error('Invalid base64 image string');
+    throw new ApiError(400, 'Invalid base64 image format');
   }
 
-  const extension = matches[1];
+  const rawExt = matches[1].toLowerCase();
+  const extension = rawExt === 'jpeg' ? 'jpg' : rawExt;
   const buffer = Buffer.from(matches[2], 'base64');
   const fileName = `template-thumb-${id}-${Date.now()}.${extension}`;
 
@@ -133,7 +130,7 @@ const saveBase64ImageToCloud = async (
       `https://api.imgbb.com/1/upload?key=${apiKey}`,
       {
         method: 'POST',
-        body: form as any,
+        body: form as unknown as NonNullable<Parameters<typeof fetch>[1]>['body'],
       },
     );
 
@@ -143,7 +140,7 @@ const saveBase64ImageToCloud = async (
     }
     return data.data.url;
   } else if (provider === 's3' || provider === 'r2') {
-    const config: any =
+    const config =
       provider === 's3' ? settings?.s3Config : settings?.r2Config;
     if (
       !config ||
@@ -154,13 +151,13 @@ const saveBase64ImageToCloud = async (
       throw new Error(`${provider} is not fully configured`);
     }
 
-    let endpoint;
-    if (provider === 'r2' && config.accountId) {
+    let endpoint: string | undefined;
+    if (provider === 'r2' && 'accountId' in config && config.accountId) {
       endpoint = `https://${config.accountId}.r2.cloudflarestorage.com`;
     }
 
     const s3Client = new S3Client({
-      region: config.region || 'auto',
+      region: ('region' in config && config.region) || 'auto',
       endpoint,
       credentials: {
         accessKeyId: config.accessKeyId,
@@ -170,7 +167,7 @@ const saveBase64ImageToCloud = async (
 
     const key = `templates/${fileName}`;
 
-    publicObjectUrl(provider, config, key);
+    const resolvedUrl = publicObjectUrl(provider, config, key);
     await s3Client.send(
       new PutObjectCommand({
         Bucket: config.bucket,
@@ -180,18 +177,47 @@ const saveBase64ImageToCloud = async (
       }),
     );
 
-    if (provider === 'r2') {
-      return publicObjectUrl('r2', config, key);
-    } else {
-      return `https://${config.bucket}.s3.${config.region}.amazonaws.com/${key}`;
-    }
+    return resolvedUrl;
   }
 
   return base64String;
 };
 
+  const cleanupLocalTemplateFile = (fileUrl?: string | null) => {
+    if (!fileUrl) return;
+    try {
+      const jsonPath = localDesignPath(fileUrl);
+      if (jsonPath && fs.existsSync(jsonPath)) {
+        fs.unlinkSync(jsonPath);
+        return;
+      }
+    } catch {
+      /* Not a design JSON path; fall through to admin thumbnail check. */
+    }
+    try {
+      const pathname = new URL(fileUrl, 'http://localhost').pathname;
+      if (pathname.startsWith('/uploads/admin/')) {
+        const adminRoot = path.resolve(process.cwd(), 'uploads', 'admin');
+        const resolved = path.resolve(
+          adminRoot,
+          pathname.slice('/uploads/admin/'.length),
+        );
+        if (
+          resolved.startsWith(adminRoot + path.sep) &&
+          fs.existsSync(resolved)
+        ) {
+          fs.unlinkSync(resolved);
+        }
+      }
+    } catch {
+      /* Ignore malformed legacy URLs. */
+    }
+  };
+
 const createTemplate = async (payload: ITemplate): Promise<ITemplate> => {
   await resolveProduct(payload);
+  const existing = await Template.findOne({ id: payload.id });
+
   // If pages exist, extract them and save to cloud
   if (payload.pages && payload.pages.length > 0) {
     const cloudUrl = await saveJsonToCloud(payload.id, payload.pages);
@@ -206,7 +232,6 @@ const createTemplate = async (payload: ITemplate): Promise<ITemplate> => {
     );
   }
 
-  const existing = await Template.findOne({ id: payload.id });
   if (existing) {
     const result = await Template.findOneAndUpdate(
       { id: payload.id },
@@ -216,6 +241,12 @@ const createTemplate = async (payload: ITemplate): Promise<ITemplate> => {
         runValidators: true,
       },
     );
+    if (payload.cloudJsonUrl && existing.cloudJsonUrl !== payload.cloudJsonUrl) {
+      cleanupLocalTemplateFile(existing.cloudJsonUrl);
+    }
+    if (payload.thumbnailUrl && existing.thumbnailUrl !== payload.thumbnailUrl) {
+      cleanupLocalTemplateFile(existing.thumbnailUrl);
+    }
     return result as ITemplate;
   }
   const result = await Template.create(payload);
@@ -226,7 +257,7 @@ const getAllTemplates = async (
   query: Record<string, unknown>,
   includePrivate = false,
 ): Promise<ITemplate[]> => {
-  const filter: any = {};
+  const filter: Record<string, unknown> = {};
   if (!includePrivate) filter.isPublic = { $ne: false };
   if (query.categoryId) {
     filter.categoryId = query.categoryId;
@@ -246,7 +277,8 @@ const getAllTemplates = async (
   // but keeping it doesn't hurt for backwards compatibility with old templates.
   const result = await Template.find(filter)
     .select('-pages.canvasData')
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .limit(500);
   return result;
 };
 
@@ -268,6 +300,9 @@ const updateTemplate = async (
   payload: Partial<ITemplate>,
 ): Promise<ITemplate | null> => {
   await resolveProduct(payload);
+  const existing = await Template.findOne({ id });
+  if (!existing) return null;
+
   if (payload.pages && payload.pages.length > 0) {
     const cloudUrl = await saveJsonToCloud(id, payload.pages);
     payload.cloudJsonUrl = cloudUrl;
@@ -285,22 +320,22 @@ const updateTemplate = async (
     new: true,
     runValidators: true,
   });
+  if (result) {
+    if (payload.cloudJsonUrl && existing.cloudJsonUrl !== payload.cloudJsonUrl) {
+      cleanupLocalTemplateFile(existing.cloudJsonUrl);
+    }
+    if (payload.thumbnailUrl && existing.thumbnailUrl !== payload.thumbnailUrl) {
+      cleanupLocalTemplateFile(existing.thumbnailUrl);
+    }
+  }
   return result;
 };
 
 const deleteTemplate = async (id: string): Promise<ITemplate | null> => {
   const result = await Template.findOneAndDelete({ id });
-  if (result && result.cloudJsonUrl) {
-    try {
-      if (result.cloudJsonUrl.startsWith('/uploads/')) {
-        const filePath = localDesignPath(result.cloudJsonUrl);
-        if (filePath && fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to delete template file:', err);
-    }
+  if (result) {
+    cleanupLocalTemplateFile(result.cloudJsonUrl);
+    cleanupLocalTemplateFile(result.thumbnailUrl);
   }
   return result;
 };

@@ -40,3 +40,30 @@ export const checkoutSchema = z.object({
     originUrl: z.string().url(),
   }),
 });
+
+const objectId = z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid order ID');
+
+export const orderIdParamSchema = z.object({
+  params: z.object({ id: objectId }),
+});
+
+export const sessionIdParamSchema = z.object({
+  params: z.object({ sessionId: z.string().trim().min(1).max(200) }),
+});
+
+export const updateOrderStatusSchema = z.object({
+  params: z.object({ id: objectId }),
+  body: z.object({
+    status: z.enum(['Pending', 'Processing', 'Dispatched', 'Cancelled']),
+  }),
+});
+
+export const togglePrintingStatusSchema = z.object({
+  params: z.object({
+    orderId: objectId,
+    designId: objectId,
+  }),
+  body: z.object({
+    printingStatus: z.enum(['Pending', 'Done']),
+  }),
+});

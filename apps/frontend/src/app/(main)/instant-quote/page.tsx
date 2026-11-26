@@ -2,15 +2,18 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ArrowLeft, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { useEditor } from "@/context/EditorContext";
 import { useRouter } from "next/navigation";
+import { toast } from "react-hot-toast";
+import { fetchCategories, fetchSingleCategory, SLUG_TO_ID } from "@/lib/categories-store";
+import { categoriesData } from "@/lib/categoriesData";
 
-const pricingData = {
+const FALLBACK_PRICING_DATA: Record<string, any> = {
   booklets: {
     "4": { 50: 132, 100: 161, 200: 217, 500: 387, 1000: 612 },
     "8": { 50: 160, 100: 215, 200: 324, 500: 594, 1000: 1092 },
@@ -23,7 +26,7 @@ const pricingData = {
   },
   foldedCards: { 50: 155, 100: 176, 200: 218, 500: 342, 1000: 548 },
   flatCards: { 50: 95, 100: 116, 200: 160, 500: 287, 1000: 501 },
-  bookmarks: { 50: 77, 100: 81, 200: 90, 500: 115, 1000: 155 }
+  bookmarks: { 50: 77, 100: 81, 200: 90, 500: 115, 1000: 155 },
 };
 
 type RowState = {
@@ -34,6 +37,56 @@ type RowState = {
 export default function InstantQuotePage() {
   const { setQuote } = useEditor();
   const router = useRouter();
+
+  const [pricingData, setPricingData] = useState<Record<string, any>>(FALLBACK_PRICING_DATA);
+  const [categoryIds, setCategoryIds] = useState<Record<string, string>>(SLUG_TO_ID);
+  const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const loadLivePricing = async () => {
+      try {
+        const list = await fetchCategories();
+        if (!list.length) return;
+        const resolved = await Promise.all(list.map((c) => fetchSingleCategory(c.id)));
+        const nextPrices = { ...FALLBACK_PRICING_DATA };
+        const nextIds = { ...SLUG_TO_ID };
+        const nextNames: Record<string, string> = {};
+
+        for (let i = 0; i < list.length; i++) {
+          const cat = resolved[i] || list[i];
+          const nameLower = (cat.name || "").toLowerCase();
+          const key =
+            cat.slug && cat.slug in FALLBACK_PRICING_DATA
+              ? cat.slug
+              : nameLower.includes("booklet")
+                ? "booklets"
+                : nameLower.includes("folded")
+                  ? "foldedCards"
+                  : nameLower.includes("bookmark")
+                    ? "bookmarks"
+                    : nameLower.includes("flat")
+                      ? "flatCards"
+                      : "";
+          if (!key) continue;
+          nextIds[key] = cat.id;
+          nextNames[key] = cat.name;
+          const apiPrices = (cat.pricing as any)?.prices;
+          if (apiPrices && typeof apiPrices === "object" && Object.keys(apiPrices).length > 0) {
+            nextPrices[key] = apiPrices;
+          } else {
+            const fb = categoriesData.find((d) => d.id === cat.id);
+            if (fb?.pricing?.prices) nextPrices[key] = fb.pricing.prices;
+          }
+        }
+        setPricingData(nextPrices);
+        setCategoryIds(nextIds);
+        setCategoryNames(nextNames);
+      } catch (e) {
+        console.warn("Using default instant quote pricing:", e);
+      }
+    };
+    loadLivePricing();
+  }, []);
 
   const [rows, setRows] = useState<{ [key: string]: RowState }>({
     booklets: { pages: "", qty: "" },
@@ -46,38 +99,51 @@ export default function InstantQuotePage() {
     const row = rows[id];
     const price = calculatePrice(id, row);
     if (price === "Price") {
-      alert("Please select all options to get a quote.");
+      toast.error("Please select all options to get a quote.");
       return;
     }
 
+    const resolvedCategoryId = categoryIds[id] || SLUG_TO_ID[id] || "cat-001";
+    const resolvedCategoryName = categoryNames[id] || label;
+
     setQuote({
-      category: label,
+      category: resolvedCategoryName,
+      categoryId: resolvedCategoryId,
       pages: row.pages,
       qty: row.qty,
       price: price,
     });
 
-    router.push("/select-design");
+    const params = new URLSearchParams({
+      categoryId: resolvedCategoryId,
+      qty: row.qty,
+      price,
+    });
+    if (row.pages) params.set("pages", row.pages);
+    router.push(`/select-design?${params.toString()}`);
   };
 
   const calculatePrice = (id: string, row: RowState) => {
     if (!row.qty) return "Price";
     let calculated: number | undefined;
-    const qtyInt = parseInt(row.qty);
+    const matrix = pricingData[id];
+    if (!matrix) return "Price";
 
     if (id === "booklets") {
-      if (row.pages && (pricingData.booklets as any)[row.pages]) {
-        calculated = (pricingData.booklets as any)[row.pages][qtyInt];
+      if (row.pages) {
+        if (matrix[row.pages] && typeof matrix[row.pages] === "object") {
+          calculated = Number(matrix[row.pages][row.qty]);
+        } else if (matrix[row.qty] && typeof matrix[row.qty] === "object") {
+          calculated = Number(matrix[row.qty][row.pages]);
+        }
       }
-    } else if (id === "foldedCards") {
-      calculated = (pricingData.foldedCards as any)[qtyInt];
-    } else if (id === "flatCards") {
-      calculated = (pricingData.flatCards as any)[qtyInt];
-    } else if (id === "bookmarks") {
-      calculated = (pricingData.bookmarks as any)[qtyInt];
+    } else {
+      calculated = Number(matrix[row.qty]);
     }
 
-    return calculated !== undefined ? `$${calculated}` : "Price";
+    return calculated !== undefined && Number.isFinite(calculated) && calculated > 0
+      ? `$${calculated}`
+      : "Price";
   };
 
   const updateRow = (id: string, field: keyof RowState, value: string) => {

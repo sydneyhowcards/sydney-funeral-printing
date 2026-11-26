@@ -230,7 +230,7 @@ function ProfileContent() {
     try {
       setIsVerifyingEmailOtp(true);
       setEmailOtpError("");
-      const result = await verifyEmailChange(pendingEmail, Number(trimmedOtp));
+      const result = await verifyEmailChange(pendingEmail, trimmedOtp);
       const updatedEmail = result?.user?.email || pendingEmail;
       if (result?.accessToken) {
         login(result.accessToken, result.refreshToken);
@@ -570,7 +570,7 @@ function ProfileContent() {
           <div className="bg-white rounded-xl shadow-md p-6 md:p-8 overflow-hidden">
             <h2 className="text-xl font-semibold text-gray-900 mb-6 border-b pb-2 uppercase tracking-wide">Order History</h2>
             {orders.length === 0 ? (
-              <p className="text-gray-500 text-center py-8">You haven't placed any orders yet.</p>
+              <p className="text-gray-500 text-center py-8">You haven&apos;t placed any orders yet.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">

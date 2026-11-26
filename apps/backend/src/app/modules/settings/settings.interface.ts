@@ -1,6 +1,6 @@
 export type StorageProvider = 'local' | 'imgbb' | 's3' | 'r2';
 
-export interface ISettings {
+export type ISettings = {
   activeStorageProvider: StorageProvider;
   imgbbConfig?: {
     apiKey?: string;
@@ -18,7 +18,7 @@ export interface ISettings {
     accessKeyId?: string;
     secretAccessKey?: string;
   };
-}
+};
 
 /**
  * What the HTTP layer is allowed to return.
@@ -29,7 +29,7 @@ export interface ISettings {
  * characters of the key id, which is enough for an admin to confirm *which*
  * credentials are configured without being able to read them back.
  */
-export interface ISettingsPublic {
+export type ISettingsPublic = {
   activeStorageProvider: StorageProvider;
   imgbbConfig: {
     hasApiKey: boolean;
@@ -49,4 +49,4 @@ export interface ISettingsPublic {
     accessKeyIdLast4?: string;
     hasSecretAccessKey: boolean;
   };
-}
+};

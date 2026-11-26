@@ -1,10 +1,10 @@
-import { Schema, model, Document, Model } from 'mongoose';
+import { Schema, model, Document } from 'mongoose';
 
-export interface IPricing extends Document {
+export type IPricing = Document & {
   categoryId: string;
   type: string;
   prices: Schema.Types.Mixed;
-}
+};
 
 const pricingSchema = new Schema<IPricing>({
   categoryId: { type: String, required: true, unique: true },

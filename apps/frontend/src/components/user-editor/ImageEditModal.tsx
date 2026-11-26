@@ -18,6 +18,8 @@ import { useDraggable } from "@/hooks/use-draggable";
 import { useEditor } from "@/context/EditorContext";
 import { ImageCropModal } from "./ImageCropModal";
 import { BASE_COLORS } from "@/lib/colors";
+import { normalizeUploadUrl } from "@/lib/image-url";
+import { uploadMedia } from "@/lib/media-client";
 import { ColorPaletteModal } from "./ColorPaletteModal";
 
 interface ImageEditModalProps {
@@ -92,10 +94,13 @@ export function ImageEditModal({
   }, []);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("customColors");
-      if (stored) setCustomColors(JSON.parse(stored));
-    } catch (e) {}
+    const timer = setTimeout(() => {
+      try {
+        const stored = localStorage.getItem("customColors");
+        if (stored) setCustomColors(JSON.parse(stored));
+      } catch {}
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const handleCustomColorAdd = (c: string) => {
@@ -235,7 +240,8 @@ export function ImageEditModal({
       <div className="p-4 grid grid-cols-1 md:grid-cols-[1fr_320px] gap-4 overflow-y-auto">
         <div className="border border-slate-300 rounded bg-slate-50 min-h-[200px] md:min-h-75 flex items-center justify-center p-4">
           <img
-            src={image.url}
+            src={normalizeUploadUrl(image.url)}
+            crossOrigin="anonymous"
             alt="Preview"
             className="max-h-90 max-w-full object-contain"
             style={{
@@ -431,19 +437,39 @@ export function ImageEditModal({
       {isCropping && (
         <ImageCropModal
           imageSrc={image.url}
-          onCropComplete={(newSrc) => {
+          onCropComplete={async (newSrc) => {
+            let finalUrl = newSrc;
+            if (newSrc.startsWith("data:image/")) {
+              try {
+                const blob = await (await fetch(newSrc)).blob();
+                const file = new File([blob], `cropped-${Date.now()}.jpg`, {
+                  type: blob.type || "image/jpeg",
+                });
+                const uploaded = await uploadMedia(file);
+                if (uploaded?.url) {
+                  finalUrl = normalizeUploadUrl(uploaded.url);
+                }
+              } catch {
+                // Keep data URL fallback if upload is unavailable (e.g. unauthenticated preview)
+              }
+            }
             const img = new Image();
+            img.crossOrigin = "anonymous";
             img.onload = () => {
               const scale = Math.min(200 / img.width, 200 / img.height);
-              onUpdate({ 
-                ...image, 
-                url: newSrc,
+              onUpdate({
+                ...image,
+                url: finalUrl,
                 width: img.width * scale,
-                height: img.height * scale
+                height: img.height * scale,
               });
               setIsCropping(false);
             };
-            img.src = newSrc;
+            img.onerror = () => {
+              onUpdate({ ...image, url: finalUrl });
+              setIsCropping(false);
+            };
+            img.src = finalUrl;
           }}
           onCancel={() => setIsCropping(false)}
         />

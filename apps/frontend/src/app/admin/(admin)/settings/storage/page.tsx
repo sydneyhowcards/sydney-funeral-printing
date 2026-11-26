@@ -26,21 +26,22 @@ export default function StorageSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    fetchSettings();
-  }, []);
-
   const fetchSettings = async () => {
     try {
       setLoading(true);
       const data = await getSettings();
       setSettings(data);
-    } catch (e: any) {
-      toast.error("Failed to load settings: " + e.message);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Unknown error";
+      toast.error("Failed to load settings: " + msg);
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    void Promise.resolve().then(fetchSettings);
+  }, []);
 
   const handleSave = async () => {
     try {

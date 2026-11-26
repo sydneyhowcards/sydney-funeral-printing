@@ -65,11 +65,16 @@ const APPROVED_IMAGE_EXTENSIONS: Record<string, string> = {
 
 export const socialConfiguration = (provider: SocialProvider) => {
   const prefix = provider === 'google' ? 'GOOGLE' : provider.toUpperCase();
-  const frontend =
+  const frontend = (
     process.env.SOCIAL_FRONTEND_ORIGIN ||
     process.env.NEXT_PUBLIC_SITE_URL ||
-    (process.env.NODE_ENV !== 'production' ? 'http://localhost:5000' : '');
-  const callbackBase = process.env.SOCIAL_CALLBACK_BASE_URL || '';
+    (process.env.NODE_ENV !== 'production' ? 'http://localhost:5000' : '')
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const callbackBase = (process.env.SOCIAL_CALLBACK_BASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
   const version = process.env.META_GRAPH_API_VERSION || '';
   const clientId =
     process.env[`${prefix}_CLIENT_ID`] || process.env[`${prefix}_APP_ID`] || '';
@@ -143,13 +148,21 @@ export function encryptSocialToken(token: string, key: Buffer) {
   );
 }
 export function decryptSocialToken(value: string, key: Buffer) {
-  const data = Buffer.from(value, 'base64');
-  const cipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
-  cipher.setAuthTag(data.subarray(12, 28));
-  return Buffer.concat([
-    cipher.update(data.subarray(28)),
-    cipher.final(),
-  ]).toString('utf8');
+  try {
+    const data = Buffer.from(value, 'base64');
+    const cipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
+    cipher.setAuthTag(data.subarray(12, 28));
+    return Buffer.concat([
+      cipher.update(data.subarray(28)),
+      cipher.final(),
+    ]).toString('utf8');
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(
+      401,
+      'Social connection expired. Reconnect your account.',
+    );
+  }
 }
 function configured(provider: SocialProvider) {
   const configuration = socialConfiguration(provider);
@@ -492,10 +505,21 @@ export const SocialService = {
         .update(token)
         .digest('hex'),
     );
-    const response = await graphJson<{
+    let response: {
       data: GraphMedia[];
       paging?: { next?: string; cursors?: { after?: string } };
-    }>(url, { headers: { Authorization: `Bearer ${token}` } });
+    };
+    try {
+      response = await graphJson<{
+        data: GraphMedia[];
+        paging?: { next?: string; cursors?: { after?: string } };
+      }>(url, { headers: { Authorization: `Bearer ${token}` } });
+    } catch (error) {
+      if (error instanceof ApiError && error.statusCode === 502) {
+        await SocialSession.deleteOne({ _id: session._id }).catch(() => undefined);
+      }
+      throw error;
+    }
     const photos: Photo[] = [];
     for (const item of response.data || []) {
       if (provider === 'facebook') {
@@ -666,8 +690,18 @@ async function downloadSocialPhoto(
         'Photo source is not an approved social image host',
       );
     const headers: Record<string, string> = {};
-    if (authToken && url.includes('googleapis.com')) {
-      headers['Authorization'] = `Bearer ${authToken}`;
+    if (authToken) {
+      try {
+        const parsedHost = new URL(url).hostname.toLowerCase();
+        if (
+          parsedHost === 'googleapis.com' ||
+          parsedHost.endsWith('.googleapis.com')
+        ) {
+          headers['Authorization'] = `Bearer ${authToken}`;
+        }
+      } catch {
+        /* Ignore URL parsing errors; isApprovedImageUrl already validated it. */
+      }
     }
     const response = await fetch(url, {
       redirect: 'manual',
@@ -675,10 +709,16 @@ async function downloadSocialPhoto(
       signal: AbortSignal.timeout(20000),
     });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
-      url = new URL(response.headers.get('location') || '', url).toString();
+      const location = response.headers.get('location');
+      if (!location) {
+        throw new ApiError(502, 'Social photo could not be downloaded');
+      }
+      url = new URL(location, url).toString();
       continue;
     }
-    const mime = response.headers.get('content-type')?.split(';')[0] || '';
+    const mime =
+      response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ||
+      '';
     if (!response.ok || !APPROVED_IMAGE_EXTENSIONS[mime] || !response.body)
       throw new ApiError(502, 'Social photo could not be downloaded');
     const reader = response.body.getReader();

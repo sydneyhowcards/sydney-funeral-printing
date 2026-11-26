@@ -12,7 +12,9 @@ import { fetchCategories, ID_TO_SLUG } from "@/lib/categories-store";
 import { normalizeUploadUrl } from "@/lib/image-url";
 
 import { useAuth } from "@/context/AuthContext";
+import { decodeJwtPayload } from "@/lib/auth-token";
 import { useRouter } from "next/navigation";
+import { toast } from "react-hot-toast";
 
 function PasswordInput(props: React.ComponentProps<typeof Input>) {
   const [show, setShow] = useState(false);
@@ -51,6 +53,13 @@ export default function Home() {
   
   const [activeTab, setActiveTab] = useState("login");
   const [forgotStep, setForgotStep] = useState<"email" | "otp" | "password">("email");
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotOtp, setForgotOtp] = useState("");
+  const [forgotResetToken, setForgotResetToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [forgotError, setForgotError] = useState("");
+  const [forgotLoading, setForgotLoading] = useState(false);
 
   // Login form state
   const [loginEmail, setLoginEmail] = useState("");
@@ -65,6 +74,103 @@ export default function Home() {
 
   const [loading, setLoading] = useState(false);
   const [imgErrors, setImgErrors] = useState<Record<number, boolean>>({});
+
+  const handleForgotSendOtp = async () => {
+    setForgotError("");
+    const email = forgotEmail.trim();
+    if (!email) {
+      setForgotError("Please enter your email address.");
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await fetch(`${getApiUrl()}/auth/forget-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Failed to send OTP");
+      toast.success("Verification OTP sent to your email.");
+      setForgotStep("otp");
+    } catch (err: any) {
+      setForgotError(err?.message || "Failed to send OTP");
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleForgotVerifyOtp = async () => {
+    setForgotError("");
+    const otp = forgotOtp.trim();
+    if (!/^\d{4}$/.test(otp)) {
+      setForgotError("Please enter the 4-digit OTP.");
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await fetch(`${getApiUrl()}/auth/verify-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: forgotEmail.trim(), oneTimeCode: otp }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Invalid OTP");
+      if (data.success && typeof data.data === "string") {
+        setForgotResetToken(data.data);
+        setForgotStep("password");
+      } else {
+        throw new Error("Could not verify reset code.");
+      }
+    } catch (err: any) {
+      setForgotError(err?.message || "OTP verification failed");
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleForgotResetPassword = async () => {
+    setForgotError("");
+    if (newPassword.length < 8) {
+      setForgotError("Password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setForgotError("Passwords do not match.");
+      return;
+    }
+    if (!forgotResetToken) {
+      setForgotError("Missing reset session. Please restart the reset flow.");
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await fetch(`${getApiUrl()}/auth/reset-password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: forgotResetToken,
+        },
+        body: JSON.stringify({ newPassword, confirmPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Failed to reset password");
+      }
+      setForgotEmail("");
+      setForgotOtp("");
+      setForgotResetToken("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setForgotStep("email");
+      setActiveTab("login");
+      toast.success("Password updated. Please sign in with your new password.");
+    } catch (err: any) {
+      setForgotError(err?.message || "Failed to update password");
+    } finally {
+      setForgotLoading(false);
+    }
+  };
 
   const [categories, setCategories] = useState<{ title: string; image: string; link: string; description?: string }[]>([
     {
@@ -138,13 +244,9 @@ export default function Home() {
       }
 
       if (data.success && data.data?.accessToken) {
-        try {
-          const decoded = JSON.parse(atob(data.data.accessToken.split(".")[1]));
-          if (decoded && decoded.role !== "USER") {
-            throw new Error("Admin accounts cannot log in here. Please use the Admin Login Portal (/admin/login).");
-          }
-        } catch (e: any) {
-          if (e.message.includes("Admin accounts")) throw e;
+        const decoded = decodeJwtPayload<{ role?: string }>(data.data.accessToken);
+        if (decoded && decoded.role !== "USER") {
+          throw new Error("Admin accounts cannot log in here. Please use the Admin Login Portal (/admin/login).");
         }
 
         login(data.data.accessToken, data.data.refreshToken);
@@ -185,7 +287,7 @@ export default function Home() {
               if (typeof window !== "undefined") {
                 localStorage.setItem("sfp-verification-email", signupEmail);
               }
-              alert("An unverified account with this email exists. We have sent a new verification code to your email.");
+              toast.success("An unverified account with this email exists. We sent a new verification code.");
               router.push("/otp?mode=verify");
               return;
             }
@@ -464,13 +566,15 @@ export default function Home() {
                     </TabsContent>
 
                     <TabsContent value="forgot" className="mt-0 focus-visible:outline-none">
-                      {/* We can leave forgot password static for now or link it to the actual page. 
-                          The user requested login and signup integration primarily, but let's just 
-                          keep it as it is and they can use the main page for it. */}
+                      {forgotError && (
+                        <div className="mb-3 bg-red-50 text-red-600 px-3 py-2 rounded-xl text-xs font-semibold text-center">
+                          {forgotError}
+                        </div>
+                      )}
                       {forgotStep === "email" && (
                         <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
                           <p className="text-[#1C75BC]/80 text-xs font-semibold text-center mb-2">
-                            Enter your email and we'll send you a 4-digit OTP to reset your password.
+                            Enter your email and we&apos;ll send you a 4-digit OTP to reset your password.
                           </p>
                           <div className="space-y-2">
                             <Label htmlFor="reset-email" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
@@ -478,16 +582,24 @@ export default function Home() {
                             </Label>
                             <Input
                               id="reset-email"
+                              type="email"
+                              value={forgotEmail}
+                              onChange={(e) => setForgotEmail(e.target.value)}
                               placeholder="your@email.com"
                               className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
                             />
                           </div>
                           <div className="flex flex-col gap-2 pt-2">
-                            <Button onClick={() => setForgotStep("otp")} className="w-full bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
-                              Send OTP
+                            <Button
+                              type="button"
+                              disabled={forgotLoading}
+                              onClick={handleForgotSendOtp}
+                              className="w-full bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all"
+                            >
+                              {forgotLoading ? "Sending..." : "Send OTP"}
                             </Button>
                             <div className="text-center mt-2">
-                              <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
+                              <a href="#" onClick={(e) => { e.preventDefault(); setForgotError(""); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
                                 Back to Login
                               </a>
                             </div>
@@ -498,7 +610,7 @@ export default function Home() {
                       {forgotStep === "otp" && (
                         <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
                           <p className="text-[#1C75BC]/80 text-xs font-semibold text-center mb-2">
-                            Enter the 4-digit code sent to your email.
+                            Enter the 4-digit code sent to {forgotEmail || "your email"}.
                           </p>
                           <div className="space-y-2">
                             <Label htmlFor="reset-otp" className="text-[#1C75BC] text-sm font-black flex items-center gap-2 ml-1">
@@ -507,19 +619,26 @@ export default function Home() {
                             <Input
                               id="reset-otp"
                               maxLength={4}
+                              value={forgotOtp}
+                              onChange={(e) => setForgotOtp(e.target.value)}
                               placeholder="••••"
                               className="h-14 text-center text-2xl tracking-widest border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
                             />
                           </div>
                           <div className="flex flex-col gap-2 pt-2">
-                            <Button onClick={() => setForgotStep("password")} className="w-full bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
-                              Verify OTP
+                            <Button
+                              type="button"
+                              disabled={forgotLoading}
+                              onClick={handleForgotVerifyOtp}
+                              className="w-full bg-[#4A86E8] hover:bg-[#3b6dc2] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all"
+                            >
+                              {forgotLoading ? "Verifying..." : "Verify OTP"}
                             </Button>
                             <div className="flex justify-between items-center mt-2 px-1">
-                              <a href="#" onClick={(e) => { e.preventDefault(); setForgotStep("email"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
+                              <a href="#" onClick={(e) => { e.preventDefault(); setForgotError(""); setForgotStep("email"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
                                 Wrong email?
                               </a>
-                              <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
+                              <a href="#" onClick={(e) => { e.preventDefault(); setForgotError(""); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">
                                 Back to Login
                               </a>
                             </div>
@@ -538,6 +657,8 @@ export default function Home() {
                             </Label>
                             <PasswordInput
                               id="new-password"
+                              value={newPassword}
+                              onChange={(e) => setNewPassword(e.target.value)}
                               placeholder="••••••••"
                               className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
                             />
@@ -548,13 +669,20 @@ export default function Home() {
                             </Label>
                             <PasswordInput
                               id="confirm-password"
+                              value={confirmPassword}
+                              onChange={(e) => setConfirmPassword(e.target.value)}
                               placeholder="••••••••"
                               className="h-11 border-blue-100 bg-white/50 rounded-xl focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all"
                             />
                           </div>
                           <div className="flex flex-col gap-2 pt-2">
-                            <Button onClick={() => setActiveTab("login")} className="w-full bg-[#1C75BC] hover:bg-[#155a8f] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all">
-                              Update Password
+                            <Button
+                              type="button"
+                              disabled={forgotLoading}
+                              onClick={handleForgotResetPassword}
+                              className="w-full bg-[#1C75BC] hover:bg-[#155a8f] text-white font-black text-sm uppercase tracking-widest rounded-xl h-11 shadow-lg shadow-blue-500/20 active:scale-95 transition-all"
+                            >
+                              {forgotLoading ? "Updating..." : "Update Password"}
                             </Button>
                             <div className="text-center mt-2">
                               <a href="#" onClick={(e) => { e.preventDefault(); setActiveTab("login"); }} className="text-[#1C75BC] text-[10px] hover:underline font-black uppercase tracking-tighter opacity-70 hover:opacity-100 transition-opacity">

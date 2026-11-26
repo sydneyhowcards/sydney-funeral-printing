@@ -47,16 +47,16 @@ export default function AddAdminPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  // Load admins on mount
-  useEffect(() => {
-    refreshAdmins();
-  }, []);
-
   const refreshAdmins = async () => {
     const data = await getAdmins();
     // Do not show Super Admins in the dashboard
     setAdmins(data.filter(admin => admin.role !== 'Super Admin' && admin.role !== 'SUPER_ADMIN'));
   };
+
+  // Load admins on mount
+  useEffect(() => {
+    void Promise.resolve().then(refreshAdmins);
+  }, []);
 
   const handleOpenAddDialog = () => {
     setEditingAdmin(null);

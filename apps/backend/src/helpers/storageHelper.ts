@@ -9,6 +9,9 @@ export const publicObjectUrl = (
   config: { publicBaseUrl?: string; bucket?: string; region?: string },
   key: string,
 ) => {
+  if (provider === 's3' && (!config.bucket || !config.region)) {
+    throw new ApiError(400, 'S3 bucket and region must be configured');
+  }
   const base =
     provider === 'r2'
       ? config.publicBaseUrl
@@ -37,16 +40,22 @@ export const localDesignPath = (
   url: string,
   owner?: string,
 ): string | undefined => {
+  if (owner && !/^[a-f0-9]{24}$/.test(owner))
+    throw new ApiError(400, 'Invalid owner');
   let pathname = url;
-  if (/^https?:/.test(url)) pathname = new URL(url).pathname;
+  if (/^https?:/i.test(url)) {
+    try {
+      pathname = new URL(url).pathname;
+    } catch {
+      throw new ApiError(400, 'Invalid design storage path');
+    }
+  }
   if (!pathname.startsWith('/uploads/')) return undefined;
   const pattern = owner
     ? new RegExp(
         `^/uploads/user/${owner}/userdesign-[a-f0-9]{24}-[0-9]+\\.json$`,
       )
     : /^\/uploads\/admin\/template-[A-Za-z0-9_-]+-[0-9]+\.json$/;
-  if (owner && !/^[a-f0-9]{24}$/.test(owner))
-    throw new ApiError(400, 'Invalid owner');
   if (!pattern.test(pathname))
     throw new ApiError(400, 'Invalid design storage path');
   const root = path.resolve(

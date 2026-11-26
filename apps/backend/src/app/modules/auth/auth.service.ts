@@ -25,7 +25,7 @@ export const createSessionTokens = (user: {
   role: string;
   tokenVersion?: number;
 }) => {
-  const payload = {
+  const basePayload = {
     id: user._id,
     email: user.email,
     role: user.role,
@@ -33,12 +33,12 @@ export const createSessionTokens = (user: {
   };
   return {
     accessToken: jwtHelper.createToken(
-      payload,
+      { ...basePayload, tokenType: 'access' },
       config.jwt.jwt_secret,
       config.jwt.jwt_expire_in as StringValue,
     ),
     refreshToken: jwtHelper.createToken(
-      payload,
+      { ...basePayload, tokenType: 'refresh' },
       config.jwt.jwt_refresh_secret,
       config.jwt.jwt_refresh_expire_in as StringValue,
     ),
@@ -244,6 +244,9 @@ export const AuthService = {
   refreshTokenToDB: async (token: string) => {
     if (!token) throw new ApiError(401, 'Session Expired');
     const claims = jwtHelper.verifyToken(token, config.jwt.jwt_refresh_secret);
+    if (claims.tokenType && claims.tokenType !== 'refresh') {
+      throw new ApiError(401, 'Invalid refresh token');
+    }
     const user = await requireCurrentSession(claims);
     return jwtHelper.createToken(
       {
@@ -251,6 +254,7 @@ export const AuthService = {
         role: user.role,
         email: user.email,
         tokenVersion: user.tokenVersion ?? 0,
+        tokenType: 'access',
       },
       config.jwt.jwt_secret,
       config.jwt.jwt_expire_in as StringValue,

@@ -1,9 +1,12 @@
 import express from 'express';
+import { randomUUID } from 'crypto';
 import multer from 'multer';
+import { StatusCodes } from 'http-status-codes';
 import { cleanupFailedUploads } from '../../middlewares/cleanupUploads';
 import path from 'path';
 import fs from 'fs';
-import { USER_ROLES, ROLE_GROUPS } from '@sfp/shared-types';
+import { USER_ROLES } from '@sfp/shared-types';
+import ApiError from '../../../errors/ApiError';
 import auth from '../../middlewares/auth';
 import { MediaController } from './media.controller';
 
@@ -22,8 +25,8 @@ const storage = multer.diskStorage({
     cb(null, uploadDir);
   },
   filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, uniqueSuffix + path.extname(file.originalname));
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `${Date.now()}-${randomUUID()}${ext}`);
   },
 });
 
@@ -31,7 +34,6 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
-  'image/svg+xml',
   'image/gif',
   'application/pdf',
 ]);
@@ -41,7 +43,6 @@ const ALLOWED_EXTENSIONS = new Set([
   '.jpeg',
   '.png',
   '.webp',
-  '.svg',
   '.gif',
   '.pdf',
 ]);
@@ -59,8 +60,9 @@ const upload = multer({
       cb(null, true);
     } else {
       cb(
-        new Error(
-          'Invalid file type. Only JPEG, PNG, WEBP, SVG, GIF, and PDF are allowed.',
+        new ApiError(
+          StatusCodes.BAD_REQUEST,
+          'Invalid file type. Only JPEG, PNG, WEBP, GIF, and PDF are allowed.',
         ),
       );
     }
@@ -86,10 +88,10 @@ router.post(
 
 router.get('/', anyAuthenticated, MediaController.getAllMedia);
 
-// Designers may delete their own library uploads; admins can manage all media.
+// Customers may delete their own uploads; admins can manage all media.
 router.delete(
   '/:id',
-  auth(...ROLE_GROUPS.designers),
+  anyAuthenticated,
   MediaController.deleteMedia,
 );
 

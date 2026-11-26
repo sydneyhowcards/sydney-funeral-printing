@@ -1022,3 +1022,217 @@ test('verifying an unverified account OTP issues session tokens while verified r
   assert.equal(createReset.mock.callCount(), 1);
   assert.equal(typeof resetVerified.data, 'string');
 });
+
+test('User.toJSON strips password, authentication, and pendingEmailChange', () => {
+  const doc = new User({
+    name: 'Test User',
+    email: 'strip@example.com',
+    password: 'hashed-password-value',
+    role: 'USER',
+    authentication: { oneTimeCode: 4321 },
+    pendingEmailChange: {
+      email: 'next@example.com',
+      codeHash: 'secret-hash',
+      expiresAt: new Date(Date.now() + 60_000),
+    },
+  });
+  const json = doc.toJSON();
+  assert.equal(json.password, undefined);
+  assert.equal(json.authentication, undefined);
+  assert.equal(json.pendingEmailChange, undefined);
+  assert.equal(json.email, 'strip@example.com');
+});
+
+test('AdminService blocks ADMIN from creating or modifying SUPER_ADMIN accounts', async t => {
+  const { AdminService } = require('../src/app/modules/admin/admin.service');
+  await assert.rejects(
+    AdminService.createAdminToDB(
+      {
+        name: 'Rogue Super',
+        email: 'rogue@example.com',
+        password: 'StrongPassword123',
+        role: 'SUPER_ADMIN',
+      },
+      { id: userId, role: 'ADMIN' },
+    ),
+    /Only a Super Admin/i,
+  );
+
+  t.mock.method(User, 'findById', async () => ({
+    _id: designId,
+    role: 'SUPER_ADMIN',
+    email: 'owner@example.com',
+  }));
+  await assert.rejects(
+    AdminService.updateAdminToDB(
+      designId,
+      { name: 'Tampered' },
+      { id: userId, role: 'ADMIN' },
+    ),
+    /Only a Super Admin/i,
+  );
+});
+
+test('updateUserDesign cannot forge pageCount or strip isPdfUpload', async t => {
+  t.mock.method(UserDesign, 'findOne', async () => ({
+    _id: designId,
+    userId,
+    isPdfUpload: true,
+    pageCount: 12,
+  }));
+  t.mock.method(Order, 'findOne', async () => null);
+  const update = t.mock.method(
+    UserDesign,
+    'findByIdAndUpdate',
+    async () => ({ _id: designId, pageCount: 12, isPdfUpload: true }),
+  );
+
+  await UserDesignService.updateUserDesign(
+    designId,
+    userId,
+    {
+      title: 'Safe update',
+      pageCount: 2,
+      isPdfUpload: false,
+      pdfUrl: 'https://evil.example/a.pdf',
+      cloudJsonUrl: 'https://evil.example/a.json',
+      userId: snapshotId,
+    },
+    'USER',
+  );
+
+  const setPatch = update.mock.calls[0].arguments[1].$set;
+  assert.deepEqual(setPatch, { title: 'Safe update' });
+  assert.equal('pageCount' in setPatch, false);
+  assert.equal('isPdfUpload' in setPatch, false);
+  assert.equal('pdfUrl' in setPatch, false);
+});
+
+test('priceInCents supports both [pageCount][quantity] and [quantity][pageCount] pricing maps', () => {
+  assert.equal(priceInCents({ 4: { 50: 132 } }, 50, 4), 13200);
+  assert.equal(priceInCents({ 50: { 4: 132 } }, 50, 4), 13200);
+  assert.equal(priceInCents({ 50: 99 }, 50, 1), 9900);
+});
+
+test('refundOrder clears pending reservation when Stripe refund fails', async t => {
+  const order = {
+    _id: designId,
+    status: 'Pending',
+    paymentStatus: 'Paid',
+    stripeSessionId: 'cs_fail_refund',
+  };
+  t.mock.method(Order, 'findById', async () => order);
+  t.mock.method(Order, 'findOneAndUpdate', async () => order);
+  const cleanup = t.mock.method(Order, 'updateOne', async () => ({
+    modifiedCount: 1,
+  }));
+  t.mock.method(stripeHelper, 'getStripe', () => ({
+    checkout: {
+      sessions: { retrieve: async () => ({ payment_intent: 'pi_fail' }) },
+    },
+    refunds: {
+      create: async () => {
+        throw new Error('Stripe transient error');
+      },
+    },
+  }));
+
+  await assert.rejects(
+    OrderService.refundOrder(designId),
+    /Stripe transient error/,
+  );
+  assert.equal(cleanup.mock.callCount(), 1);
+  assert.deepEqual(cleanup.mock.calls[0].arguments[0], {
+    _id: designId,
+    stripeRefundId: 'pending',
+  });
+  assert.deepEqual(cleanup.mock.calls[0].arguments[1], {
+    $unset: { stripeRefundId: 1 },
+  });
+});
+
+test('verifyCheckoutSession sends order confirmation email only once across racing calls', async t => {
+  const order = {
+    _id: designId,
+    userId,
+    orderNumber: 'SFP-RACE-1',
+    customerName: 'Alex',
+    email: 'alex@example.com',
+    totalPrice: 132,
+    paymentStatus: 'Pending',
+    status: 'Pending',
+    cartItemIds: [],
+    items: [{ title: 'Booklet', category: 'Booklets', quantity: 50, price: 132 }],
+  };
+  let paid = false;
+  t.mock.method(Order, 'findOne', async () => order);
+  t.mock.method(Order, 'findOneAndUpdate', async () => {
+    if (paid) return null;
+    paid = true;
+    return { ...order, paymentStatus: 'Paid' };
+  });
+  t.mock.method(Order, 'findById', async () => ({
+    ...order,
+    paymentStatus: 'Paid',
+  }));
+  t.mock.method(stripeHelper, 'getStripe', () => ({
+    checkout: {
+      sessions: {
+        retrieve: async () => ({
+          id: 'cs_race',
+          payment_status: 'paid',
+          currency: 'aud',
+          amount_total: 13200,
+          payment_intent: 'pi_race',
+          metadata: { orderId: designId },
+        }),
+      },
+    },
+  }));
+  const sendEmail = t.mock.method(emailHelper, 'sendEmail', async () => {});
+
+  await OrderService.verifyCheckoutSession('cs_race', userId);
+  await OrderService.verifyCheckoutSession('cs_race', userId);
+  assert.equal(sendEmail.mock.callCount(), 1);
+});
+
+test('MediaRoutes rejects SVG uploads with HTTP 400', async t => {
+  const express = require('express');
+  const { MediaRoutes } = require('../src/app/modules/media/media.route');
+  t.mock.method(User, 'findById', async () => user);
+
+  const token = jwtHelper.createToken(
+    { id: userId, role: 'USER', tokenVersion: 0, tokenType: 'access' },
+    config.jwt.jwt_secret,
+    '1h',
+  );
+  const app = express();
+  app.use('/media', MediaRoutes);
+  app.use((error, _req, res, _next) =>
+    res.status(error.statusCode || 500).json({ message: error.message }),
+  );
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => srv.once('listening', resolve));
+  t.after(() => new Promise(resolve => srv.close(resolve)));
+
+  const form = new FormData();
+  form.append(
+    'file',
+    new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], {
+      type: 'image/svg+xml',
+    }),
+    'evil.svg',
+  );
+
+  const res = await fetch(
+    `http://127.0.0.1:${srv.address().port}/media/upload`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    },
+  );
+  const body = await res.json();
+  assert.equal(res.status, 400);
+  assert.match(body.message, /Invalid file type/i);
+});

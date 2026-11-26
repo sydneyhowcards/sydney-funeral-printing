@@ -4,6 +4,7 @@
 import { useState, useEffect } from "react";
 import { fetchCategories, fetchSingleCategory, createCategory, updateCategory, deleteCategory, Category } from "@/lib/categories-store";
 import { uploadMedia } from "@/lib/media-client";
+import { normalizeUploadUrl } from "@/lib/image-url";
 import { toast } from "react-hot-toast";
 import {
   Table,
@@ -71,21 +72,25 @@ export default function CategoriesPage() {
   };
 
   useEffect(() => {
-    loadData();
+    const timer = setTimeout(() => {
+      loadData();
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const handleDelete = async (id: string) => {
     const category = categories.find(c => c.id === id);
     if (isFixedCategory(category)) {
-      alert("This is a core category and cannot be deleted.");
+      toast.error("This is a core category and cannot be deleted.");
       return;
     }
     if (confirm("Are you sure you want to delete this category?")) {
       const success = await deleteCategory(id);
       if (success) {
         setCategories(categories.filter((cat) => cat.id !== id));
+        toast.success("Category deleted.");
       } else {
-        alert("Failed to delete category");
+        toast.error("Failed to delete category.");
       }
     }
   };
@@ -103,7 +108,7 @@ export default function CategoriesPage() {
 
   const handleAdd = () => {
     setCurrentCategory({
-      id: `cat-${Math.floor(Math.random() * 1000)}`,
+      id: `cat-${crypto.randomUUID().slice(0, 8)}`,
       name: "",
       description: "",
       longDescription: "",
@@ -111,7 +116,7 @@ export default function CategoriesPage() {
       specifications: { title: "", details: "" },
       fields: [
         {
-          id: `f-${Math.floor(Math.random() * 1000)}`,
+          id: `f-${crypto.randomUUID().slice(0, 8)}`,
           name: "Quantity",
           key: "quantity",
           type: "select",
@@ -138,7 +143,7 @@ export default function CategoriesPage() {
   const handleSave = async () => {
     try {
       if (!currentCategory.name) {
-        alert("Please enter a category name");
+        toast.error("Please enter a category name.");
         return;
       }
       
@@ -162,11 +167,12 @@ export default function CategoriesPage() {
       if (success) {
         await loadData();
         setIsDialogOpen(false);
+        toast.success(isEditing ? "Category updated." : "Category created.");
       } else {
-        alert("Failed to save category via API.");
+        toast.error("Failed to save category via API.");
       }
     } catch {
-      alert("Error saving category");
+      toast.error("Error saving category.");
     }
   };
 
@@ -222,7 +228,7 @@ export default function CategoriesPage() {
     if (file) {
       try {
         const media = await uploadMedia(file);
-        setCurrentCategory({ ...currentCategory, image: media.url });
+        setCurrentCategory({ ...currentCategory, image: normalizeUploadUrl(media.url) });
         toast.success("Image uploaded successfully");
       } catch (error) {
         console.error(error);
@@ -237,7 +243,7 @@ export default function CategoriesPage() {
       try {
         const promises = Array.from(files).map((file) => uploadMedia(file));
         const uploadedMedias = await Promise.all(promises);
-        const newImages = uploadedMedias.map(media => media.url);
+        const newImages = uploadedMedias.map(media => normalizeUploadUrl(media.url));
         const existingImages = currentCategory.images || [];
         setCurrentCategory({ ...currentCategory, images: [...existingImages, ...newImages] });
         toast.success("Images uploaded successfully");

@@ -17,6 +17,8 @@ import type { ShapeElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
 import { useEditor } from "@/context/EditorContext";
 import { BASE_COLORS } from "@/lib/colors";
+import { normalizeUploadUrl } from "@/lib/image-url";
+import { uploadMedia } from "@/lib/media-client";
 import { ColorPaletteModal } from "./ColorPaletteModal";
 
 interface ShapeEditModalProps {
@@ -45,10 +47,13 @@ export function ShapeEditModal({
   const [customColors, setCustomColors] = useState<string[]>([]);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("customColors");
-      if (stored) setCustomColors(JSON.parse(stored));
-    } catch (e) {}
+    const timer = setTimeout(() => {
+      try {
+        const stored = localStorage.getItem("customColors");
+        if (stored) setCustomColors(JSON.parse(stored));
+      } catch {}
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const { unit } = useEditor();
@@ -126,23 +131,38 @@ export function ShapeEditModal({
 
   const handleImageUpdate = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const url = event.target?.result as string;
+    if (!file) return;
+    uploadMedia(file)
+      .then((uploaded) => {
+        const url = normalizeUploadUrl(uploaded.url);
         setIsPattern(true);
         setPatternSource(url);
-        onUpdate({ 
-          ...shape, 
-          isPattern: true, 
+        onUpdate({
+          ...shape,
+          isPattern: true,
           patternSource: url,
-          patternZoom: patternZoom,
-          patternOffsetX: patternOffsetX,
-          patternOffsetY: patternOffsetY
+          patternZoom,
+          patternOffsetX,
+          patternOffsetY,
         });
-      };
-      reader.readAsDataURL(file);
-    }
+      })
+      .catch(() => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const url = event.target?.result as string;
+          setIsPattern(true);
+          setPatternSource(url);
+          onUpdate({
+            ...shape,
+            isPattern: true,
+            patternSource: url,
+            patternZoom,
+            patternOffsetX,
+            patternOffsetY,
+          });
+        };
+        reader.readAsDataURL(file);
+      });
   };
 
   // Click outside to close color plate
@@ -179,7 +199,7 @@ export function ShapeEditModal({
     const commonStyle: React.CSSProperties = {
       transform: `rotate(${shape.rotation || 0}deg)`,
       backgroundColor: shape.shapeType === "rect" && !isPattern ? fill : "transparent",
-      backgroundImage: isPattern ? `url(${patternSource})` : "none",
+      backgroundImage: isPattern ? `url(${normalizeUploadUrl(patternSource)})` : "none",
       backgroundSize: isPattern ? `${patternZoom * 100}%` : "auto",
       backgroundPosition: isPattern ? `${50 + patternOffsetX}% ${50 + patternOffsetY}%` : "center",
       width: "120px",

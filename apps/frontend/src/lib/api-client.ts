@@ -1,29 +1,45 @@
 import { buildLoginRedirectUrl, getCurrentBrowserUrl, isAuthRoute } from "./auth-redirect";
+import { clearAuthSession } from "./auth-token";
 
-export const handleApiResponse = async (res: Response) => {
-  const json = await res.json();
-  if (
-    json.message === "Session Expired" ||
-    json.message === "jwt expired" ||
-    (json.errorMessages && json.errorMessages.some((err: any) => err.message.toLowerCase().includes("session has expired")))
-  ) {
+export const handleApiResponse = async <T = any>(res: Response): Promise<T> => {
+  const rawText = await res.text();
+  let json: any = {};
+  try {
+    json = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    json = {
+      success: false,
+      message: res.statusText || `Unexpected server response (${res.status})`,
+    };
+  }
+
+  const message = typeof json?.message === "string" ? json.message : "";
+  const isSessionExpired =
+    res.status === 401 ||
+    message === "Session Expired" ||
+    message === "jwt expired" ||
+    message === "You are not authorized" ||
+    (Array.isArray(json?.errorMessages) &&
+      json.errorMessages.some((err: { message?: unknown }) =>
+        String(err?.message || "").toLowerCase().includes("session has expired"),
+      ));
+
+  if (isSessionExpired) {
     if (typeof window !== "undefined") {
       const currentUrl = getCurrentBrowserUrl();
-      if (window.location.pathname.startsWith('/admin')) {
-        localStorage.removeItem("sfp-admin-access-token");
-        localStorage.removeItem("sfp-admin-refresh-token");
-        window.location.href = isAuthRoute(window.location.pathname)
-          ? '/admin/login'
-          : buildLoginRedirectUrl(currentUrl, '/admin/login');
+      if (window.location.pathname.startsWith("/admin")) {
+        clearAuthSession("admin");
+        if (!isAuthRoute(window.location.pathname)) {
+          window.location.href = buildLoginRedirectUrl(currentUrl, "/admin/login");
+        }
       } else {
-        localStorage.removeItem("sfp-access-token");
-        localStorage.removeItem("sfp-refresh-token");
-        window.location.href = isAuthRoute(window.location.pathname)
-          ? '/login'
-          : buildLoginRedirectUrl(currentUrl, '/login');
+        clearAuthSession("customer");
+        if (!isAuthRoute(window.location.pathname)) {
+          window.location.href = buildLoginRedirectUrl(currentUrl, "/login");
+        }
       }
     }
-    throw new Error("Session Expired");
+    throw new Error(message || "Session Expired");
   }
-  return json;
+  return json as T;
 };

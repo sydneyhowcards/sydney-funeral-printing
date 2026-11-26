@@ -7,7 +7,7 @@ export type IUser = {
   email: string;
   password: string;
   image?: string;
-  status: 'active' | 'delete';
+  status: 'active' | 'inactive' | 'delete';
   verified: boolean;
   tokenVersion: number;
   phone?: string;

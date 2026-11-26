@@ -51,10 +51,10 @@ SocialRoutes.get(
       provider,
       connectionId,
       success: Boolean(connectionId),
-    }).replace(/</g, '\u003c');
+    }).replace(/</g, '\\u003c');
     const origin = JSON.stringify(
       socialConfiguration(provider).frontend,
-    ).replace(/</g, '\u003c');
+    ).replace(/</g, '\\u003c');
     res.set({
       'Cache-Control': 'no-store',
       'Referrer-Policy': 'no-referrer',

@@ -350,7 +350,7 @@ sudo ln -sf /etc/nginx/sites-available/sfp.conf /etc/nginx/sites-enabled/sfp.con
 | Directive | Reason |
 |---|---|
 | `proxy_set_header X-Forwarded-Proto $scheme` | **Load-bearing, not boilerplate.** Paired with `app.set('trust proxy', 1)`, this is what makes `req.protocol` read `https`, so uploaded media is stored with `https://` URLs instead of being permanently poisoned with `http://`. |
-| `client_max_body_size 50m` | Must be ≥ `express.json({ limit: '50mb' })` in `app.ts`. A multi-page booklet serialises to several MB of canvas JSON. If lower, Nginx returns 413 before the request reaches Node and the error is hard to trace. |
+| `client_max_body_size 55m` | Must be ≥ `express.json({ limit: '50mb' })` in `app.ts`. A multi-page booklet serialises to several MB of canvas JSON. If lower, Nginx returns 413 before the request reaches Node and the error is hard to trace. |
 | `location /api/` | `proxy_pass http://127.0.0.1:5001` with `proxy_buffering off` and a 120 s read timeout for PDF generation and large design saves. |
 | `location /uploads/` | Declared before the catch-all so media never goes through Next's own `/uploads` rewrite — that would add a pointless second hop through the Node process. `expires 30d`, `Cache-Control: public, immutable`. |
 | `location /socket.io/` | `Upgrade` / `Connection $connection_upgrade`, `proxy_read_timeout 7d`. Inert today — `socketHelper.ts` registers empty handlers and no frontend client connects — but free, and easy to forget later. |

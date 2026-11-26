@@ -21,7 +21,7 @@ import { Types } from 'mongoose';
 
 const saveJsonToCloud = async (
   id: string,
-  pagesData: any,
+  pagesData: unknown,
   userId: string,
 ): Promise<string> => {
   const settings = await SettingsService.getSettings();
@@ -39,7 +39,7 @@ const saveJsonToCloud = async (
     fs.writeFileSync(filePath, jsonString);
     return `/uploads/user/${userId}/${fileName}`;
   } else if (provider === 's3' || provider === 'r2') {
-    const config: any =
+    const config =
       provider === 's3' ? settings?.s3Config : settings?.r2Config;
     if (
       !config ||
@@ -52,13 +52,13 @@ const saveJsonToCloud = async (
       );
     }
 
-    let endpoint;
-    if (provider === 'r2' && config.accountId) {
+    let endpoint: string | undefined;
+    if (provider === 'r2' && 'accountId' in config && config.accountId) {
       endpoint = `https://${config.accountId}.r2.cloudflarestorage.com`;
     }
 
     const s3Client = new S3Client({
-      region: config.region || 'auto',
+      region: ('region' in config && config.region) || 'auto',
       endpoint,
       credentials: {
         accessKeyId: config.accessKeyId,
@@ -68,7 +68,7 @@ const saveJsonToCloud = async (
 
     const key = `userdesigns/${fileName}`;
 
-    publicObjectUrl(provider, config, key);
+    const resolvedUrl = publicObjectUrl(provider, config, key);
     await s3Client.send(
       new PutObjectCommand({
         Bucket: config.bucket,
@@ -78,11 +78,7 @@ const saveJsonToCloud = async (
       }),
     );
 
-    if (provider === 'r2') {
-      return publicObjectUrl('r2', config, key);
-    } else {
-      return `https://${config.bucket}.s3.${config.region}.amazonaws.com/${key}`;
-    }
+    return resolvedUrl;
   }
 
   return '';
@@ -92,24 +88,33 @@ const createUserDesign = async (
   payload: IUserDesign & { tempDesignId?: string },
 ) => {
   const { tempDesignId, pages, ...parsed } = createDesignFields.parse(payload);
-  const designData = { ...parsed, userId: payload.userId };
+  const designData: Record<string, unknown> = {
+    ...parsed,
+    userId: payload.userId,
+    isPdfUpload: Boolean(parsed.pdfUrl || parsed.isPdfUpload),
+  };
 
   if (pages && pages.length > 0) {
-    (designData as any).pageCount = pages.length;
-  } else if (payload.pageCount) {
-    (designData as any).pageCount = payload.pageCount;
+    designData.pageCount = pages.length;
+  } else if (designData.isPdfUpload && parsed.pageCount) {
+    designData.pageCount = parsed.pageCount;
   }
 
   const result = await UserDesign.create(designData);
 
   if (pages && pages.length > 0) {
-    const cloudUrl = await saveJsonToCloud(
-      result._id.toString(),
-      pages,
-      result.userId.toString(),
-    );
-    result.cloudJsonUrl = cloudUrl;
-    await result.save();
+    try {
+      const cloudUrl = await saveJsonToCloud(
+        result._id.toString(),
+        pages,
+        result.userId.toString(),
+      );
+      result.cloudJsonUrl = cloudUrl;
+      await result.save();
+    } catch (err) {
+      await UserDesign.findByIdAndDelete(result._id).catch(() => undefined);
+      throw err;
+    }
   }
 
   if (result && tempDesignId) {
@@ -133,6 +138,7 @@ const getUserDesigns = async (userId: string) => {
   })
     .select('-pages.canvasData')
     .sort({ createdAt: -1 })
+    .limit(500)
     .lean();
 
   const orderFilter = {
@@ -146,7 +152,7 @@ const getUserDesigns = async (userId: string) => {
   ];
   const orderedSet = new Set(orderedDesignIds.map(id => id.toString()));
 
-  const mappedResult = result.map((design: any) => ({
+  const mappedResult = result.map((design) => ({
     ...design,
     isOrdered: orderedSet.has(design._id.toString()),
   }));
@@ -206,20 +212,48 @@ const updateUserDesign = async (
     );
   }
 
-  payload = designFields.partial().parse(payload);
-  if (payload.pages && payload.pages.length > 0) {
+  const parsed: Partial<IUserDesign> = designFields.partial().parse(payload);
+  // Prevent client updates from forging page counts, PDF URLs, or stripping the PDF upload fee flag.
+  delete (parsed as Partial<IUserDesign>).pageCount;
+  delete (parsed as Partial<IUserDesign>).pdfUrl;
+  delete (parsed as Partial<IUserDesign>).isPdfUpload;
+
+  const previousCloudUrl = design.cloudJsonUrl;
+  if (parsed.pages && parsed.pages.length > 0) {
     const ownerUserId = design.userId ? design.userId.toString() : userId;
-    const cloudUrl = await saveJsonToCloud(id, payload.pages, ownerUserId);
-    payload.cloudJsonUrl = cloudUrl;
-    payload.pageCount = payload.pages.length;
-    payload.pages = [];
+    const cloudUrl = await saveJsonToCloud(id, parsed.pages, ownerUserId);
+    parsed.cloudJsonUrl = cloudUrl;
+    parsed.pageCount = parsed.pages.length;
+    parsed.pages = [];
   }
 
   const result = await UserDesign.findByIdAndUpdate(
     id,
-    { $set: payload },
+    { $set: parsed },
     { new: true, runValidators: true },
   );
+
+  if (
+    result &&
+    parsed.cloudJsonUrl &&
+    previousCloudUrl &&
+    previousCloudUrl !== parsed.cloudJsonUrl &&
+    previousCloudUrl.includes('/uploads/')
+  ) {
+    try {
+      const ownerUserId = design.userId ? design.userId.toString() : userId;
+      const oldPath = localDesignPath(previousCloudUrl, ownerUserId);
+      const stillShared = await UserDesign.exists({
+        cloudJsonUrl: previousCloudUrl,
+      });
+      if (oldPath && !stillShared && fs.existsSync(oldPath)) {
+        fs.unlinkSync(oldPath);
+      }
+    } catch (err) {
+      console.error('Failed to clean up superseded design file:', err);
+    }
+  }
+
   return result;
 };
 
@@ -282,6 +316,9 @@ const deleteUserDesign = async (id: string, userId: string, role?: string) => {
 };
 
 const duplicateUserDesign = async (id: string, userId: string) => {
+  if (!Types.ObjectId.isValid(id)) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, 'Invalid design ID');
+  }
   const design = await UserDesign.findOne({ _id: id, userId }).lean();
   if (!design) {
     throw new ApiError(StatusCodes.NOT_FOUND, 'Design not found');
@@ -290,10 +327,11 @@ const duplicateUserDesign = async (id: string, userId: string) => {
   const pages = design.cloudJsonUrl
     ? await readDesignJson(design.cloudJsonUrl, userId)
     : design.pages;
+  const baseTitle = (design.title || 'Untitled').trim().slice(0, 193);
   const parsed = designFields.parse({
     ...design,
     pages,
-    title: `${design.title || 'Untitled'} (Copy)`,
+    title: `${baseTitle} (Copy)`,
   });
   const newDesign = await createUserDesign({
     ...parsed,
@@ -310,9 +348,15 @@ export const UserDesignService = {
   deleteUserDesign,
   duplicateUserDesign,
   createOrderSnapshot: async (id: string, userId: string) => {
+    const source = await UserDesign.findOne({ _id: id, userId })
+      .select('title')
+      .lean();
     const copy = await duplicateUserDesign(id, userId);
     copy.isOrderSnapshot = true;
-    copy.title = copy.title.replace(/ \(Copy\)$/, '');
+    copy.title = (source?.title || copy.title.replace(/ \(Copy\)$/, '')).slice(
+      0,
+      200,
+    );
     await copy.save();
     return copy;
   },

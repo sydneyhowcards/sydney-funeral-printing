@@ -1,7 +1,9 @@
 import express from 'express';
 import { USER_ROLES } from '@sfp/shared-types';
 import auth from '../../middlewares/auth';
+import validateRequest from '../../middlewares/validateRequest';
 import { SettingsController } from './settings.controller';
+import { SettingsValidation } from './settings.validation';
 
 const router = express.Router();
 
@@ -25,6 +27,7 @@ router.get(
 router.patch(
   '/',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  validateRequest(SettingsValidation.updateSettingsZodSchema),
   SettingsController.updateSettings
 );
 

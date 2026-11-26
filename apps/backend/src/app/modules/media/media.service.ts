@@ -19,12 +19,6 @@ const uploadMedia = async (
   userId: string,
   role: string,
 ): Promise<IMedia> => {
-  const usage = await Media.aggregate([
-    { $match: { uploadedBy: userId } },
-    { $group: { _id: null, size: { $sum: '$size' } } },
-  ]);
-  if ((usage[0]?.size || 0) + file.size > 100 * 1024 * 1024)
-    throw new ApiError(413, 'Your media storage limit is 100 MB');
   const design =
     templateId && /^[a-f0-9]{24}$/.test(templateId)
       ? await UserDesign.findById(templateId)
@@ -36,15 +30,29 @@ const uploadMedia = async (
     throw new ApiError(403, 'Design access denied');
   const owner = design ? String(design.userId) : userId;
   const shared = ROLE_GROUPS.designers.some(value => value === role) && !design;
+
+  if (!administrator) {
+    const usage = await Media.aggregate([
+      { $match: { uploadedBy: owner } },
+      { $group: { _id: null, size: { $sum: '$size' } } },
+    ]);
+    if ((usage[0]?.size || 0) + file.size > 100 * 1024 * 1024)
+      throw new ApiError(413, 'Your media storage limit is 100 MB');
+  }
+
   const settings = await SettingsService.getSettings();
   const provider = settings?.activeStorageProvider || 'local';
+  const storedProvider =
+    provider === 'imgbb' && file.mimetype === 'application/pdf'
+      ? 'local'
+      : provider;
 
   let url = '';
 
-  if (provider === 'local' || (provider === 'imgbb' && file.mimetype === 'application/pdf')) {
+  if (storedProvider === 'local') {
     // File is already saved to 'uploads/' by multer (configured in route)
     url = `/uploads/${file.filename}`;
-  } else if (provider === 'imgbb') {
+  } else if (storedProvider === 'imgbb') {
     // ImgBB Upload
     const apiKey = settings?.imgbbConfig?.apiKey;
     if (!apiKey) throw new Error('ImgBB API key is not configured');
@@ -57,7 +65,7 @@ const uploadMedia = async (
       `https://api.imgbb.com/1/upload?key=${apiKey}`,
       {
         method: 'POST',
-        body: form as any,
+        body: form as unknown as NonNullable<Parameters<typeof fetch>[1]>['body'],
       },
     );
 
@@ -69,25 +77,25 @@ const uploadMedia = async (
 
     // Clean up local file
     fs.unlinkSync(file.path);
-  } else if (provider === 's3' || provider === 'r2') {
-    const config: any =
-      provider === 's3' ? settings?.s3Config : settings?.r2Config;
+  } else if (storedProvider === 's3' || storedProvider === 'r2') {
+    const config =
+      storedProvider === 's3' ? settings?.s3Config : settings?.r2Config;
     if (
       !config ||
       !config.accessKeyId ||
       !config.secretAccessKey ||
       !config.bucket
     ) {
-      throw new Error(`${provider} is not fully configured`);
+      throw new Error(`${storedProvider} is not fully configured`);
     }
 
-    let endpoint;
-    if (provider === 'r2' && config.accountId) {
+    let endpoint: string | undefined;
+    if (storedProvider === 'r2' && 'accountId' in config && config.accountId) {
       endpoint = `https://${config.accountId}.r2.cloudflarestorage.com`;
     }
 
     const s3Client = new S3Client({
-      region: config.region || 'auto', // R2 often uses 'auto' or 'us-east-1'
+      region: ('region' in config && config.region) || 'auto', // R2 often uses 'auto' or 'us-east-1'
       endpoint,
       credentials: {
         accessKeyId: config.accessKeyId,
@@ -98,7 +106,7 @@ const uploadMedia = async (
     const fileStream = fs.createReadStream(file.path);
     const key = `media/${file.filename}`;
 
-    publicObjectUrl(provider, config, key);
+    url = publicObjectUrl(storedProvider, config, key);
     await s3Client.send(
       new PutObjectCommand({
         Bucket: config.bucket,
@@ -109,13 +117,6 @@ const uploadMedia = async (
       }),
     );
 
-    if (provider === 'r2') {
-      // Need a public custom domain configured for R2 in reality, but this is a placeholder format
-      url = publicObjectUrl('r2', config, key);
-    } else {
-      url = `https://${config.bucket}.s3.${config.region}.amazonaws.com/${key}`;
-    }
-
     // Clean up local file
     fs.unlinkSync(file.path);
   }
@@ -125,7 +126,7 @@ const uploadMedia = async (
     filename: file.originalname,
     size: file.size,
     mimeType: file.mimetype,
-    provider,
+    provider: storedProvider,
     templateId,
     uploadedBy: owner,
     visibility: shared ? 'shared' : 'private',
@@ -197,13 +198,22 @@ const deleteMedia = async (id: string, userId: string, role: string) => {
     );
   }
 
-  if (media.provider === 'local') {
-    const filename = media.url.split('/').pop();
-    if (filename) {
-      const filePath = path.join(process.cwd(), 'uploads', filename);
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
+  if (media.provider === 'local' || media.url?.includes('/uploads/')) {
+    try {
+      const pathname = new URL(media.url, 'http://localhost').pathname;
+      const filename = path.basename(pathname);
+      if (filename && !filename.includes('..')) {
+        const uploadsRoot = path.resolve(process.cwd(), 'uploads');
+        const filePath = path.resolve(uploadsRoot, filename);
+        if (
+          filePath.startsWith(uploadsRoot + path.sep) &&
+          fs.existsSync(filePath)
+        ) {
+          fs.unlinkSync(filePath);
+        }
       }
+    } catch {
+      /* Ignore malformed media URLs during cleanup. */
     }
   }
   // Optional: Add delete logic for imgbb/s3/r2 here if needed

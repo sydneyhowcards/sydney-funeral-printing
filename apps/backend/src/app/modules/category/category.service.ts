@@ -4,24 +4,29 @@ import { Pricing } from './pricing.model';
 import ApiError from '../../../errors/ApiError';
 import { StatusCodes } from 'http-status-codes';
 
+type PricingInput = {
+  type?: string;
+  prices?: Record<string, unknown>;
+};
+
 const createCategoryIntoDB = async (payload: ICategory): Promise<ICategory> => {
-  const pricingPayload = payload.pricing;
-  
+  const pricingPayload = payload.pricing as unknown as PricingInput | undefined;
+
   // Create Category without nested pricing field first
-  const categoryData = { ...payload };
-  delete (categoryData as any).pricing;
-  
+  const categoryData = { ...(payload as unknown as Record<string, unknown>) };
+  delete categoryData.pricing;
+
   const categoryResult = await Category.create(categoryData);
 
   if (pricingPayload) {
     const pricingResult = await Pricing.create({
       categoryId: categoryResult.id,
-      type: (pricingPayload as any).type || 'table',
-      prices: (pricingPayload as any).prices || {},
+      type: pricingPayload.type || 'table',
+      prices: pricingPayload.prices || {},
     });
-    
+
     // Assign reference
-    categoryResult.pricing = pricingResult._id as any;
+    categoryResult.pricing = pricingResult._id as unknown as ICategory['pricing'];
     await categoryResult.save();
   }
 
@@ -46,33 +51,34 @@ const updateCategoryInDB = async (id: string, payload: Partial<ICategory>): Prom
     throw new ApiError(StatusCodes.NOT_FOUND, 'Category not found!');
   }
 
-  const pricingPayload = payload.pricing;
-  
+  const pricingPayload = payload.pricing as unknown as PricingInput | undefined;
+
   // Clean up payload to exclude pricing and immutable Mongoose/MongoDB fields
-  const categoryData = { ...payload };
-  delete (categoryData as any).pricing;
-  delete (categoryData as any)._id;
-  delete (categoryData as any).__v;
-  delete (categoryData as any).createdAt;
-  delete (categoryData as any).updatedAt;
+  const categoryData = { ...(payload as unknown as Record<string, unknown>) };
+  delete categoryData.pricing;
+  delete categoryData._id;
+  delete categoryData.__v;
+  delete categoryData.createdAt;
+  delete categoryData.updatedAt;
 
   const result = await Category.findOneAndUpdate({ id }, categoryData, {
     new: true,
+    runValidators: true,
   });
 
   if (pricingPayload && result) {
     const pricingResult = await Pricing.findOneAndUpdate(
       { categoryId: id },
       {
-        type: (pricingPayload as any).type || 'table',
-        prices: (pricingPayload as any).prices || {},
+        type: pricingPayload.type || 'table',
+        prices: pricingPayload.prices || {},
       },
       { upsert: true, new: true }
     );
-    
+
     // Ensure Category pricing reference is updated
     if (!result.pricing) {
-      result.pricing = pricingResult._id as any;
+      result.pricing = pricingResult._id as unknown as ICategory['pricing'];
       await result.save();
     }
   }

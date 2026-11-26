@@ -66,15 +66,18 @@ export function EditorProvider({ children }: { children: React.ReactNode }) {
 
   // Hydrate from sessionStorage on mount
   useEffect(() => {
-    const savedQuote = sessionStorage.getItem("sfp-quote");
-    if (savedQuote) {
-      try { setQuote(JSON.parse(savedQuote)); } catch (e) {}
-    }
-    const savedReviewMode = sessionStorage.getItem("sfp-review-mode");
-    if (savedReviewMode === "true") {
-      setIsReviewMode(true);
-    }
-  }, []);
+    const timer = setTimeout(() => {
+      const savedQuote = sessionStorage.getItem("sfp-quote");
+      if (savedQuote) {
+        try { setQuote(JSON.parse(savedQuote)); } catch {}
+      }
+      const savedReviewMode = sessionStorage.getItem("sfp-review-mode");
+      if (savedReviewMode === "true") {
+        setIsReviewMode(true);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [setQuote]);
 
   // Sync state to sessionStorage (only when it's explicitly set by user, don't wipe on mount)
   const isMountedRef = useRef(false);

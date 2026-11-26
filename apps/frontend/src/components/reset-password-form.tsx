@@ -31,12 +31,15 @@ export function ResetPasswordForm({
   const [error, setError] = useState("")
 
   useEffect(() => {
-    const savedToken = localStorage.getItem("sfp-reset-token")
-    if (savedToken) {
-      setToken(savedToken)
-    } else {
-      setError("No reset token found. Please try the forget password process again.")
-    }
+    const timer = setTimeout(() => {
+      const savedToken = localStorage.getItem("sfp-reset-token")
+      if (savedToken) {
+        setToken(savedToken)
+      } else {
+        setError("No reset token found. Please try the forget password process again.")
+      }
+    }, 0)
+    return () => clearTimeout(timer)
   }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {

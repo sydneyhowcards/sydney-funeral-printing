@@ -55,28 +55,53 @@ async function main() {
 |  Frontend (:5000):                                            |
 |   - Local:    http://localhost:5000                           |
 |   - Network:  http://${networkIp}:5000                         |
-|   - Online:   https://adnan5000.binarybards.online/           |
+|   - Site:     ${config.site_url}                              |
 |                                                               |
 |  Backend  (:${port}):                                         |
 |   - Local:    http://localhost:${port}                         |
 |   - Network:  http://${networkIp}:${port}                       |
-|   - Online:   https://adnan5001.binarybards.online/           |
 +---------------------------------------------------------------+
 `);
     });
 
     //socket
+    const socketCorsOrigins = Array.from(
+      new Set([
+        ...config.cors_origins,
+        config.site_url,
+        ...(!config.is_production
+          ? ['http://localhost:5000', 'http://127.0.0.1:5000']
+          : []),
+      ].filter(Boolean)),
+    );
     const io = new IOServer(server as HttpServer, {
       pingTimeout: 60000,
       cors: {
-        origin: '*',
+        origin: socketCorsOrigins,
+        credentials: true,
       },
     });
     socketHelper.socket(io);
     // @ts-expect-error: attach io to global
     global.io = io;
-  } catch (_error) {
-    console.error('Server startup error:', _error);
+
+    const shutdown = (signal: string) => {
+      console.log(`Received ${signal}, shutting down gracefully...`);
+      io.close();
+      if (server) {
+        server.close(() => {
+          mongoose.disconnect().finally(() => process.exit(0));
+        });
+      } else {
+        mongoose.disconnect().finally(() => process.exit(0));
+      }
+    };
+    process.once('SIGTERM', () => shutdown('SIGTERM'));
+    process.once('SIGINT', () => shutdown('SIGINT'));
+  } catch (error) {
+    console.error('Fatal server startup error:', error);
+    await mongoose.disconnect().catch(() => undefined);
+    process.exit(1);
   }
 
   //handle unhandleRejection

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, Sparkles, HelpCircle, FileText, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { useEditor } from "@/context/EditorContext";
 import { normalizeUploadUrl } from "@/lib/image-url";
+import { toast } from "react-hot-toast";
 
 interface CategoryInfo {
   id?: string;
@@ -43,11 +44,28 @@ function PricingContent() {
     pages: "",
     qty: ""
   });
-  const [price, setPrice] = useState<number | null>(null);
   const [displayImage, setDisplayImage] = useState("");
   const [imgError, setImgError] = useState(false);
 
   const isBooklet = info ? (info.id === "cat-001" || info.id === "cat-174" || info.title.toLowerCase().includes("booklet")) : false;
+
+  const price = useMemo(() => {
+    if (!info) return null;
+    if (selection.qty && (!isBooklet || selection.pages)) {
+      if (isBooklet) {
+        const outerPages = info.pricing[selection.pages];
+        const outerQty = info.pricing[selection.qty];
+        if (outerPages && typeof outerPages === "object") {
+          return Number(outerPages[selection.qty]) || 0;
+        } else if (outerQty && typeof outerQty === "object") {
+          return Number(outerQty[selection.pages]) || 0;
+        }
+      } else {
+        return Number(info.pricing[selection.qty]) || 0;
+      }
+    }
+    return null;
+  }, [selection, isBooklet, info]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -103,32 +121,10 @@ function PricingContent() {
         setInfo(categoryInfo);
         setDisplayImage(defaultImg);
         setSelection({ pages: "", qty: "" });
-        setPrice(null);
       };
       loadSingle();
     }
   }, [categories, typeParam]);
-
-  useEffect(() => {
-    if (!info) return;
-    if (selection.qty && (!isBooklet || selection.pages)) {
-      let calculatedPrice = 0;
-      if (isBooklet) {
-        const outerPages = info.pricing[selection.pages];
-        const outerQty = info.pricing[selection.qty];
-        if (outerPages && typeof outerPages === "object") {
-          calculatedPrice = Number(outerPages[selection.qty]) || 0;
-        } else if (outerQty && typeof outerQty === "object") {
-          calculatedPrice = Number(outerQty[selection.pages]) || 0;
-        }
-      } else {
-        calculatedPrice = Number(info.pricing[selection.qty]) || 0;
-      }
-      setPrice(calculatedPrice);
-    } else {
-      setPrice(null);
-    }
-  }, [selection, isBooklet, info]);
 
   if (!info) {
     return (
@@ -225,7 +221,10 @@ function PricingContent() {
                 <Label className="text-[#1C75BC] text-sm font-black uppercase tracking-widest ml-1">Number of pages</Label>
                 <div className="flex items-center gap-6">
                   <div className="flex-1">
-                    <Select onValueChange={(v) => setSelection(prev => ({...prev, pages: v}))}>
+                    <Select
+                      value={selection.pages}
+                      onValueChange={(v) => setSelection(prev => ({...prev, pages: v}))}
+                    >
                       <SelectTrigger className="w-full h-14 border-blue-100 bg-white shadow-sm rounded-2xl focus:ring-4 focus:ring-blue-100 text-[#1C75BC] font-bold text-lg transition-all">
                         <SelectValue placeholder="Select pages" />
                       </SelectTrigger>
@@ -247,7 +246,10 @@ function PricingContent() {
               <Label className="text-[#1C75BC] text-sm font-black uppercase tracking-widest ml-1">Quantity Required</Label>
               <div className="flex items-center gap-6">
                 <div className="flex-1">
-                  <Select onValueChange={(v) => setSelection(prev => ({...prev, qty: v}))}>
+                  <Select
+                    value={selection.qty}
+                    onValueChange={(v) => setSelection(prev => ({...prev, qty: v}))}
+                  >
                     <SelectTrigger className="w-full h-14 border-blue-100 bg-white shadow-sm rounded-2xl focus:ring-4 focus:ring-blue-100 text-[#1C75BC] font-bold text-lg transition-all">
                       <SelectValue placeholder="Select units" />
                     </SelectTrigger>
@@ -286,7 +288,7 @@ function PricingContent() {
                     
                     router.push(`/select-design?${query.toString()}`);
                   } else {
-                    alert("Please select all options to get a quote.");
+                    toast.error("Please select all options to get a quote.");
                   }
                 }}
                 className="w-full h-16 bg-gradient-to-r from-[#1C75BC] to-[#4A86E8] hover:from-[#155a8f] hover:to-[#3b6dc2] text-white rounded-2xl font-black text-xl uppercase tracking-[0.2em] shadow-xl shadow-blue-500/20 active:scale-95 transition-all"

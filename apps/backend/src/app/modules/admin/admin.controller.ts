@@ -17,7 +17,7 @@ const getAdmins = catchAsync(async (req: Request, res: Response) => {
 
 const createAdmin = catchAsync(
   async (req: Request, res: Response, _next: NextFunction) => {
-    const result = await AdminService.createAdminToDB(req.body);
+    const result = await AdminService.createAdminToDB(req.body, req.user);
 
     sendResponse(res, {
       success: true,
@@ -25,13 +25,13 @@ const createAdmin = catchAsync(
       message: 'Admin created successfully',
       data: result,
     });
-  }
+  },
 );
 
 const updateAdmin = catchAsync(
   async (req: Request, res: Response, _next: NextFunction) => {
     const { id } = req.params;
-    const result = await AdminService.updateAdminToDB(id, req.body);
+    const result = await AdminService.updateAdminToDB(id, req.body, req.user);
 
     sendResponse(res, {
       success: true,
@@ -39,13 +39,13 @@ const updateAdmin = catchAsync(
       message: 'Admin updated successfully',
       data: result,
     });
-  }
+  },
 );
 
 const deleteAdmin = catchAsync(
   async (req: Request, res: Response, _next: NextFunction) => {
     const { id } = req.params;
-    const result = await AdminService.deleteAdminFromDB(id);
+    const result = await AdminService.deleteAdminFromDB(id, req.user);
 
     sendResponse(res, {
       success: true,
@@ -53,7 +53,7 @@ const deleteAdmin = catchAsync(
       message: 'Admin deleted successfully',
       data: result,
     });
-  }
+  },
 );
 
 export const AdminController = {

@@ -1,12 +1,9 @@
 import { handleApiResponse } from './api-client';
 import { API_URL } from "./categories-store";
+import { getAuthToken } from "./auth-token";
 
 const getHeaders = () => {
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("sfp-admin-access-token") ||
-        localStorage.getItem("sfp-access-token")
-      : "";
+  const token = getAuthToken();
   return {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),

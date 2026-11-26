@@ -25,7 +25,18 @@ router
     fileUploadHandler(),
     (req: Request, res: Response, next: NextFunction) => {
       try {
-        const input = req.body.data ? JSON.parse(req.body.data) : req.body;
+        let input = req.body;
+        if (typeof req.body?.data === 'string') {
+          try {
+            input = JSON.parse(req.body.data);
+          } catch {
+            res.status(400).json({
+              success: false,
+              message: 'Invalid profile payload JSON',
+            });
+            return;
+          }
+        }
         req.body = UserValidation.updateUserZodSchema.parse(input);
         return UserController.updateProfile(req, res, next);
       } catch (error) {

@@ -41,8 +41,8 @@ const updateProfile = catchAsync(
     );
 
     const data = {
-      image,
       ...req.body,
+      ...(image ? { image } : {}),
     };
     const result = await UserService.updateProfileToDB(user, data);
 

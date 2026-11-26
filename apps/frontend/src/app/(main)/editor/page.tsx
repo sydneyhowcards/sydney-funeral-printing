@@ -37,8 +37,8 @@ function EditorContent() {
   // Load template design if designId is provided
   useEffect(() => {
     if (!designId && !userDesignId) {
-      setLoadingTemplate(false);
-      return;
+      const timer = setTimeout(() => setLoadingTemplate(false), 0);
+      return () => clearTimeout(timer);
     }
 
     let cancelled = false;

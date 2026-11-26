@@ -67,7 +67,7 @@ function GalleryImageCard({ item, onDelete, onCopyLink }: GalleryImageCardProps)
   const displayUrl = normalizeUploadUrl(item.url);
 
   const handleCopy = () => {
-    onCopyLink(item.url);
+    onCopyLink(displayUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

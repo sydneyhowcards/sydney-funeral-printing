@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { canAccessAdminPath } from "@sfp/shared-types"
 import { cn } from "@/lib/utils"
@@ -14,16 +15,11 @@ import {
 import { Input } from "@/components/ui/input"
 import { updateCurrentAdmin } from "@/lib/admins-store"
 import { getApiUrl } from "@/lib/api-url"
+import { decodeJwtPayload } from "@/lib/auth-token"
 import { useAuth } from "@/context/AuthContext"
 import { getSafeRedirectUrl } from "@/lib/auth-redirect"
 
-const parseJwt = (token: string) => {
-  try {
-    return JSON.parse(atob(token.split(".")[1]))
-  } catch (e) {
-    return null
-  }
-}
+const parseJwt = (token: string) => decodeJwtPayload<Record<string, any>>(token)
 
 export function AdminLoginForm({
   className,
@@ -140,9 +136,9 @@ export function AdminLoginForm({
         </Field>
         <Field>
           <FieldDescription className="text-center mt-4">
-            <a href="/" className="underline underline-offset-4 text-slate-500 hover:text-slate-900 font-bold transition-colors">
+            <Link href="/" className="underline underline-offset-4 text-slate-500 hover:text-slate-900 font-bold transition-colors">
               Return to Public Site
-            </a>
+            </Link>
           </FieldDescription>
         </Field>
       </FieldGroup>

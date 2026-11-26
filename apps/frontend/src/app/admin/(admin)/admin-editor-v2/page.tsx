@@ -7,6 +7,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { loadTemplate, saveTemplate, buildTemplateDesign, type TemplateDesign } from "@/lib/template-storage";
 import { getCategoryConfigAsync } from "@/lib/category-config";
 import { getUserDesign, updateUserDesign } from "@/lib/user-designs-api";
+import { uploadMedia } from "@/lib/media-client";
 import { toast } from "react-hot-toast";
 import {
   Dialog,
@@ -116,9 +117,9 @@ function EditorContent() {
   const initialCategoryId = searchParams.get("categoryId") || undefined;
 
   const [template, setTemplate] = useState<TemplateDesign | null>(null);
-  const draftId = useMemo(() => `template-${Date.now()}`, []);
+  const [draftId] = useState(() => `template-${Date.now()}`);
   const currentDesignId = designId || draftId;
-  const [loadingTemplate, setLoadingTemplate] = useState(!!designId);
+  const [loadingTemplate, setLoadingTemplate] = useState(!!(designId || userDesignId));
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [saving, setSaving] = useState(false);
@@ -307,13 +308,30 @@ function EditorContent() {
     if (saving) return;
     setSaving(true);
     try {
+      const normalizedPages = Array.isArray(pagesData) && customDimensions?.width && customDimensions?.height
+        ? pagesData.map((p: any) => ({ ...p, width: customDimensions.width, height: customDimensions.height }))
+        : pagesData;
+
+      let resolvedThumbnailUrl = thumbnailUrl;
+      if (userDesignId && resolvedThumbnailUrl?.startsWith("data:image/")) {
+        try {
+          const blob = await (await fetch(resolvedThumbnailUrl)).blob();
+          const thumbFile = new File([blob], `order-design-thumb-${Date.now()}.png`, { type: blob.type || "image/png" });
+          const uploaded = await uploadMedia(thumbFile, userDesignId);
+          if (uploaded?.url) resolvedThumbnailUrl = uploaded.url;
+        } catch (thumbErr) {
+          console.warn("Could not upload thumbnail image:", thumbErr);
+          resolvedThumbnailUrl = undefined;
+        }
+      }
+
       if (userDesignId) {
         await updateUserDesign(userDesignId, {
           title,
           category,
-          pages: pagesData,
+          pages: normalizedPages,
           bleed: bleed || 5,
-          thumbnailUrl,
+          ...(resolvedThumbnailUrl ? { thumbnailUrl: resolvedThumbnailUrl } : {}),
         });
         toast.success("Order design saved successfully!");
         const editingOrderId = typeof window !== "undefined" ? localStorage.getItem("admin_editing_order_id") : null;
@@ -334,9 +352,9 @@ function EditorContent() {
         category,
         categoryId: template?.categoryId || initialCategoryId,
         isPublic,
-        pages: pagesData,
+        pages: normalizedPages,
         bleedMm: bleed ?? 5,
-        thumbnailUrl
+        thumbnailUrl: resolvedThumbnailUrl
       });
 
       await saveTemplate(designData);
@@ -350,7 +368,7 @@ function EditorContent() {
       }
     } catch (err: any) {
       console.error("Failed to save template:", err);
-      alert(`Failed to save template. Error: ${err?.message || "Unknown"}`);
+      toast.error(`Failed to save template: ${err?.message || "Unknown error"}`);
     } finally {
       setSaving(false);
     }

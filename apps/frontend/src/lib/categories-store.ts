@@ -3,6 +3,7 @@ import { handleApiResponse } from './api-client';
 
 import { categoriesData } from "./categoriesData";
 import { ICategoryField, ICategoryBase } from "@sfp/shared-types";
+import { getAdminAuthToken } from "./auth-token";
 import { normalizeUploadUrl } from "./image-url";
 
 import { getApiUrl, API_URL } from "./api-url";
@@ -30,10 +31,10 @@ export const SLUG_TO_ID: Record<string, string> = {
 };
 
 const getAuthHeaders = () => {
-  const token = typeof window !== "undefined" ? (localStorage.getItem("sfp-admin-access-token") || localStorage.getItem("sfp-access-token")) : "";
+  const token = getAdminAuthToken();
   return {
     "Content-Type": "application/json",
-    Authorization: token ? `Bearer ${token}` : "",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 };
 

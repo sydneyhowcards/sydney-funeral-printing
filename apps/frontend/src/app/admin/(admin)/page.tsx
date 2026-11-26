@@ -1,35 +1,87 @@
-import { ChartAreaInteractive } from "@/components/admin-sidebar/chart-area-interactive";
-import { DataTable } from "@/components/admin-sidebar/data-table";
-import { SectionCards } from "@/components/admin-sidebar/section-cards";
+import Link from "next/link";
+import {
+  IconShoppingBag,
+  IconCategory,
+  IconLayoutGridAdd,
+  IconUsers,
+  IconFileText,
+  IconSettings,
+} from "@tabler/icons-react";
 
-import data from "./data.json";
+const DASHBOARD_LINKS = [
+  {
+    title: "Customer Orders",
+    description: "Inspect print orders, update fulfillment statuses, and edit order designs.",
+    href: "/admin/orders",
+    icon: IconShoppingBag,
+  },
+  {
+    title: "Product Categories",
+    description: "Configure products, print quantities, paper descriptions, and GST-inclusive pricing.",
+    href: "/admin/categories",
+    icon: IconCategory,
+  },
+  {
+    title: "Template Library",
+    description: "Create, organize, and publish memorial booklet, card, and bookmark templates.",
+    href: "/admin/add-design",
+    icon: IconLayoutGridAdd,
+  },
+  {
+    title: "Website Content",
+    description: "Edit public Using AI & Artwork Specifications guidance sections and images.",
+    href: "/admin/website-content",
+    icon: IconFileText,
+  },
+  {
+    title: "Admin Accounts",
+    description: "Manage administrator and designer roles and access statuses.",
+    href: "/admin/add-admin",
+    icon: IconUsers,
+  },
+  {
+    title: "Portal Settings",
+    description: "Update your administrator profile and password credentials.",
+    href: "/admin/settings",
+    icon: IconSettings,
+  },
+];
 
 export default function Page() {
   return (
-    <div className="@container/main flex flex-1 flex-col gap-2 relative">
-      {/* Under Development Overlay */}
-      <div className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none">
-        <div className="flex flex-col items-center gap-3 pointer-events-auto">
-          <div className="bg-amber-500/95 backdrop-blur-md text-white px-8 py-4 rounded-2xl shadow-2xl border border-amber-400/30 flex flex-col items-center gap-2">
-            <div className="flex items-center gap-2">
-              <svg className="w-6 h-6 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span className="text-lg font-bold tracking-wide uppercase">Under Development</span>
-            </div>
-            <p className="text-amber-100 text-sm font-medium">This section is currently being built</p>
-          </div>
-        </div>
+    <div className="flex-1 p-6 md:p-8 space-y-8 bg-[#E8F1F8] min-h-screen text-slate-800">
+      <div>
+        <h1 className="text-3xl font-black text-slate-900 tracking-tight uppercase">
+          Admin Overview
+        </h1>
+        <p className="text-slate-500 text-sm mt-2 font-medium">
+          Quick navigation across Sydney Funeral Printing management tools.
+        </p>
       </div>
 
-      {/* Blurred Dashboard Content */}
-      <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6 blur-[3px] select-none pointer-events-none opacity-60">
-        <SectionCards />
-        <div className="px-4 lg:px-6">
-          <ChartAreaInteractive />
-        </div>
-        <DataTable data={data} />
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {DASHBOARD_LINKS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="group bg-white rounded-3xl border border-slate-100 p-6 shadow-md hover:shadow-xl hover:-translate-y-0.5 transition-all flex flex-col gap-3"
+            >
+              <div className="w-11 h-11 rounded-2xl bg-[#1C75BC]/10 text-[#1C75BC] flex items-center justify-center group-hover:bg-[#1C75BC] group-hover:text-white transition-colors">
+                <Icon className="w-5 h-5" />
+              </div>
+              <h2 className="text-base font-black text-slate-900 uppercase tracking-tight">
+                {item.title}
+              </h2>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {item.description}
+              </p>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );
 }
+

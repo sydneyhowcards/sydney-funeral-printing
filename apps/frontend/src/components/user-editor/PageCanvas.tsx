@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import * as fabric from "fabric";
 import { ensureFontLoaded, preloadDesignFonts } from "@/lib/font-loader";
 import { applyImageBorderRender } from "@/lib/editor-canvas";
+import { normalizeCanvasUrls, normalizeUploadUrl } from "@/lib/image-url";
 
 interface PageCanvasProps {
   page: any;
@@ -146,7 +147,9 @@ export function PageCanvas({
 
     // Load canvas data if available
     // Store canvasData in a local variable so it's not affected by React re-renders
-    const canvasDataToLoad = page.canvasData;
+    const canvasDataToLoad = page.canvasData
+      ? normalizeCanvasUrls(page.canvasData)
+      : null;
     if (canvasDataToLoad) {
       loadedFromCanvasDataRef.current = true;
 
@@ -346,8 +349,12 @@ export function PageCanvas({
       // Store timer ref for cleanup
       (canvas as any).__loadTimer = loadTimer;
     } else {
-      isReadyRef.current = true;
-      setCanvasLoading(false);
+      setTimeout(() => {
+        if (!disposed) {
+          isReadyRef.current = true;
+          setCanvasLoading(false);
+        }
+      }, 0);
     }
 
     // Handle object selection
@@ -530,7 +537,7 @@ export function PageCanvas({
     if (!fabricCanvasRef.current) return;
 
     const canvas = fabricCanvasRef.current;
-    if (page.canvasData) loadedFromCanvasDataRef.current = true;
+    loadedFromCanvasDataRef.current = Boolean(page.canvasData);
 
     // CRITICAL: If page.elements is defined, it is our source of truth for what SHOULD exist.
     if (!page.elements) return;
@@ -544,7 +551,12 @@ export function PageCanvas({
       const currentObjects = canvas.getObjects();
 
       const orderedIds = page.elements.map((element: { id: string }) => element.id);
-      const orderedObjects = [...currentObjects].sort((a, b) => orderedIds.indexOf((a as typeof a & { id: string }).id) - orderedIds.indexOf((b as typeof b & { id: string }).id));
+      const orderOf = (obj: fabric.FabricObject) => {
+        const id = (obj as typeof obj & { id?: string }).id;
+        const idx = id ? orderedIds.indexOf(id) : -1;
+        return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+      };
+      const orderedObjects = [...currentObjects].sort((a, b) => orderOf(a) - orderOf(b));
       orderedObjects.forEach((object, index) => canvas.moveObjectTo(object, index));
       // Collect ALL valid IDs from page.elements, including any nested IDs if they were expanded
       const elementIds = new Set(
@@ -750,11 +762,12 @@ export function PageCanvas({
               (imageObj as any).src;
 
             // Use a more robust check for data URLs or just check if it's a different string
-            if (el.url && currentSrc !== el.url) {
+            const normalizedElUrl = normalizeUploadUrl(el.url);
+            if (normalizedElUrl && currentSrc !== normalizedElUrl) {
               console.log("Updating image source for", el.id);
               try {
                 // In Fabric 7, we can use fabric.util.loadImage
-                const imgElement = await fabric.util.loadImage(el.url, {
+                const imgElement = await fabric.util.loadImage(normalizedElUrl, {
                   crossOrigin: "anonymous",
                 });
                 
@@ -854,9 +867,10 @@ export function PageCanvas({
             imageObj.setCoords();
             needsRender = true;
           } else if (el.type === "shape") {
-            if (el.isPattern && el.patternSource) {
+            const patternSrc = normalizeUploadUrl(el.patternSource);
+            if (el.isPattern && patternSrc) {
               // Try to load the pattern image
-              fabric.util.loadImage(el.patternSource, { crossOrigin: "anonymous" }).then((imgElement) => {
+              fabric.util.loadImage(patternSrc, { crossOrigin: "anonymous" }).then((imgElement) => {
                 if (aborted || !fabricCanvasRef.current) return;
                 
                 const iw = imgElement.width || (imgElement as any).naturalWidth || 1;
@@ -942,9 +956,10 @@ export function PageCanvas({
             canvas.add(textObj);
             needsRender = true;
           } else if (el.type === "image" || el.type === "Image") {
-            if (el.url) {
+            const normalizedElUrl = normalizeUploadUrl(el.url);
+            if (normalizedElUrl) {
               try {
-                const imgElement = await fabric.util.loadImage(el.url, {
+                const imgElement = await fabric.util.loadImage(normalizedElUrl, {
                   crossOrigin: "anonymous",
                 });
                 
@@ -1027,7 +1042,9 @@ export function PageCanvas({
             canvas.add(shape);
             
             if (el.isPattern && el.patternSource) {
-              fabric.util.loadImage(el.patternSource, { crossOrigin: "anonymous" }).then((imgElement) => {
+              const normalizedPatternSrc = normalizeUploadUrl(el.patternSource);
+              if (normalizedPatternSrc) {
+              fabric.util.loadImage(normalizedPatternSrc, { crossOrigin: "anonymous" }).then((imgElement) => {
                 if (aborted || !fabricCanvasRef.current) return;
                 
                 const iw = imgElement.width || (imgElement as any).naturalWidth || 1;
@@ -1061,6 +1078,7 @@ export function PageCanvas({
               }).catch(err => {
                 console.error("Error loading pattern image:", err);
               });
+              }
             }
             
             needsRender = true;
@@ -1079,7 +1097,7 @@ export function PageCanvas({
     return () => {
       aborted = true;
     };
-  }, [page.elements, page.id]);
+  }, [page.elements, page.id, bleedPt]);
 
   // Synchronize selection state when element is deselected externally
   useEffect(() => {

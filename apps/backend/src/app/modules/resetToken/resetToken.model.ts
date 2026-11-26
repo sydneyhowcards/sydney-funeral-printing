@@ -14,6 +14,7 @@ const resetTokenSchema = new Schema<IResetToken, ResetTokenModel>(
     expireAt: {
       type: Date,
       required: true,
+      expires: 0,
     },
   },
   { timestamps: true }

@@ -29,19 +29,9 @@ const createUserToDB = async (
     throw new ApiError(StatusCodes.BAD_REQUEST, 'Failed to create user');
   }
 
-  //send email
+  //save OTP before dispatching email so concurrent verification works immediately
   const otp = generateOTP();
   debug('user.register.otp_created', { email: createUser.email });
-  const values = {
-    name: createUser.name,
-    otp: otp,
-    email: createUser.email!,
-  };
-  const createAccountTemplate = emailTemplate.createAccount(values);
-  emailHelper.sendEmail(createAccountTemplate);
-  debug('user.register.email_send_attempt', { email: createUser.email });
-
-  //save to DB
   const authentication = {
     attempts: 0,
     oneTimeCode: otp,
@@ -52,6 +42,15 @@ const createUserToDB = async (
     { $set: { authentication } },
   );
   debug('user.register.otp_saved', { email: createUser.email });
+
+  const values = {
+    name: createUser.name,
+    otp: otp,
+    email: createUser.email!,
+  };
+  const createAccountTemplate = emailTemplate.createAccount(values);
+  await emailHelper.sendEmail(createAccountTemplate);
+  debug('user.register.email_send_attempt', { email: createUser.email });
 
   return createUser;
 };
@@ -89,14 +88,24 @@ const updateProfileToDB = async (
 
   if (
     editable.image &&
-    !new RegExp(`^/image/${id}-[0-9]+-[0-9]+\\.(png|jpg)$`).test(editable.image)
+    !new RegExp(`^(/uploads)?/image/${id}-[0-9]+-[a-zA-Z0-9]+\\.(png|jpe?g|webp)$`).test(editable.image)
   ) {
     throw new ApiError(400, 'Use a profile image upload');
   }
 
+  const { shippingAddress, ...restEditable } = editable;
+  const setFields: Record<string, unknown> = { ...restEditable };
+  if (shippingAddress && typeof shippingAddress === 'object') {
+    for (const [key, val] of Object.entries(shippingAddress)) {
+      if (val !== undefined) {
+        setFields[`shippingAddress.${key}`] = val;
+      }
+    }
+  }
+
   const updateDoc = await User.findOneAndUpdate(
     { _id: id },
-    { $set: editable },
+    { $set: setFields },
     {
       runValidators: true,
       new: true,

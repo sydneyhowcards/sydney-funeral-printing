@@ -7,7 +7,11 @@ const createVerifyEmailZodSchema = z.object({
       .trim()
       .email()
       .toLowerCase(),
-    oneTimeCode: z.number({ required_error: 'One time code is required' }),
+    oneTimeCode: z.coerce
+      .number({ required_error: 'One time code is required' })
+      .int()
+      .min(1000, 'Please enter the 4-digit OTP')
+      .max(9999, 'Please enter the 4-digit OTP'),
   }),
 });
 

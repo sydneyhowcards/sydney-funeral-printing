@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/context/AuthContext"
 import { buildAuthUrl, getSafeRedirectUrl } from "@/lib/auth-redirect"
+import { decodeJwtPayload } from "@/lib/auth-token"
 
 export function OtpForm({
   className,
@@ -33,12 +34,15 @@ export function OtpForm({
   const safeRedirect = getSafeRedirectUrl(redirectParam, "/")
 
   useEffect(() => {
-    const savedEmail = localStorage.getItem("sfp-verification-email")
-    if (savedEmail) {
-      setEmail(savedEmail)
-    } else {
-      setError("No email found. Please try again.")
-    }
+    const timer = setTimeout(() => {
+      const savedEmail = localStorage.getItem("sfp-verification-email")
+      if (savedEmail) {
+        setEmail(savedEmail)
+      } else {
+        setError("No email found. Please try again.")
+      }
+    }, 0)
+    return () => clearTimeout(timer)
   }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -50,13 +54,19 @@ export function OtpForm({
       return
     }
 
+    const trimmedOtp = otp.trim()
+    if (!/^\d{4}$/.test(trimmedOtp)) {
+      setError("Please enter the 4-digit OTP.")
+      return
+    }
+
     setLoading(true)
 
     try {
       const res = await fetch(`${getApiUrl()}/auth/verify-email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, oneTimeCode: Number(otp) }),
+        body: JSON.stringify({ email, oneTimeCode: trimmedOtp }),
       })
       const data = await res.json()
 
@@ -75,15 +85,11 @@ export function OtpForm({
           const accessToken = data.data?.accessToken
           const refreshToken = data.data?.refreshToken
           if (accessToken) {
-            try {
-              const decoded = JSON.parse(atob(accessToken.split(".")[1]))
-              if (decoded?.role === "USER") {
-                login(accessToken, refreshToken)
-                router.replace(safeRedirect)
-                return
-              }
-            } catch {
-              // Fall back to login route below if token is malformed
+            const decoded = decodeJwtPayload<{ role?: string }>(accessToken)
+            if (decoded?.role === "USER") {
+              login(accessToken, refreshToken)
+              router.replace(safeRedirect)
+              return
             }
           }
           router.push(buildAuthUrl("/login", redirectParam))

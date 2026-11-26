@@ -18,3 +18,5 @@ packages/*/.turbo
 # Workspace-local validation tools
 .tools/
 .review-build/
+*_output.txt
+lint_errors.txt

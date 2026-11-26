@@ -126,6 +126,9 @@ jobs:
   deploy:
     needs: [prepare, build-backend, build-frontend]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v4
 
@@ -236,30 +239,102 @@ jobs:
             TARGET_DOMAIN="${{ steps.env.outputs.DOMAIN }}"
             if [ -n "$TARGET_DOMAIN" ]; then
               echo "==> Configuring Nginx for domain: ${TARGET_DOMAIN}"
+              mkdir -p /var/www/html/.well-known/acme-challenge
               sed -i "s/example.com/${TARGET_DOMAIN}/g" /srv/sfp/deploy/nginx/sfp.conf
 
-              # Issue Let's Encrypt SSL certificate if not already present
-              if [ ! -f "/etc/letsencrypt/live/${TARGET_DOMAIN}/fullchain.pem" ]; then
-                echo "==> Obtaining Let's Encrypt SSL Certificate for ${TARGET_DOMAIN}..."
-                systemctl stop nginx || true
-                if ! certbot certonly --standalone -d "${TARGET_DOMAIN}" --non-interactive --agree-tos --register-unsafely-without-email; then
-                  echo "ERROR: Let's Encrypt failed to issue SSL certificate for ${TARGET_DOMAIN}."
+              CERT_DOMAINS=(-d "${TARGET_DOMAIN}")
+              WWW_DOMAIN=""
+              if [[ "${TARGET_DOMAIN}" != www.* ]]; then
+                VPS_IPS="$(hostname -I 2>/dev/null || true)"
+                WWW_IP="$(getent ahostsv4 "www.${TARGET_DOMAIN}" 2>/dev/null | awk '{print $1; exit}' || true)"
+                if [ -n "$WWW_IP" ] && { [ "$WWW_IP" = "${{ steps.env.outputs.VPS_HOST }}" ] || [[ " $VPS_IPS " == *" $WWW_IP "* ]]; }; then
+                  WWW_DOMAIN="www.${TARGET_DOMAIN}"
+                  CERT_DOMAINS+=(-d "${WWW_DOMAIN}")
+                fi
+              fi
+
+              CERT_PATH="/etc/letsencrypt/live/${TARGET_DOMAIN}/fullchain.pem"
+              NEEDS_CERT=false
+              if [ ! -f "$CERT_PATH" ]; then
+                NEEDS_CERT=true
+              elif [ -n "$WWW_DOMAIN" ] && ! openssl x509 -in "$CERT_PATH" -noout -ext subjectAltName 2>/dev/null | grep -q "DNS:${WWW_DOMAIN}"; then
+                NEEDS_CERT=true
+              fi
+
+              if [ "$NEEDS_CERT" = true ]; then
+                echo "==> Obtaining Let's Encrypt SSL Certificate (${CERT_DOMAINS[*]})..."
+                # Serve ACME HTTP challenge via Nginx first so webroot mode works with zero downtime
+                # and future certbot renew runs succeed while Nginx owns port 80.
+                cat > /etc/nginx/sites-available/sfp-acme.conf <<EOF_ACME
+            server {
+                listen 80;
+                listen [::]:80;
+                server_name ${TARGET_DOMAIN} ${WWW_DOMAIN};
+                location /.well-known/acme-challenge/ {
+                    root /var/www/html;
+                    allow all;
+                }
+                location / {
+                    return 404;
+                }
+            }
+            EOF_ACME
+                ln -sf /etc/nginx/sites-available/sfp-acme.conf /etc/nginx/sites-enabled/sfp.conf
+                rm -f /etc/nginx/sites-enabled/default
+                if systemctl is-active --quiet nginx && nginx -t; then
+                  systemctl reload nginx
+                  CERTBOT_MODE=(--webroot -w /var/www/html)
+                else
+                  systemctl stop nginx || true
+                  CERTBOT_MODE=(--standalone)
+                fi
+                if ! certbot certonly "${CERTBOT_MODE[@]}" "${CERT_DOMAINS[@]}" --expand --non-interactive --agree-tos --register-unsafely-without-email; then
+                  echo "ERROR: Let's Encrypt failed to issue SSL certificate for ${CERT_DOMAINS[*]}."
                   echo "Check that only the VPS IP (${{ steps.env.outputs.VPS_HOST }}) is in your DNS A records."
                   systemctl start nginx || true
                   exit 1
                 fi
-                systemctl start nginx || true
               fi
 
               cp /srv/sfp/deploy/nginx/sfp.conf /etc/nginx/sites-available/sfp.conf
+              if [ -n "$WWW_DOMAIN" ]; then
+                cat >> /etc/nginx/sites-available/sfp.conf <<EOF_WWW
+
+            server {
+                listen 80;
+                listen [::]:80;
+                server_name ${WWW_DOMAIN};
+                location /.well-known/acme-challenge/ {
+                    root /var/www/html;
+                    allow all;
+                }
+                location / {
+                    return 301 https://${TARGET_DOMAIN}\$request_uri;
+                }
+            }
+
+            server {
+                listen 443 ssl;
+                listen [::]:443 ssl;
+                server_name ${WWW_DOMAIN};
+                ssl_certificate     /etc/letsencrypt/live/${TARGET_DOMAIN}/fullchain.pem;
+                ssl_certificate_key /etc/letsencrypt/live/${TARGET_DOMAIN}/privkey.pem;
+                ssl_protocols       TLSv1.2 TLSv1.3;
+                ssl_ciphers         HIGH:!aNULL:!MD5;
+                ssl_prefer_server_ciphers on;
+                return 301 https://${TARGET_DOMAIN}\$request_uri;
+            }
+            EOF_WWW
+              fi
+              rm -f /etc/nginx/sites-available/sfp-acme.conf
               ln -sf /etc/nginx/sites-available/sfp.conf /etc/nginx/sites-enabled/sfp.conf
               rm -f /etc/nginx/sites-enabled/default
-              nginx -t && systemctl reload nginx || systemctl restart nginx
+              nginx -t && (systemctl reload nginx || systemctl restart nginx)
             fi
 
             # ── 5. Run the deployment release script ─────────────────────────────────
             install -m 0755 deploy/scripts/deploy.sh ./deploy.sh
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin || true
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             PUBLIC_SITE_URL="${{ steps.env.outputs.NEXT_PUBLIC_SITE_URL }}" ./deploy.sh "${{ needs.prepare.outputs.tag }}"
 
       - name: Verify public endpoint

@@ -40,8 +40,8 @@ const loginUser = catchAsync(async (req: Request, res: Response) => {
 const refreshToken = catchAsync(async (req: Request, res: Response) => {
   const authHeader = req.headers.authorization;
   const tokenFromHeader =
-    authHeader && authHeader.startsWith('Bearer')
-      ? authHeader.split(' ')[1]
+    authHeader && authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
       : undefined;
   const token = (req.body?.refreshToken as string) || tokenFromHeader || '';
   debug('auth.refresh.request', { hasToken: !!token });
@@ -70,9 +70,12 @@ const forgetPassword = catchAsync(async (req: Request, res: Response) => {
 });
 
 const resetPassword = catchAsync(async (req: Request, res: Response) => {
-  const token = req.headers.authorization;
+  const rawAuth = req.headers.authorization || '';
+  const token = rawAuth.startsWith('Bearer ')
+    ? rawAuth.slice(7).trim()
+    : rawAuth.trim();
   const { ...resetData } = req.body;
-  const result = await AuthService.resetPasswordToDB(token!, resetData);
+  const result = await AuthService.resetPasswordToDB(token, resetData);
 
   sendResponse(res, {
     success: true,

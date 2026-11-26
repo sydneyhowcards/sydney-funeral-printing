@@ -19,7 +19,11 @@ MONGO_PASS="$(grep '^MONGO_INITDB_ROOT_PASSWORD=' "${APP_DIR}/.env" | cut -d '='
 MONGO_USER="$(grep '^MONGO_INITDB_ROOT_USERNAME=' "${APP_DIR}/.env" | cut -d '=' -f2- || echo 'sfp_admin')"
 MONGO_DB="$(grep '^MONGO_INITDB_DATABASE=' "${APP_DIR}/.env" | cut -d '=' -f2- || echo 'sfp_prod')"
 
-ATLAS_URI="mongodb://SydneyFuneralPrinting:dzEJBpG45VvN9rGP@ac-ogn1vh4-shard-00-00.p1iossz.mongodb.net:27017,ac-ogn1vh4-shard-00-01.p1iossz.mongodb.net:27017,ac-ogn1vh4-shard-00-02.p1iossz.mongodb.net:27017/test?ssl=true&replicaSet=atlas-fvhpxb-shard-0&authSource=admin&appName=sydney-funeral-printing"
+ATLAS_URI="${ATLAS_URI:-}"
+if [[ -z "$ATLAS_URI" ]]; then
+  echo "Error: Set ATLAS_URI in your shell environment before running this migration." >&2
+  exit 1
+fi
 
 echo "==> 1. Exporting data from MongoDB Atlas (db: test)..."
 docker exec sfp-mongodb mongodump --uri="$ATLAS_URI" --db=test --archive=/tmp/atlas_dump.gz --gzip

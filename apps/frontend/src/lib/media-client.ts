@@ -1,5 +1,6 @@
 import { handleApiResponse } from './api-client';
 import { API_URL } from "./categories-store"; // Reusing API_URL constant
+import { getAuthToken } from "./auth-token";
 
 export interface Media {
   _id: string;
@@ -51,11 +52,7 @@ export interface StorageSettings {
  * user-designs-api.ts.
  */
 const getAuthHeader = (): Record<string, string> => {
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("sfp-admin-access-token") ||
-        localStorage.getItem("sfp-access-token")
-      : null;
+  const token = getAuthToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 

@@ -53,7 +53,7 @@ const createCheckoutSession = catchAsync(
 
 const handleWebhook = catchAsync(async (req: Request, res: Response) => {
   const sig = req.headers['stripe-signature'] as string;
-  const rawBody = (req as any).rawBody;
+  const rawBody = (req as Request & { rawBody: Buffer }).rawBody;
 
   const result = await OrderService.handleWebhook(sig, rawBody);
 

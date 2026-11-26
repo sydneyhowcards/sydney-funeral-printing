@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { Types } from 'mongoose';
 import { z } from 'zod';
 import { StatusCodes } from 'http-status-codes';
 import { CustomFont } from './customFont.model';
@@ -67,7 +68,7 @@ CustomFontRoutes.post(
     const newFont = await CustomFont.create({
       name: trimmedName,
       category,
-      addedBy: (req as any).user?.id || (req as any).user?.userId,
+      addedBy: req.user?.id || req.user?.userId,
     });
 
     res.status(StatusCodes.CREATED).json({
@@ -85,7 +86,9 @@ CustomFontRoutes.delete(
   catchAsync(async (req, res) => {
     const { id } = req.params;
 
-    const deleted = await CustomFont.findByIdAndDelete(id).lean();
+    const deleted = Types.ObjectId.isValid(id)
+      ? await CustomFont.findByIdAndDelete(id).lean()
+      : null;
     if (!deleted) {
       // Also allow deleting by font name if id was passed as name
       const deletedByName = await CustomFont.findOneAndDelete({ name: id }).lean();

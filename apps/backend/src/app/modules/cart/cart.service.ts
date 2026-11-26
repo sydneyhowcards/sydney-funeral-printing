@@ -45,7 +45,7 @@ const quoteSavedDesign = async (design: IUserDesign, quantity: number) => {
       'Page count does not match the selected print product',
     );
   const quantities = category.fields?.find(
-    field => field.key === 'quantity',
+    field => field.key === 'quantity' || field.key === 'qty',
   )?.values;
   let totalCents = priceInCents(
     pricing.prices as unknown as Record<string, unknown>,
@@ -53,7 +53,7 @@ const quoteSavedDesign = async (design: IUserDesign, quantity: number) => {
     pageCount,
     quantities,
   );
-  if (design.isPdfUpload) {
+  if (design.isPdfUpload || design.pdfUrl) {
     totalCents += 3000; // Flat $30 AUD fee for uploaded PDF designs
   }
   return { design, totalCents, price: totalCents / 100 / quantity };
@@ -77,18 +77,28 @@ const getCartItems = async (userId: string) => {
     .populate({ path: 'designId', match: { userId } })
     .sort({ createdAt: -1 });
   const owned = items.filter(item => item.designId);
+  const available = [];
   for (const item of owned) {
-    const { price } = await quoteDesign(
-      String((item.designId as unknown as { _id: Types.ObjectId })._id),
-      userId,
-      item.quantity,
-    );
-    item.price = price;
-    await CartItem.updateOne({ _id: item._id, userId }, { $set: { price } });
+    try {
+      const { price } = await quoteDesign(
+        String((item.designId as unknown as { _id: Types.ObjectId })._id),
+        userId,
+        item.quantity,
+      );
+      item.price = price;
+      await CartItem.updateOne({ _id: item._id, userId }, { $set: { price } });
+      available.push(item);
+    } catch {
+      // Keep other cart items accessible even if one item references a modified/deleted product.
+      available.push(item);
+    }
   }
-  return owned;
+  return available;
 };
 const removeCartItem = async (id: string, userId: string) => {
+  if (!Types.ObjectId.isValid(id)) {
+    throw new ApiError(400, 'Invalid cart item ID');
+  }
   const result = await CartItem.findOneAndDelete({ _id: id, userId });
   if (!result) throw new ApiError(404, 'Cart item not found');
   return result;
@@ -98,6 +108,9 @@ const updateCartItemQuantity = async (
   userId: string,
   quantity: number,
 ) => {
+  if (!Types.ObjectId.isValid(id)) {
+    throw new ApiError(400, 'Invalid cart item ID');
+  }
   const item = await CartItem.findOne({ _id: id, userId });
   if (!item) throw new ApiError(404, 'Cart item not found');
   const { price } = await quoteDesign(String(item.designId), userId, quantity);

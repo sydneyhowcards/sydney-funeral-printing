@@ -1,8 +1,8 @@
 import { Types } from 'mongoose';
 
-export interface ICartItem {
+export type ICartItem = {
   userId: Types.ObjectId;
   designId: Types.ObjectId; // References UserDesign
   quantity: number;
   price: number;
-}
+};

@@ -43,6 +43,17 @@ const hostnameOf = urlString => {
 const isLoopbackHttp = urlString =>
   /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(urlString);
 
+const isReplacedTestDomain = (urlString, activeDomain) => {
+  const host = hostnameOf(urlString).toLowerCase();
+  const target = String(activeDomain || '').toLowerCase();
+  return Boolean(
+    host &&
+    target &&
+    !target.startsWith('test.') &&
+    host === `test.${target}`,
+  );
+};
+
 const extractLocalMongoPassword = databaseUrl => {
   try {
     const url = new URL(databaseUrl);
@@ -204,22 +215,49 @@ export const buildDeployEnv = (rawText, fallbacks = {}) => {
   out.set('NEXT_PUBLIC_API_URL', apiUrl);
   if (domain) out.set('DOMAIN', domain);
 
-  const socialFrontend = out.get('SOCIAL_FRONTEND_ORIGIN') || '';
+  const rawSocialFrontend = stripTrailingSlash(
+    out.get('SOCIAL_FRONTEND_ORIGIN') || '',
+  );
   if (
     siteUrl &&
-    (!socialFrontend ||
-      (siteUrl.startsWith('https://') && isLoopbackHttp(socialFrontend)))
+    (!rawSocialFrontend ||
+      (siteUrl.startsWith('https://') && isLoopbackHttp(rawSocialFrontend)) ||
+      isReplacedTestDomain(rawSocialFrontend, domain))
   ) {
     out.set('SOCIAL_FRONTEND_ORIGIN', siteUrl);
+  } else if (rawSocialFrontend) {
+    out.set('SOCIAL_FRONTEND_ORIGIN', rawSocialFrontend);
   }
 
-  const socialCallback = out.get('SOCIAL_CALLBACK_BASE_URL') || '';
+  const rawSocialCallback = stripTrailingSlash(
+    out.get('SOCIAL_CALLBACK_BASE_URL') || '',
+  );
   if (
     apiUrl &&
-    (!socialCallback ||
-      (apiUrl.startsWith('https://') && isLoopbackHttp(socialCallback)))
+    (!rawSocialCallback ||
+      (apiUrl.startsWith('https://') && isLoopbackHttp(rawSocialCallback)) ||
+      isReplacedTestDomain(rawSocialCallback, domain))
   ) {
     out.set('SOCIAL_CALLBACK_BASE_URL', apiUrl);
+  } else if (rawSocialCallback) {
+    out.set('SOCIAL_CALLBACK_BASE_URL', rawSocialCallback);
+  }
+
+  const rawCorsOrigins = (out.get('CORS_ORIGINS') || '')
+    .split(',')
+    .map(origin => stripTrailingSlash(origin.trim()))
+    .filter(Boolean);
+  if (rawCorsOrigins.length > 0 && domain && !domain.startsWith('test.')) {
+    const cleanedCors = Array.from(
+      new Set(
+        rawCorsOrigins.map(origin =>
+          isReplacedTestDomain(origin, domain) ? siteUrl : origin,
+        ),
+      ),
+    );
+    out.set('CORS_ORIGINS', cleanedCors.join(','));
+  } else if (rawCorsOrigins.length === 0 && siteUrl) {
+    out.set('CORS_ORIGINS', siteUrl);
   }
 
   const missing = REQUIRED_PRODUCTION_KEYS.filter(key => !out.get(key));

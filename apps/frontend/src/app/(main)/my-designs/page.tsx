@@ -12,7 +12,9 @@ import { Button } from "@/components/ui/button";
 import { toast } from "react-hot-toast";
 import NextImage from "next/image";
 import { fetchCategories, fetchSingleCategory } from "@/lib/categories-store";
+import { clearAuthSession } from "@/lib/auth-token";
 import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
+import { normalizeUploadUrl } from "@/lib/image-url";
 
 export default function MyDesignsPage() {
   return (
@@ -35,16 +37,6 @@ function MyDesignsContent() {
     category?: string;
     pageCount?: number;
   } | null>(null);
-
-  useEffect(() => {
-    if (!isAuthLoading && !user) {
-      router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
-      return;
-    }
-    if (user) {
-      Promise.all([fetchDesigns(), loadCategories(), loadCart()]);
-    }
-  }, [user, isAuthLoading, router]);
 
   const loadCategories = async () => {
     try {
@@ -78,7 +70,7 @@ function MyDesignsContent() {
     } catch (e: any) {
       if (e?.message === "Session Expired" || e?.message === "jwt expired" || e?.message?.includes("not authorized")) {
         toast.error("Session expired. Please log in again.");
-        localStorage.removeItem("sfp-access-token");
+        clearAuthSession("customer");
         router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       } else {
         console.warn("Failed to load your designs:", e.message);
@@ -88,6 +80,19 @@ function MyDesignsContent() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!isAuthLoading && !user) {
+      router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
+      return;
+    }
+    if (user) {
+      const timer = setTimeout(() => {
+        Promise.all([fetchDesigns(), loadCategories(), loadCart()]);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [user, isAuthLoading, router]);
 
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this design?")) return;
@@ -116,28 +121,53 @@ function MyDesignsContent() {
     try {
       let price = 0;
       const qty = 100;
-      
-      // Import categoriesData to find the correct pricing
-      const { categoriesData } = await import("@/lib/categoriesData");
-      
-      // Find category by ID or name
-      const catData = categoriesData.find(c => c.id === design.categoryId) || 
-                      categoriesData.find(c => c.name === design.category) ||
-                      // Fallback for known categories
-                      (design.categoryId === "cat-174" || (design.category || "").toLowerCase().includes("booklet") ? categoriesData.find(c => c.id === "cat-001") :
-                       design.categoryId === "cat-916" || (design.category || "").toLowerCase().includes("folded") ? categoriesData.find(c => c.id === "cat-002") :
-                       design.categoryId === "cat-357" || (design.category || "").toLowerCase().includes("flat") ? categoriesData.find(c => c.id === "cat-003") :
-                       design.categoryId === "cat-375" || (design.category || "").toLowerCase().includes("bookmark") ? categoriesData.find(c => c.id === "cat-004") : undefined);
 
-      if (catData && catData.pricing?.prices) {
-        if (catData.id === "cat-001") {
-          // Booklets logic
-          const pagesStr = (design.pages?.length || 4).toString();
-          const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[pagesStr];
-          if (pagePrices) price = pagePrices[qty.toString()] || 0;
+      const matchedCat =
+        categories.find((c) => c.id === design.categoryId) ||
+        categories.find((c) => c.name === design.category);
+      const liveCat =
+        design.categoryId && (!matchedCat?.pricing || typeof matchedCat.pricing !== "object")
+          ? (await fetchSingleCategory(design.categoryId)) || matchedCat
+          : matchedCat;
+
+      let pricingObj: any =
+        liveCat?.pricing && typeof liveCat.pricing === "object"
+          ? (liveCat.pricing as any).prices
+          : undefined;
+      let isBooklet =
+        design.categoryId === "cat-001" ||
+        design.categoryId === "cat-174" ||
+        (liveCat?.name || design.category || "").toLowerCase().includes("booklet");
+
+      if (!pricingObj || Object.keys(pricingObj).length === 0) {
+        const { categoriesData } = await import("@/lib/categoriesData");
+        const catData =
+          categoriesData.find((c) => c.id === design.categoryId) ||
+          categoriesData.find((c) => c.name === design.category) ||
+          (isBooklet
+            ? categoriesData.find((c) => c.id === "cat-001")
+            : (design.category || "").toLowerCase().includes("folded") || design.categoryId === "cat-916"
+              ? categoriesData.find((c) => c.id === "cat-002")
+              : (design.category || "").toLowerCase().includes("bookmark") || design.categoryId === "cat-375"
+                ? categoriesData.find((c) => c.id === "cat-004")
+                : categoriesData.find((c) => c.id === "cat-003"));
+        pricingObj = catData?.pricing?.prices;
+        if (catData?.id === "cat-001") isBooklet = true;
+      }
+
+      if (pricingObj) {
+        const pagesStr = String(design.pageCount || design.pages?.length || 4);
+        const qtyStr = String(qty);
+        if (isBooklet) {
+          const byPage = pricingObj[pagesStr];
+          const byQty = pricingObj[qtyStr];
+          if (byPage && typeof byPage === "object") {
+            price = Number(byPage[qtyStr]) || 0;
+          } else if (byQty && typeof byQty === "object") {
+            price = Number(byQty[pagesStr]) || 0;
+          }
         } else {
-          // Other products
-          price = (catData.pricing.prices as Record<string, number>)[qty.toString()] || 0;
+          price = Number(pricingObj[qtyStr]) || 0;
         }
       }
 
@@ -181,7 +211,7 @@ function MyDesignsContent() {
             <LayoutTemplate className="w-16 h-16 text-gray-300 mx-auto mb-4" />
             <h2 className="text-xl font-bold text-gray-700 mb-2">No designs yet</h2>
             <p className="text-gray-500 mb-6 max-w-md mx-auto">
-              You haven't saved any designs. Start creating a design from our templates to see it here!
+              You haven&apos;t saved any designs. Start creating a design from our templates to see it here!
             </p>
             <Button
               onClick={() => router.push("/")}
@@ -214,7 +244,7 @@ function MyDesignsContent() {
                   )}
                   {design.thumbnailUrl ? (
                     <NextImage 
-                      src={design.thumbnailUrl} 
+                      src={normalizeUploadUrl(design.thumbnailUrl)} 
                       alt={design.title} 
                       fill 
                       className="object-contain p-4"

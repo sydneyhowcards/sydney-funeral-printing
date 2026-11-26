@@ -1,3 +1,5 @@
+import { handleApiResponse } from "./api-client";
+import { ADMIN_TOKEN_KEY, decodeJwtPayload, getAdminAuthToken } from "./auth-token";
 import { API_URL } from "./categories-store";
 
 export interface AdminUser {
@@ -13,7 +15,7 @@ export interface AdminUser {
 
 // Helper to get auth token
 const getAuthHeaders = () => {
-  const token = typeof window !== 'undefined' ? (localStorage.getItem('sfp-admin-access-token') || localStorage.getItem('sfp-access-token')) : '';
+  const token = getAdminAuthToken();
   return {
     'Content-Type': 'application/json',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {})
@@ -108,54 +110,102 @@ export async function deleteAdmin(id: string): Promise<boolean> {
   }
 }
 
+export async function getAdminProfile(): Promise<{ name: string; email: string; role: string } | null> {
+  try {
+    const res = await fetch(`${API_URL}/user/profile`, {
+      headers: getAuthHeaders(),
+      cache: "no-store",
+    });
+    const result = await handleApiResponse(res);
+    if (result?.success && result.data) {
+      return result.data;
+    }
+    return null;
+  } catch (error) {
+    console.error("Failed to load admin profile:", error);
+    return null;
+  }
+}
+
+export async function updateAdminProfile(data: { name: string }): Promise<{ name: string; email: string; role: string }> {
+  const token = getAdminAuthToken();
+  const formData = new FormData();
+  formData.append("data", JSON.stringify({ name: data.name.trim() }));
+
+  const res = await fetch(`${API_URL}/user/profile`, {
+    method: "PATCH",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  const result = await handleApiResponse(res);
+  if (!res.ok || !result?.success) {
+    throw new Error(result?.message || "Failed to update profile");
+  }
+  return result.data;
+}
+
+export async function changeAdminPassword(payload: {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<void> {
+  const res = await fetch(`${API_URL}/auth/change-password`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const result = await handleApiResponse(res);
+  if (!res.ok || !result?.success) {
+    throw new Error(result?.message || "Failed to change password");
+  }
+}
+
 export function getCurrentAdmin(): AdminUser {
   if (typeof window === "undefined") {
     return {
-      _id: "admin-1",
-      id: "admin-1",
-      name: "Adnan Mahmud",
-      email: "adnan@sydneyfuneralprinting.com.au",
-      role: "Super Admin",
+      _id: "",
+      id: "",
+      name: "",
+      email: "",
+      role: "Admin",
       status: "Active",
-      createdAt: "2026-01-10T08:30:00.000Z",
+      createdAt: "",
     };
   }
   const stored = localStorage.getItem("sfp-current-admin");
   if (stored) {
     try {
       return JSON.parse(stored) as AdminUser;
-    } catch (e) {}
+    } catch {}
   }
-  
-  // Try to parse from sfp-auth if exists
-  try {
-    const authStorage = localStorage.getItem('sfp-auth');
-    if (authStorage) {
-      const parsed = JSON.parse(authStorage);
-      if (parsed.state?.user) {
-        const u = parsed.state.user;
-        const mappedRole = u.role === 'SUPER_ADMIN' ? 'Super Admin' : u.role === 'ADMIN' ? 'Admin' : 'Editor';
-        return {
-          _id: u._id,
-          id: u._id,
-          name: u.name,
-          email: u.email,
-          role: mappedRole,
-          status: 'Active',
-          createdAt: u.createdAt || new Date().toISOString(),
-        };
-      }
-    }
-  } catch (e) {}
+
+  const token = localStorage.getItem(ADMIN_TOKEN_KEY);
+  const decoded = token ? decodeJwtPayload<Record<string, any>>(token) : null;
+  if (decoded?.email) {
+    const roleMap: Record<string, AdminUser["role"]> = {
+      SUPER_ADMIN: "Super Admin",
+      ADMIN: "Admin",
+      EDITOR: "Editor",
+    };
+    return {
+      _id: decoded.id || "",
+      id: decoded.id || "",
+      name: decoded.name || decoded.email.split("@")[0] || "Admin",
+      email: decoded.email,
+      role: roleMap[decoded.role] || "Admin",
+      status: "Active",
+      createdAt: "",
+    };
+  }
 
   return {
-    _id: "admin-1",
-    id: "admin-1",
-    name: "Adnan Mahmud",
-    email: "adnan@sydneyfuneralprinting.com.au",
-    role: "Super Admin",
+    _id: "",
+    id: "",
+    name: "",
+    email: "",
+    role: "Admin",
     status: "Active",
-    createdAt: "2026-01-10T08:30:00.000Z",
+    createdAt: "",
   };
 }
 

@@ -30,6 +30,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
+import { normalizeUploadUrl } from "@/lib/image-url";
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -44,11 +45,6 @@ export default function OrdersPage() {
     pageCount?: number;
   } | null>(null);
 
-  // Load orders on mount
-  useEffect(() => {
-    refreshOrders();
-  }, []);
-
   const refreshOrders = async () => {
     try {
       const data = await adminGetAllOrders();
@@ -58,6 +54,14 @@ export default function OrdersPage() {
       toast.error(err instanceof Error ? err.message : "Failed to load orders");
     }
   };
+
+  // Load orders on mount
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      refreshOrders();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   const handleStatusChange = async (orderId: string, status: any) => {
     try {
@@ -120,7 +124,7 @@ export default function OrdersPage() {
         // If design is an uploaded PDF, open the PDF preview & download modal
         if (designData.isPdfUpload && designData.pdfUrl) {
           setPreviewingPdf({
-            url: designData.pdfUrl,
+            url: normalizeUploadUrl(designData.pdfUrl),
             title: designData.title || item.title,
             category: designData.category || item.category,
             pageCount: designData.pageCount || item.pageCount,
@@ -423,7 +427,7 @@ export default function OrdersPage() {
                   Order Details: {selectedOrder.orderNumber}
                 </h3>
                 <p className="text-slate-400 text-[10px] font-bold uppercase tracking-wider mt-1">
-                  Placed on {formatDate(selectedOrder.date)}
+                  Placed on {formatDate(selectedOrder.createdAt || selectedOrder.date)}
                 </p>
               </div>
               <button

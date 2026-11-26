@@ -1,5 +1,6 @@
 import { API_URL } from './api-url';
 import { handleApiResponse } from './api-client';
+import { getAdminAuthToken } from './auth-token';
 
 export interface CustomFontItem {
   _id?: string;
@@ -24,17 +25,13 @@ export async function addCustomFont(
   name: string,
   category: 'script' | 'serif' | 'sans' | 'display' | 'mono' = 'script',
 ): Promise<CustomFontItem> {
-  const token =
-    (typeof window !== 'undefined' &&
-      (localStorage.getItem('sfp-admin-access-token') ||
-        localStorage.getItem('sfp-access-token'))) ||
-    '';
+  const token = getAdminAuthToken();
 
   const res = await fetch(`${API_URL}/fonts`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({ name: name.trim(), category }),
   });
@@ -47,17 +44,11 @@ export async function addCustomFont(
 }
 
 export async function deleteCustomFont(idOrName: string): Promise<boolean> {
-  const token =
-    (typeof window !== 'undefined' &&
-      (localStorage.getItem('sfp-admin-access-token') ||
-        localStorage.getItem('sfp-access-token'))) ||
-    '';
+  const token = getAdminAuthToken();
 
   const res = await fetch(`${API_URL}/fonts/${encodeURIComponent(idOrName)}`, {
     method: 'DELETE',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
 
   const json = await handleApiResponse(res);

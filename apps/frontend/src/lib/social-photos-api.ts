@@ -1,12 +1,13 @@
 import { API_URL } from './api-url';
 import { handleApiResponse } from './api-client';
+import { getCustomerAuthToken } from './auth-token';
 import type { Media } from './media-client';
 import type { GooglePickerConfig } from './google-picker';
 export type SocialProvider = 'facebook' | 'instagram' | 'google';
 export type SocialPhoto = { id: string; thumbnail: string; caption: string };
 async function request<T>(pathname: string, method = 'GET', data?: unknown): Promise<T> {
-  const token = localStorage.getItem('sfp-access-token');
-  const response = await fetch(`${API_URL}/social/${pathname}`, { method, cache: 'no-store', headers: { Authorization: `Bearer ${token || ''}`, ...(data ? { 'Content-Type': 'application/json' } : {}) }, ...(data ? { body: JSON.stringify(data) } : {}) });
+  const token = getCustomerAuthToken();
+  const response = await fetch(`${API_URL}/social/${pathname}`, { method, cache: 'no-store', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(data ? { 'Content-Type': 'application/json' } : {}) }, ...(data ? { body: JSON.stringify(data) } : {}) });
   const result = await handleApiResponse(response);
   if (!response.ok || !result.success) throw new Error(result.message || 'Could not access social photos');
   return result.data;

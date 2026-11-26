@@ -3,6 +3,7 @@
 import React from "react";
 import { X, Download, FileText, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { normalizeUploadUrl } from "@/lib/image-url";
 
 interface PdfPreviewModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ export function PdfPreviewModal({
   pageCount,
 }: PdfPreviewModalProps) {
   if (!isOpen || !pdfUrl) return null;
+  const resolvedPdfUrl = normalizeUploadUrl(pdfUrl);
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
@@ -54,7 +56,7 @@ export function PdfPreviewModal({
 
           <div className="flex items-center gap-2 shrink-0">
             <a
-              href={pdfUrl}
+              href={resolvedPdfUrl}
               target="_blank"
               rel="noopener noreferrer"
               download
@@ -77,7 +79,7 @@ export function PdfPreviewModal({
         {/* PDF Viewer Body */}
         <div className="flex-1 bg-slate-100 relative overflow-hidden flex flex-col">
           <iframe
-            src={`${pdfUrl}#toolbar=1&navpanes=1&scrollbar=1`}
+            src={`${resolvedPdfUrl}#toolbar=1&navpanes=1&scrollbar=1`}
             title={title}
             className="w-full h-full border-0"
           />

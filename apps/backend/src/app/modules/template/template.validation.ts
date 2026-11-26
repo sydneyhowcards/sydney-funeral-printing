@@ -46,31 +46,32 @@ const createTemplateZodSchema = z.object({
 });
 
 const updateTemplateZodSchema = z.object({
-  body: z
-    .object({
-      title: z.string().trim().min(1).max(200).optional(),
-      description: z.string().optional(),
-      category: z.string().optional(),
-      categoryId: z.string().optional(),
-      canvasSize: z
-        .object({
-          width: z.number(),
-          height: z.number(),
-        })
-        .optional(),
-      bleed: z.number().optional(),
-      finalSize: z
-        .object({
-          width: z.number(),
-          height: z.number(),
-        })
-        .optional(),
-      pages: z.array(TemplatePageValidationSchema).optional(),
-      isPublic: z.boolean().optional(),
-      version: z.string().optional(),
-      thumbnailUrl: z.string().optional(),
-    })
-    .deepPartial(),
+  params: z.object({
+    id: z.string().regex(/^[A-Za-z0-9_-]+$/, 'Invalid template ID'),
+  }),
+  body: z.object({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().optional(),
+    category: z.string().optional(),
+    categoryId: z.string().optional(),
+    canvasSize: z
+      .object({
+        width: z.number(),
+        height: z.number(),
+      })
+      .optional(),
+    bleed: z.number().optional(),
+    finalSize: z
+      .object({
+        width: z.number(),
+        height: z.number(),
+      })
+      .optional(),
+    pages: z.array(TemplatePageValidationSchema).optional(),
+    isPublic: z.boolean().optional(),
+    version: z.string().optional(),
+    thumbnailUrl: z.string().optional(),
+  }),
 });
 
 export const TemplateValidation = {

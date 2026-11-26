@@ -81,7 +81,25 @@ const userSchema = new Schema<IUser, UserModal>(
       select: 0,
     },
   },
-  { timestamps: true },
+  {
+    timestamps: true,
+    toJSON: {
+      transform: (_doc, ret: Record<string, unknown>) => {
+        delete ret.password;
+        delete ret.authentication;
+        delete ret.pendingEmailChange;
+        return ret;
+      },
+    },
+    toObject: {
+      transform: (_doc, ret: Record<string, unknown>) => {
+        delete ret.password;
+        delete ret.authentication;
+        delete ret.pendingEmailChange;
+        return ret;
+      },
+    },
+  },
 );
 
 //exist user check

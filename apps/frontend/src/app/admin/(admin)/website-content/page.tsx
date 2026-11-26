@@ -4,6 +4,7 @@ import { ArtworkContent, ArtworkSection, DEFAULT_ARTWORK_CONTENT } from '@sfp/sh
 import { getArtworkContent, saveArtworkContent } from '@/lib/artwork-content-api';
 import { uploadMedia } from '@/lib/media-client';
 import { ArtworkGuidance } from '@/components/ArtworkGuidance';
+import { normalizeUploadUrl } from '@/lib/image-url';
 import { toast } from 'react-hot-toast';
 
 const inputClass = 'mt-1 w-full rounded-md border bg-white p-3 text-sm text-slate-800';
@@ -20,7 +21,7 @@ export default function WebsiteContentPage() {
     if (file.size > 10 * 1024 * 1024) { toast.error('Choose an image smaller than 10 MB'); return; }
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { toast.error('Choose a JPEG, PNG or WebP image'); return; }
     setBusy(true);
-    try { const media = await uploadMedia(file); section(index, { imageUrl: media.provider === 'local' ? new URL(media.url, window.location.origin).pathname : media.url }); toast.success('Image uploaded. Save to publish it.'); }
+    try { const media = await uploadMedia(file); section(index, { imageUrl: normalizeUploadUrl(media.url) }); toast.success('Image uploaded. Save to publish it.'); }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Upload failed'); }
     finally { setBusy(false); }
   }

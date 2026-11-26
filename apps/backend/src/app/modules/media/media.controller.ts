@@ -1,12 +1,14 @@
 import { Request, Response } from 'express';
+import { Types } from 'mongoose';
 import catchAsync from '../../../shared/catchAsync';
 import sendResponse from '../../../shared/sendResponse';
 import httpStatus from 'http-status';
+import ApiError from '../../../errors/ApiError';
 import { MediaService } from './media.service';
 
 const uploadMedia = catchAsync(async (req: Request, res: Response) => {
   if (!req.file) {
-    throw new Error('No file provided');
+    throw new ApiError(httpStatus.BAD_REQUEST, 'No file provided');
   }
 
   const hostUrl = `${req.protocol}://${req.get('host')}`;
@@ -44,6 +46,9 @@ const getAllMedia = catchAsync(async (req: Request, res: Response) => {
 });
 
 const deleteMedia = catchAsync(async (req: Request, res: Response) => {
+  if (!Types.ObjectId.isValid(req.params.id)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Invalid media id');
+  }
   const result = await MediaService.deleteMedia(
     req.params.id,
     req.user.id,

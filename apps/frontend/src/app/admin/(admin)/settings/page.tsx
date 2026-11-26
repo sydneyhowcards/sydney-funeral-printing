@@ -1,40 +1,69 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getCurrentAdmin, updateCurrentAdmin, type AdminUser } from "@/lib/admins-store";
-import { 
-  IconSettings, 
-  IconUser, 
-  IconMail, 
-  IconLock, 
-  IconCheck, 
+import {
+  getCurrentAdmin,
+  getAdminProfile,
+  updateAdminProfile,
+  updateCurrentAdmin,
+  changeAdminPassword,
+  type AdminUser,
+} from "@/lib/admins-store";
+import {
+  IconSettings,
+  IconUser,
+  IconMail,
+  IconLock,
+  IconCheck,
   IconAlertCircle,
-  IconShieldCheck
+  IconShieldCheck,
 } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export default function SettingsPage() {
   const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
-  
+  const [saving, setSaving] = useState(false);
+
   // Form states
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  
+
   // Feedback alerts
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    const admin = getCurrentAdmin();
-    setCurrentAdmin(admin);
-    setName(admin.name);
-    setEmail(admin.email);
+    const fallback = getCurrentAdmin();
+    const timer = setTimeout(() => {
+      setCurrentAdmin(fallback);
+      setName(fallback.name);
+      setEmail(fallback.email);
+    }, 0);
+
+    getAdminProfile().then((profile) => {
+      if (!profile) return;
+      const mappedRole =
+        profile.role === "SUPER_ADMIN"
+          ? "Super Admin"
+          : profile.role === "EDITOR"
+            ? "Editor"
+            : "Admin";
+      const updated = updateCurrentAdmin({
+        name: profile.name || fallback.name,
+        email: profile.email || fallback.email,
+        role: mappedRole,
+      });
+      setCurrentAdmin(updated);
+      setName(updated.name);
+      setEmail(updated.email);
+    });
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
     setSuccessMessage("");
@@ -44,46 +73,53 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!email.trim() || !email.includes("@")) {
-      setErrorMessage("Please enter a valid email address.");
-      return;
-    }
-
-    if (password) {
-      if (password.length < 6) {
-        setErrorMessage("Password must be at least 6 characters long.");
+    if (password || confirmPassword || currentPassword) {
+      if (!currentPassword) {
+        setErrorMessage("Please enter your current password to set a new password.");
+        return;
+      }
+      if (password.length < 8) {
+        setErrorMessage("New password must be at least 8 characters long.");
         return;
       }
       if (password !== confirmPassword) {
-        setErrorMessage("Passwords do not match.");
+        setErrorMessage("New passwords do not match.");
         return;
       }
     }
 
+    setSaving(true);
     try {
-      // Save changes to current admin
+      const profile = await updateAdminProfile({ name: name.trim() });
       const updated = updateCurrentAdmin({
-        name: name.trim(),
-        email: email.trim(),
+        name: profile?.name || name.trim(),
+        email: profile?.email || email,
       });
 
-      // Clear password inputs
-      setPassword("");
-      confirmPassword && setConfirmPassword("");
+      if (password) {
+        await changeAdminPassword({
+          currentPassword,
+          newPassword: password,
+          confirmPassword,
+        });
+        setCurrentPassword("");
+        setPassword("");
+        setConfirmPassword("");
+      }
+
       setCurrentAdmin(updated);
-      
-      setSuccessMessage("Settings saved successfully.");
-      
-      // Dispatch custom event to notify Sidebar (AppSidebar) to refresh
+      setSuccessMessage("Profile settings saved.");
+
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("sfp-admin-updated"));
       }
 
-      // Clear success notification after 4 seconds
       setTimeout(() => setSuccessMessage(""), 4000);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setErrorMessage("Failed to update profile settings.");
+      setErrorMessage(err?.message || "Failed to update profile settings.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -191,30 +227,44 @@ export default function SettingsPage() {
                     <IconMail className="w-3.5 h-3.5" />
                     <span>Email Address</span>
                   </label>
-                  <Input 
-                    type="email" 
-                    placeholder="adnan@sydneyfuneralprinting.com.au" 
-                    required
+                  <Input
+                    type="email"
+                    readOnly
+                    disabled
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="h-11 border-slate-200 bg-slate-50/50 rounded-xl focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:border-transparent text-sm"
+                    className="h-11 border-slate-200 bg-slate-100 rounded-xl text-sm text-slate-500 cursor-not-allowed"
                   />
                 </div>
               </div>
 
               <div className="border-t border-slate-100 pt-6 space-y-4">
                 <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">Change Password</h4>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {/* Current Password */}
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <IconLock className="w-3.5 h-3.5" />
+                      <span>Current Password</span>
+                    </label>
+                    <Input
+                      type="password"
+                      placeholder="Current password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="h-11 border-slate-200 bg-slate-50/50 rounded-xl focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:border-transparent text-sm"
+                    />
+                  </div>
+
                   {/* New Password */}
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                       <IconLock className="w-3.5 h-3.5" />
                       <span>New Password</span>
                     </label>
-                    <Input 
-                      type="password" 
-                      placeholder="Minimum 6 characters"
+                    <Input
+                      type="password"
+                      placeholder="Minimum 8 characters"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="h-11 border-slate-200 bg-slate-50/50 rounded-xl focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:border-transparent text-sm"
@@ -227,8 +277,8 @@ export default function SettingsPage() {
                       <IconLock className="w-3.5 h-3.5" />
                       <span>Confirm New Password</span>
                     </label>
-                    <Input 
-                      type="password" 
+                    <Input
+                      type="password"
                       placeholder="Confirm new password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
@@ -241,11 +291,12 @@ export default function SettingsPage() {
 
             {/* Form Actions */}
             <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end">
-              <Button 
+              <Button
                 type="submit"
-                className="bg-indigo-600 hover:bg-indigo-700 text-xs font-bold uppercase tracking-wider rounded-xl py-5 px-6 shadow-md"
+                disabled={saving}
+                className="bg-indigo-600 hover:bg-indigo-700 text-xs font-bold uppercase tracking-wider rounded-xl py-5 px-6 shadow-md disabled:opacity-60"
               >
-                Save Settings
+                {saving ? "Saving..." : "Save Settings"}
               </Button>
             </div>
           </form>

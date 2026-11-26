@@ -105,11 +105,14 @@ export async function ensureFontLoaded(family: string): Promise<boolean> {
         return;
       }
 
-      let timeoutId: any;
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
       const done = () => {
-        clearTimeout(timeoutId);
+        if (timeoutId !== undefined) {
+          clearTimeout(timeoutId);
+          timeoutId = undefined;
+        }
         if (link) {
-          (link as any).__loaded = true;
+          (link as HTMLLinkElement & { __loaded?: boolean }).__loaded = true;
           link.removeEventListener("load", done);
           link.removeEventListener("error", done);
         }

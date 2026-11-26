@@ -36,8 +36,9 @@ const getSingleTemplate = catchAsync(async (req: Request, res: Response) => {
   const id = req.params.id;
   const result = await TemplateService.getSingleTemplate(id);
   if (
-    result?.isPublic === false &&
-    !ROLE_GROUPS.designers.some(role => role === req.user?.role)
+    !result ||
+    (result.isPublic === false &&
+      !ROLE_GROUPS.designers.some(role => role === req.user?.role))
   )
     throw new ApiError(404, 'Template not found');
 
@@ -54,6 +55,7 @@ const updateTemplate = catchAsync(async (req: Request, res: Response) => {
   const updatedData = req.body;
 
   const result = await TemplateService.updateTemplate(id, updatedData);
+  if (!result) throw new ApiError(404, 'Template not found');
 
   sendResponse<ITemplate | null>(res, {
     statusCode: httpStatus.OK,
@@ -66,6 +68,7 @@ const updateTemplate = catchAsync(async (req: Request, res: Response) => {
 const deleteTemplate = catchAsync(async (req: Request, res: Response) => {
   const id = req.params.id;
   const result = await TemplateService.deleteTemplate(id);
+  if (!result) throw new ApiError(404, 'Template not found');
 
   sendResponse<ITemplate | null>(res, {
     statusCode: httpStatus.OK,

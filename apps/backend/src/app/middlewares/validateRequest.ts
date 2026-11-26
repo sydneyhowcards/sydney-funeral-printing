@@ -16,7 +16,6 @@ const validateRequest =
       if (parsed.query !== undefined) req.query = parsed.query;
       next();
     } catch (error) {
-      console.log('Zod validation error details:', error);
       next(error);
     }
   };

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getCartItems, removeCartItem, updateCartItemQuantity } from "@/lib/cart-api";
+import { clearAuthSession } from "@/lib/auth-token";
 import { useAuth } from "@/context/AuthContext";
 import { RequireCustomerAuth } from "@/components/RequireAuth";
 import { buildLoginRedirectUrl, getCurrentBrowserUrl } from "@/lib/auth-redirect";
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "react-hot-toast";
 import NextImage from "next/image";
 import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
+import { normalizeUploadUrl } from "@/lib/image-url";
 
 export default function CartPage() {
   return (
@@ -34,17 +36,6 @@ function CartContent() {
     pageCount?: number;
   } | null>(null);
 
-  useEffect(() => {
-    if (!isAuthLoading && !user) {
-      router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
-      return;
-    }
-
-    if (user) {
-      fetchCart();
-    }
-  }, [user, isAuthLoading, router]);
-
   const fetchCart = async () => {
     try {
       setLoading(true);
@@ -58,7 +49,7 @@ function CartContent() {
         e?.message?.includes("not authorized")
       ) {
         toast.error("Session expired. Please log in again.");
-        localStorage.removeItem("sfp-access-token");
+        clearAuthSession("customer");
         router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       } else {
         console.warn("Failed to load cart:", e.message);
@@ -68,6 +59,20 @@ function CartContent() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!isAuthLoading && !user) {
+      router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
+      return;
+    }
+
+    if (user) {
+      const timer = setTimeout(() => {
+        fetchCart();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [user, isAuthLoading, router]);
 
   const handleRemove = async (id: string) => {
     try {
@@ -159,7 +164,7 @@ function CartContent() {
                   <div className="w-full sm:w-32 h-32 bg-gray-50 rounded-xl flex items-center justify-center overflow-hidden border border-gray-100 relative">
                     {item.designId?.thumbnailUrl ? (
                       <NextImage
-                        src={item.designId.thumbnailUrl}
+                        src={normalizeUploadUrl(item.designId.thumbnailUrl)}
                         alt="Design preview"
                         width={128}
                         height={128}

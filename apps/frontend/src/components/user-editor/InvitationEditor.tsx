@@ -12,7 +12,7 @@ import { categoriesData } from "@/lib/categoriesData";
 const getCategoryData = (categoryId?: string, categoryName?: string) => {
   if (!categoryId && !categoryName) return undefined;
   
-  let cat = categoriesData.find(c => c.id === categoryId) || 
+  const cat = categoriesData.find(c => c.id === categoryId) ||
             categoriesData.find(c => c.name === categoryName);
             
   if (cat) return cat;
@@ -36,8 +36,9 @@ const getCategoryData = (categoryId?: string, categoryName?: string) => {
   return undefined;
 };
 
-import { addOrder } from "@/lib/orders-store";
 import { uploadMedia } from "@/lib/media-client";
+import { clearAuthSession } from "@/lib/auth-token";
+import { normalizeCanvasUrls, normalizeUploadUrl } from "@/lib/image-url";
 import { toast } from "react-hot-toast";
 import { preloadDesignFonts } from "@/lib/font-loader";
 import { drawPrintCropMarks } from "@/lib/pdf-helpers";
@@ -168,20 +169,36 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   } = useEditor();
 
   const [categoryConfig, setCategoryConfig] = useState<any>(null);
+  const [configLoaded, setConfigLoaded] = useState(!initialCategoryId && !template?.categoryId);
+  const pagesRef = useRef(pages);
+  useEffect(() => {
+    pagesRef.current = pages;
+  }, [pages]);
   const currentCategoryIdentifier = categoryConfig?.name || initialCategory || template?.category || quote?.category || categoryConfig?.id || initialCategoryId || template?.categoryId || quote?.categoryId || '';
   const isBookletProduct = /booklet/i.test(currentCategoryIdentifier) || ['cat-001', 'cat-174'].includes(currentCategoryIdentifier);
 
   useEffect(() => {
+    let active = true;
     async function loadConfig() {
       const targetCategoryId = template?.categoryId || initialCategoryId;
-      if (!targetCategoryId) return;
-      const mod = await import("@/lib/category-config");
-      const config = await mod.getCategoryConfigAsync(targetCategoryId || null);
-      if (config) {
-        setCategoryConfig(config);
+      if (!targetCategoryId) {
+        if (active) setConfigLoaded(true);
+        return;
+      }
+      try {
+        const mod = await import("@/lib/category-config");
+        const config = await mod.getCategoryConfigAsync(targetCategoryId || null);
+        if (active && config) {
+          setCategoryConfig(config);
+        }
+      } catch (err) {
+        console.warn("Could not load category config:", err);
+      } finally {
+        if (active) setConfigLoaded(true);
       }
     }
     loadConfig();
+    return () => { active = false; };
   }, [initialCategoryId, template?.categoryId]);
 
 
@@ -214,7 +231,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     setHasUnsavedChanges(true);
   }, [pages, selectedBackground, bleed, unit, loading]);
 
-  const tempDesignIdRef = useRef("session-" + Math.random().toString(36).substr(2, 9));
+  const [sessionDesignId] = useState(() => "session-" + Math.random().toString(36).substring(2, 11));
 
   const handleAddToCart = async (isBuyNow = false) => {
     if (!user) return;
@@ -248,7 +265,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             return new Blob(byteArrays, { type: contentType });
           };
           const blob = base64ToBlob(firstPageThumb);
-          const file = new File([blob], `design-thumb-${Date.now()}.png`, { type: "image/png" });
+          const file = new File([blob], `design-thumb-${template?.id || sessionDesignId}.png`, { type: "image/png" });
           const uploadRes = await uploadMedia(file);
           if (uploadRes?.url) {
             uploadedThumbnailUrl = uploadRes.url;
@@ -258,13 +275,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         }
       }
 
+      const trimWidth = sanitizedPages[0]?.width || categoryConfig?.canvasWidth || 595.28;
+      const trimHeight = sanitizedPages[0]?.height || categoryConfig?.canvasHeight || 841.89;
+      const bleedPt = (bleed || 0) * (72 / 25.4);
       const data = {
         title: userDesignTitle,
         category: categoryConfig?.name || initialCategory || "",
-        categoryId: categoryConfig?.id || initialCategoryId || "",
+        categoryId: categoryConfig?.id || template?.categoryId || quote?.categoryId || initialCategoryId || "",
         pages: sanitizedPages,
+        canvasSize: { width: trimWidth, height: trimHeight },
+        bleed,
+        finalSize: { width: trimWidth + bleedPt * 2, height: trimHeight + bleedPt * 2 },
         thumbnailUrl: uploadedThumbnailUrl,
-        tempDesignId: tempDesignIdRef.current,
+        tempDesignId: sessionDesignId,
       };
 
       let designResult;
@@ -321,26 +344,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  // Checkout & Order Placement State
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [cardNumber, setCardNumber] = useState("");
-  const [cardHolder, setCardHolder] = useState("");
-  const [expiry, setExpiry] = useState("");
-  const [cvv, setCvv] = useState("");
-
-
   const [adminTemplateTitle, setAdminTemplateTitle] = useState(template?.title || "Untitled Template");
   const [adminTemplateCustomThumbnail, setAdminTemplateCustomThumbnail] = useState<string | undefined>(undefined);
   const [userDesignTitle, setUserDesignTitle] = useState(template?.title || "My Design");
   const [adminTemplateDescription, setAdminTemplateDescription] = useState(template?.description || "");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [adminTemplateIsPublic, setAdminTemplateIsPublic] = useState((template as any)?.isPublic ?? true);
-  const adminTemplateCategory = initialCategory || template?.category || "Booklets"; const [purchaseSuccess, setPurchaseSuccess] = useState(false);
-  const [placedOrderNumber, setPlacedOrderNumber] = useState("");
-  const [isPurchasing, setIsPurchasing] = useState(false);
+  const adminTemplateCategory = initialCategory || template?.category || "Booklets";
 
   const [showBleedGuides, setShowBleedGuides] = useState(true);
 
@@ -392,6 +402,29 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const containerRef = useRef<HTMLDivElement>(null);
 
   const isUndoRedoAction = useRef(false);
+
+  const saveToHistory = (newPages: any[]) => {
+    if (isUndoRedoAction.current) return;
+
+    const pagesJson = JSON.stringify(newPages);
+
+    setHistoryState((prev) => {
+      // Avoid double save if nothing changed
+      if (prev.history[prev.index] === pagesJson) return prev;
+
+      const newHistory = prev.history.slice(0, prev.index + 1);
+      newHistory.push(pagesJson);
+
+      // Limit history to 50 steps
+      const finalHistory =
+        newHistory.length > 50 ? newHistory.slice(1) : newHistory;
+
+      return {
+        history: finalHistory,
+        index: finalHistory.length - 1,
+      };
+    });
+  };
   const [clipboard, setClipboard] = useState<any[] | null>(null);
   // Track which pages have been mounted (visited) to avoid initializing canvas in display:none
   const [mountedPages, setMountedPages] = useState<Set<number>>(new Set());
@@ -483,16 +516,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         }
       }
 
+      const trimWidth = sanitizedPages[0]?.width || categoryConfig?.canvasWidth || 595.28;
+      const trimHeight = sanitizedPages[0]?.height || categoryConfig?.canvasHeight || 841.89;
+      const bleedPt = (bleed || 0) * (72 / 25.4);
       const data = {
         title: userDesignTitle,
         category: categoryConfig?.name || initialCategory || "",
-        categoryId: categoryConfig?.id || initialCategoryId || "",
+        categoryId: categoryConfig?.id || template?.categoryId || quote?.categoryId || initialCategoryId || "",
         pages: sanitizedPages,
-        canvasSize: { width: 595.28, height: 841.89 },
+        canvasSize: { width: trimWidth, height: trimHeight },
         bleed: bleed,
-        finalSize: { width: 595.28, height: 841.89 },
+        finalSize: { width: trimWidth + bleedPt * 2, height: trimHeight + bleedPt * 2 },
         thumbnailUrl: uploadedThumbnailUrl,
-        tempDesignId: tempDesignIdRef.current,
+        tempDesignId: sessionDesignId,
       };
 
       if (activeIsUserDesign && activeDesignId) {
@@ -524,7 +560,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     } catch (e: any) {
       console.error("Error saving user design:", e);
       if (e.message === "Session Expired") {
-        localStorage.removeItem("sfp-access-token");
+        clearAuthSession("customer");
         toast.error("Session expired. Please log in again to save your design.");
         router.push(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       } else {
@@ -874,7 +910,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           });
           setEditingText(textElement);
         } else if (target && target.type === "image") {
-          const curPage = pages.find((p) => p.id === currentPage);
+          const curPage = pagesRef.current.find((p) => p.id === pageId);
           const stateEl = (curPage?.elements || []).find((e: any) => e.id === target.id) as ImageElement | undefined;
           const isOval = Boolean(
             (target as any).isOval ??
@@ -955,31 +991,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         }
       });
     },
-    [pages],
+    [],
   );
-
-  const saveToHistory = (newPages: any[]) => {
-    if (isUndoRedoAction.current) return;
-
-    const pagesJson = JSON.stringify(newPages);
-
-    setHistoryState((prev) => {
-      // Avoid double save if nothing changed
-      if (prev.history[prev.index] === pagesJson) return prev;
-
-      const newHistory = prev.history.slice(0, prev.index + 1);
-      newHistory.push(pagesJson);
-
-      // Limit history to 50 steps
-      const finalHistory =
-        newHistory.length > 50 ? newHistory.slice(1) : newHistory;
-
-      return {
-        history: finalHistory,
-        index: finalHistory.length - 1,
-      };
-    });
-  };
 
   const undo = () => {
     Object.values(canvasInstances).forEach(canvas => canvas.discardActiveObject());
@@ -1943,7 +1956,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         }
       }
 
-      setLoading(false);
+      setTimeout(() => {
+        setLoading(false);
+      }, 0);
       return;
     }
 
@@ -2000,14 +2015,16 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           height: categoryConfig.canvasHeight,
         }));
 
-        setPages(newPages);
-        setBleed(5);
-        setCurrentPage(1);
-        setHistoryState({
-          history: [JSON.stringify(newPages)],
-          index: 0,
-        });
-        setLoading(false);
+        setTimeout(() => {
+          setPages(newPages);
+          setBleed(5);
+          setCurrentPage(1);
+          setHistoryState({
+            history: [JSON.stringify(newPages)],
+            index: 0,
+          });
+          setLoading(false);
+        }, 0);
         return;
       }
     }
@@ -2022,7 +2039,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           index: 0,
         });
       }
-      setLoading(false);
+      setTimeout(() => {
+        setLoading(false);
+      }, 0);
       return;
     }
 
@@ -2111,13 +2130,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       }
     };
 
-    if (initialCategoryId && !categoryConfig) {
+    if (initialCategoryId && !categoryConfig && !configLoaded) {
       // Wait for config to load before initializing
       return;
     }
 
     loadProject();
-  }, [template, isInitialized, isAdminMode, categoryConfig, initialCategoryId]);
+  }, [template, isInitialized, isAdminMode, categoryConfig, configLoaded, initialCategoryId]);
 
   const handleElementSelect = useCallback(
     (
@@ -2132,7 +2151,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       setSelectedElement(elementId);
       setElementPosition(position);
     },
-    [],
+    [setSelectedElement, setElementPosition],
   );
 
   const handleElementDoubleClick = useCallback(
@@ -2307,7 +2326,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const handleImageUpdate = useCallback(
     (updatedImage: ImageElement) => {
       const canvas = canvasInstances[currentPage];
-      let currentUpdated = { ...updatedImage };
+      const currentUpdated = { ...updatedImage };
       if (canvas && !(canvas as any).destroyed) {
         const obj = canvas.getObjects().find(
           (o: any) => o.id === updatedImage.id || (o.get && o.get("id") === updatedImage.id)
@@ -2372,7 +2391,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const handleImageSave = useCallback(
     (savedImage: ImageElement) => {
       const canvas = canvasInstances[currentPage];
-      let finalImage = { ...savedImage };
+      const finalImage = { ...savedImage };
       if (canvas && !(canvas as any).destroyed) {
         const obj = canvas.getObjects().find(
           (o: any) => o.id === savedImage.id || (o.get && o.get("id") === savedImage.id)
@@ -2483,7 +2502,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const handleShapeUpdate = useCallback(
     (updatedShape: ShapeElement) => {
       const canvas = canvasInstances[currentPage];
-      let currentUpdated = { ...updatedShape };
+      const currentUpdated = { ...updatedShape };
       if (canvas && !(canvas as any).destroyed) {
         const obj = canvas.getObjects().find(
           (o: any) => o.id === updatedShape.id || (o.get && o.get("id") === updatedShape.id)
@@ -2550,7 +2569,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     setEditingImage(null);
     setEditingShape(null);
     setSelectedElement(null);
-  }, []);
+  }, [setEditingText, setEditingImage, setEditingShape, setSelectedElement]);
 
   const handleOpenEditModal = useCallback(() => {
     if (!selectedElement || selectedElement === "__selection__") return;
@@ -2626,43 +2645,80 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         let imgData = "";
 
         if (activeCanvas) {
-          // Temporarily hide bleed guides and clear selection for clean export
+          const prevZoom = activeCanvas.getZoom() || 1;
+          const prevW = activeCanvas.getWidth();
+          const prevH = activeCanvas.getHeight();
+          const bleedPt = (bleed || 0) * (72 / 25.4);
+          const unzoomedW = (p.width || 595.3) + bleedPt * 2;
+          const unzoomedH = (p.height || 841.9) + bleedPt * 2;
+
+          // Temporarily hide bleed guides, clear selection, and normalize zoom to 1
           const bleedGuides = activeCanvas.getObjects().filter(o => (o as any).id?.startsWith('bleed-'));
           bleedGuides.forEach(o => o.set('visible', false));
 
           const activeObject = activeCanvas.getActiveObject();
           activeCanvas.discardActiveObject();
-          activeCanvas.requestRenderAll();
+          try {
+            if (prevZoom !== 1) {
+              activeCanvas.setZoom(1);
+              activeCanvas.setDimensions({ width: unzoomedW, height: unzoomedH });
+            }
+            activeCanvas.requestRenderAll();
 
-          // Use the actual live canvas instance that has all user changes
-          // The canvas size already includes the bleed area!
-          imgData = activeCanvas.toDataURL({
-            format: "png",
-            multiplier: 4,
-          });
-
-          // Restore visibility and selection
-          bleedGuides.forEach(o => o.set('visible', true));
-          if (activeObject) {
-            activeCanvas.setActiveObject(activeObject);
+            // Export full unzoomed page (trim + bleed)
+            imgData = activeCanvas.toDataURL({
+              format: "png",
+              multiplier: 4,
+            });
+          } finally {
+            if (prevZoom !== 1) {
+              activeCanvas.setZoom(prevZoom);
+              activeCanvas.setDimensions({ width: prevW, height: prevH });
+            }
+            bleedGuides.forEach(o => o.set('visible', true));
+            if (activeObject) {
+              activeCanvas.setActiveObject(activeObject);
+            }
             activeCanvas.requestRenderAll();
           }
         } else if (p.canvasData) {
-          // Fallback if canvas instance is somehow not available
+          // Render unmounted page offscreen with fonts, normalized media URLs, and background image
+          await preloadDesignFonts([p]);
           const tempCanvasEl = document.createElement("canvas");
           const ptPerMm = 72 / 25.4;
           const bleedPt = bleedMm * ptPerMm;
+          const fullW = (p.width || 595.3) + bleedPt * 2;
+          const fullH = (p.height || 841.9) + bleedPt * 2;
 
-          tempCanvasEl.width = (p.width + bleedPt * 2) * 2;
-          tempCanvasEl.height = (p.height + bleedPt * 2) * 2;
+          tempCanvasEl.width = fullW * 2;
+          tempCanvasEl.height = fullH * 2;
 
           const staticCanvas = new fabric.StaticCanvas(tempCanvasEl, {
-            width: p.width + bleedPt * 2,
-            height: p.height + bleedPt * 2,
-            backgroundColor: p.backgroundColor || "#ffffff",
+            width: fullW,
+            height: fullH,
+            backgroundColor: p.backgroundColor || p.canvasData?.background || "#ffffff",
           });
 
-          await staticCanvas.loadFromJSON(p.canvasData);
+          await staticCanvas.loadFromJSON(normalizeCanvasUrls(p.canvasData));
+          if (p.backgroundImage) {
+            const bgUrl = normalizeUploadUrl(p.backgroundImage);
+            if (bgUrl) {
+              try {
+                const bgImg = await fabric.util.loadImage(bgUrl, { crossOrigin: "anonymous" });
+                const scale = Math.max(fullW / (bgImg.width || 1), fullH / (bgImg.height || 1));
+                staticCanvas.backgroundImage = new fabric.FabricImage(bgImg, {
+                  scaleX: scale,
+                  scaleY: scale,
+                  originX: "center",
+                  originY: "center",
+                  left: fullW / 2,
+                  top: fullH / 2,
+                });
+              } catch (bgErr) {
+                console.warn("[downloadPDF] Failed to load page background image:", bgErr);
+              }
+            }
+          }
           staticCanvas.getObjects().forEach((obj: any) => {
             if (obj.type === "image" || obj.type === "Image" || obj.type === "FabricImage") {
               applyImageBorderRender(obj);
@@ -2706,7 +2762,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       doc.save(`preview-${Date.now()}.pdf`);
     } catch (error) {
       console.error("Error generating PDF:", error);
-      alert("Failed to generate PDF. Please try again.");
+      toast.error("Failed to generate PDF. Please try again.");
     }
   };
 
@@ -2741,7 +2797,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       }
       
       if (isUserDesign) {
-        router.push("/user-dashboard");
+        router.push("/my-designs");
         return;
       }
 
@@ -2756,109 +2812,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       router.push("/editor");
       return;
     }
-  };
-
-  const handlePurchase = async () => {
-    if (!firstName.trim()) {
-      alert("Please enter your first name.");
-      return;
-    }
-    if (!email.trim() || !email.includes("@")) {
-      alert("Please enter a valid email address.");
-      return;
-    }
-    if (!phone.trim()) {
-      alert("Please enter your phone number.");
-      return;
-    }
-    if (!cardNumber.trim() || cardNumber.replace(/\s/g, "").length < 16) {
-      alert("Please enter a valid 16-digit card number.");
-      return;
-    }
-
-    setIsPurchasing(true);
-
-    // Simulate payment processing
-    setTimeout(() => {
-      try {
-        const customerName = `${firstName} ${lastName}`.trim();
-        const category = quote?.category || "Folded Card";
-        const qty = Number(quote?.qty || 100);
-        const price = quote?.price || "$268.00";
-
-        // Map context pages to canvas objects
-        const designPages = pages.map((page, index) => {
-          return {
-            id: page.id,
-            name: page.name || pageLabel(index, pages.length, currentCategoryIdentifier || isBookletProduct),
-            width: page.width,
-            height: page.height,
-            backgroundImage: page.backgroundImage,
-            hasContent: page.elements.length > 0,
-            canvasData: {
-              version: "6.0.0-beta.7",
-              objects: page.elements.map((el: any) => {
-                if (el.type === "text") {
-                  return {
-                    type: "textbox",
-                    left: el.x,
-                    top: el.y,
-                    width: el.width || 200,
-                    height: el.height || 40,
-                    fill: el.color || "#000000",
-                    fontSize: el.size || 16,
-                    fontFamily: el.fontFamily || "Outfit",
-                    text: el.text || "Text",
-                    id: el.id
-                  };
-                } else if (el.type === "image") {
-                  return {
-                    type: "image",
-                    left: el.x,
-                    top: el.y,
-                    width: el.width || 150,
-                    height: el.height || 150,
-                    src: el.src,
-                    id: el.id
-                  };
-                } else if (el.type === "shape") {
-                  return {
-                    type: el.shapeType === "circle" ? "circle" : el.shapeType === "triangle" ? "triangle" : "rect",
-                    left: el.x,
-                    top: el.y,
-                    width: el.width || 100,
-                    height: el.height || 100,
-                    fill: el.color || "#cccccc",
-                    radius: el.shapeType === "circle" ? (el.width || 100) / 2 : undefined,
-                    id: el.id
-                  };
-                }
-                return el;
-              })
-            }
-          };
-        });
-
-        const newOrder = addOrder({
-          customerName,
-          email,
-          phone,
-          category,
-          qty,
-          price,
-          status: "Pending",
-          designData: designPages
-        });
-
-        setPlacedOrderNumber(newOrder.orderNumber);
-        setPurchaseSuccess(true);
-      } catch (err) {
-        console.error("Order placement failed:", err);
-        alert("An error occurred while placing your order. Please try again.");
-      } finally {
-        setIsPurchasing(false);
-      }
-    }, 1200);
   };
 
   const handleAddText = () => {
@@ -3110,39 +3063,49 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     const activeObject = canvas.getActiveObject();
     if (!activeObject) return;
 
-    const boundingRect = activeObject.getBoundingRect();
-    const canvasWidth = canvas.width!;
-    const canvasHeight = canvas.height!;
+    const currentZoom = canvas.getZoom() || 1;
+    const rawBound = activeObject.getBoundingRect();
+    const bound = {
+      left: rawBound.left / currentZoom,
+      top: rawBound.top / currentZoom,
+      width: rawBound.width / currentZoom,
+      height: rawBound.height / currentZoom,
+    };
+    const sceneWidth = (canvas.width || 0) / currentZoom;
+    const sceneHeight = (canvas.height || 0) / currentZoom;
 
     switch (type) {
       case "left":
-        activeObject.set({ left: activeObject.left! - boundingRect.left });
+        activeObject.set({ left: (activeObject.left || 0) - bound.left });
         break;
       case "center":
-        canvas.centerObjectH(activeObject);
+        activeObject.set({
+          left: (activeObject.left || 0) + ((sceneWidth - bound.width) / 2 - bound.left),
+        });
         break;
       case "right":
         activeObject.set({
-          left:
-            activeObject.left! +
-            (canvasWidth - boundingRect.left - boundingRect.width),
+          left: (activeObject.left || 0) + (sceneWidth - bound.left - bound.width),
         });
         break;
       case "top":
-        activeObject.set({ top: activeObject.top! - boundingRect.top });
+        activeObject.set({ top: (activeObject.top || 0) - bound.top });
         break;
       case "middle":
-        canvas.centerObjectV(activeObject);
+        activeObject.set({
+          top: (activeObject.top || 0) + ((sceneHeight - bound.height) / 2 - bound.top),
+        });
         break;
       case "bottom":
         activeObject.set({
-          top:
-            activeObject.top! +
-            (canvasHeight - boundingRect.top - boundingRect.height),
+          top: (activeObject.top || 0) + (sceneHeight - bound.top - bound.height),
         });
         break;
       case "both":
-        canvas.centerObject(activeObject);
+        activeObject.set({
+          left: (activeObject.left || 0) + ((sceneWidth - bound.width) / 2 - bound.left),
+          top: (activeObject.top || 0) + ((sceneHeight - bound.height) / 2 - bound.top),
+        });
         break;
     }
 
@@ -3464,7 +3427,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                           isOpen={isImagePickerOpen}
                           onClose={() => setIsImagePickerOpen(false)}
                           onSelectImage={handleImageUpload}
-                          designId={designId || template?.id || tempDesignIdRef.current}
+                          designId={designId || template?.id || sessionDesignId}
                         />
                       </div>
                     ) : (
@@ -4009,7 +3972,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                         <option value="50">50 copies</option>
                         <option value="100">100 copies</option>
                         <option value="200">200 copies</option>
-                        <option value="300">300 copies</option>
                         <option value="500">500 copies</option>
                         <option value="1000">1000 copies</option>
                       </select>
@@ -4185,7 +4147,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 disabled={adminSaving}
                 onClick={() => {
                   if (!adminTemplateTitle.trim()) {
-                    alert("Please enter a title for the template.");
+                    toast.error("Please enter a title for the template.");
                     return;
                   }
                   if (onAdminSave && !adminSaving) {
@@ -4205,245 +4167,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 const thumb = adminTemplateCustomThumbnail || (syncedPages.length ? pageThumbnails[syncedPages[0].id] : undefined);
                 onAdminSave(adminTemplateTitle.trim(), adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, thumb, true);
               }}>Save as new template</Button>}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {currentStep === 3 && !isAdminMode && !purchaseSuccess && (
-        <div className="flex-1 flex flex-col items-center p-4 md:p-8 overflow-y-auto">
-
-          <div className="w-full max-w-6xl flex flex-col lg:flex-row gap-6 lg:gap-8">
-            {/* Form Side */}
-            <div className="flex-1 space-y-6">
-              <div className="bg-white p-4 md:p-8 rounded-xl border border-gray-100">
-                <h3 className="text-xl font-bold text-[#1C75BC] mb-6">
-                  Contact Information
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
-                  <div className="space-y-1">
-                    <label className="text-sm font-bold text-gray-700">
-                      First Name
-                    </label>
-                    <Input
-                      placeholder="Enter your first name"
-                      className="bg-white border-blue-200 rounded-md"
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-sm font-bold text-gray-700">
-                      Last Name
-                    </label>
-                    <Input
-                      placeholder="Enter your last name"
-                      className="bg-white border-blue-200 rounded-md"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-sm font-bold text-gray-700">
-                      Email
-                    </label>
-                    <Input
-                      placeholder="Enter your email"
-                      className="bg-white border-blue-200 rounded-md"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-sm font-bold text-gray-700">
-                      Phone
-                    </label>
-                    <Input
-                      placeholder="Enter your phone number"
-                      className="bg-white border-blue-200 rounded-md"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white p-4 md:p-8 rounded-xl border border-gray-100">
-                <h3 className="text-xl font-bold text-[#1C75BC] mb-6 flex items-center gap-2">
-                  <span className="w-6 h-6 flex items-center justify-center border-2 border-[#1C75BC] rounded text-xs">
-                    P
-                  </span>
-                  Payment Information
-                </h3>
-                <div className="space-y-4">
-                  <div className="space-y-1">
-                    <label className="text-sm font-bold text-gray-700">
-                      Card Number
-                    </label>
-                    <Input
-                      placeholder="1234 5678 9012 3456"
-                      className="bg-white border-blue-200 rounded-md"
-                      value={cardNumber}
-                      onChange={(e) => setCardNumber(e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-sm font-bold text-gray-700">
-                      Cardholder Name
-                    </label>
-                    <Input
-                      placeholder="John Doe"
-                      className="bg-white border-blue-200 rounded-md"
-                      value={cardHolder}
-                      onChange={(e) => setCardHolder(e.target.value)}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-6">
-                    <div className="space-y-1">
-                      <label className="text-sm font-bold text-gray-700">
-                        Expiry Date
-                      </label>
-                      <Input
-                        placeholder="MM/YY"
-                        className="bg-white border-blue-200 rounded-md"
-                        value={expiry}
-                        onChange={(e) => setExpiry(e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-sm font-bold text-gray-700">
-                        CVV
-                      </label>
-                      <Input
-                        placeholder="123"
-                        className="bg-white border-blue-200 rounded-md"
-                        value={cvv}
-                        onChange={(e) => setCvv(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Summary Side */}
-            <div className="w-full lg:w-[380px]">
-              <div className="bg-white p-6 rounded-xl border border-[#1C75BC] sticky top-8">
-                <div className="flex items-center gap-2 text-[#1C75BC] font-bold mb-6 border-b border-gray-100 pb-4">
-                  <div className="w-5 h-5 flex items-center justify-center border-2 border-[#1C75BC] rounded text-[10px]">
-                    C
-                  </div>
-                  Order Summary
-                </div>
-                <div className="space-y-4 text-sm font-medium">
-                  <div className="bg-gray-50 p-4 space-y-3 rounded-md">
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Category:</span>
-                      <span className="text-gray-900">{quote?.category || "N/A"}</span>
-                    </div>
-                    {quote?.pages && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-500">Pages:</span>
-                        <span className="text-gray-900">{quote.pages}</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Units:</span>
-                      <span className="text-gray-900">{quote?.qty || "0"}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex justify-between border-t border-gray-100 pt-4 px-1">
-                    <span className="text-gray-500">Price per unit:</span>
-                    <span className="text-gray-900">
-                      {quote?.price && quote?.qty
-                        ? `$${(parseFloat(quote.price.replace("$", "")) / parseInt(quote.qty)).toFixed(2)}`
-                        : "$0.00"}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-lg font-black text-[#1C75BC] px-1">
-                    <span>Total:</span>
-                    <span>{quote?.price || "$0.00"}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-8 md:mt-12 flex flex-col sm:flex-row items-center gap-4 w-full max-w-6xl">
-            <div className="flex-1 hidden sm:block" />
-            <button
-              onClick={handlePurchase}
-              disabled={isPurchasing}
-              className="w-full sm:w-auto px-10 md:px-16 py-3 bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold rounded shadow-lg transition-all active:scale-95 disabled:opacity-50"
-            >
-              {isPurchasing ? "Processing..." : "Purchase"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {purchaseSuccess && (
-        <div className="flex-1 flex flex-col items-center justify-center p-6 md:p-12 overflow-y-auto bg-slate-50 min-h-screen text-slate-800">
-          <div className="bg-white p-8 md:p-12 rounded-3xl border border-emerald-100 shadow-2xl max-w-2xl w-full text-center space-y-8 animate-in fade-in zoom-in duration-300">
-            {/* Animated Checkmark */}
-            <div className="flex justify-center">
-              <div className="w-20 h-20 bg-emerald-50 border border-emerald-200 rounded-full flex items-center justify-center text-emerald-500 shadow-inner">
-                <svg className="w-10 h-10 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <h2 className="text-3xl font-black text-slate-900 uppercase tracking-tight">Order Placed Successfully!</h2>
-              <p className="text-slate-400 text-sm font-bold uppercase tracking-wider">Order Reference: {placedOrderNumber}</p>
-            </div>
-
-            <p className="text-slate-500 text-sm max-w-md mx-auto leading-relaxed">
-              Thank you for printing with Sydney Funeral Printing. We have received your custom card design and our print specialist team is beginning review.
-            </p>
-
-            {/* Receipt Summary */}
-            <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100 text-left space-y-4 max-w-md mx-auto">
-              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-2">Order Summary</h3>
-              <div className="grid grid-cols-2 gap-y-3 text-xs font-semibold">
-                <div className="text-slate-400">Customer</div>
-                <div className="text-slate-800 text-right">{firstName} {lastName}</div>
-
-                <div className="text-slate-400">Email</div>
-                <div className="text-slate-800 text-right">{email}</div>
-
-                <div className="text-slate-400">Category</div>
-                <div className="text-slate-800 text-right">{quote?.category || "Folded Card"}</div>
-
-                <div className="text-slate-400">Quantity</div>
-                <div className="text-slate-800 text-right">{quote?.qty || 100} copies</div>
-
-                <div className="text-slate-400">Total Price</div>
-                <div className="text-emerald-600 font-bold text-right">{quote?.price || "$268.00"}</div>
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-              <Button
-                onClick={() => {
-                  router.push("/");
-                }}
-                className="w-full sm:w-auto px-8 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl py-6 uppercase tracking-wider text-xs shadow-md transition-all active:scale-95"
-              >
-                Back to Home
-              </Button>
-              <Button
-                onClick={() => {
-                  alert("Receipt downloaded successfully!");
-                }}
-                variant="outline"
-                className="w-full sm:w-auto px-8 border-slate-200 text-slate-700 font-bold rounded-xl py-6 uppercase tracking-wider text-xs shadow-sm transition-all active:scale-95"
-              >
-                Download Receipt
-              </Button>
             </div>
           </div>
         </div>
@@ -4476,7 +4199,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           setReplaceImageId(null);
         }}
         onSelectImage={handleImageUpload}
-        designId={designId || template?.id || tempDesignIdRef.current}
+        designId={designId || template?.id || sessionDesignId}
       />
 
       {editingImage && elementPosition && (

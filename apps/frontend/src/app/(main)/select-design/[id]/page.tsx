@@ -48,7 +48,8 @@ export default function DesignOverviewPage() {
       
       if (data) {
         const catStr = (data.category || "").toLowerCase();
-        const defaultPages = catStr.includes("flat") || catStr.includes("folded") ? "2" : "4";
+        const defaultPages =
+          catStr.includes("flat") || catStr.includes("bookmark") ? "2" : "4";
         if (!quote?.pages && !urlPages) {
           setPages(defaultPages);
         }
@@ -59,26 +60,6 @@ export default function DesignOverviewPage() {
     init();
   }, [id, quote, urlPages]);
 
-  useEffect(() => {
-    if (urlPages) setPages(urlPages);
-    else if (quote?.pages) setPages(quote.pages);
-
-    if (urlQty) setQty(urlQty);
-    else if (quote?.qty) setQty(quote.qty);
-
-    if (urlPrice) setPrice(urlPrice);
-    else if (quote?.price) setPrice(quote.price);
-  }, [urlPages, urlQty, urlPrice, quote]);
-
-  useEffect(() => {
-    if (template && (price === "$0.00" || !price)) {
-      const calculated = calculateNewPrice(qty, pages);
-      if (calculated !== "$0.00") {
-        setPrice(calculated);
-      }
-    }
-  }, [template, pricingData, qty, pages]);
-
   const calculateNewPrice = (newQty: string, newPages: string) => {
     const category = (quote?.category || template?.category || "").toLowerCase();
     let calculated = 0;
@@ -86,8 +67,10 @@ export default function DesignOverviewPage() {
     if (pricingData) {
       if (category.includes("booklet")) {
         const bookData = pricingData.booklets?.[newPages];
-        if (bookData) {
+        if (bookData && typeof bookData === "object") {
           calculated = bookData[newQty] || 0;
+        } else if (pricingData.booklets?.[newQty] && typeof pricingData.booklets[newQty] === "object") {
+          calculated = pricingData.booklets[newQty][newPages] || 0;
         }
       } else if (category.includes("folded")) {
         calculated = pricingData.foldedCards?.[newQty] || 0;
@@ -118,6 +101,32 @@ export default function DesignOverviewPage() {
     
     return calculated ? `$${calculated}` : "$0.00";
   };
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (urlPages) setPages(urlPages);
+      else if (quote?.pages) setPages(quote.pages);
+
+      if (urlQty) setQty(urlQty);
+      else if (quote?.qty) setQty(quote.qty);
+
+      if (urlPrice) setPrice(urlPrice);
+      else if (quote?.price) setPrice(quote.price);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [urlPages, urlQty, urlPrice, quote]);
+
+  useEffect(() => {
+    if (template && (price === "$0.00" || !price)) {
+      const calculated = calculateNewPrice(qty, pages);
+      if (calculated !== "$0.00") {
+        const timer = setTimeout(() => {
+          setPrice(calculated);
+        }, 0);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [template, pricingData, qty, pages, price]);
 
   const handleQtyChange = (value: string) => {
     setQty(value);

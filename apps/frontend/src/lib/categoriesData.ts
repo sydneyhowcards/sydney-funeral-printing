@@ -13,7 +13,7 @@ export const categoriesData = [
         },
         image: "https://placehold.co/600x400/png?text=A5+Booklets",
         imageAlt: "A5 funeral memorial booklets displayed together",
-        url: "/products/a5-booklets",
+        url: "/pricing?type=booklets",
         fields: [
             {
                 id: "f-001",
@@ -62,7 +62,7 @@ export const categoriesData = [
         },
         image: "/home/Folded-Cards.jpg",
         imageAlt: "A4 folded funeral memorial card",
-        url: "/products/folded-cards",
+        url: "/pricing?type=foldedCards",
         fields: [
             {
                 id: "f-201",
@@ -100,7 +100,7 @@ export const categoriesData = [
         },
         image: "/home/Flat-Cards.png",
         imageAlt: "Flat memorial cards",
-        url: "/products/flat-cards",
+        url: "/pricing?type=flatCards",
         fields: [
             {
                 id: "f-101",
@@ -138,7 +138,7 @@ export const categoriesData = [
         },
         image: "https://placehold.co/600x400/png?text=Bookmarks",
         imageAlt: "Printed memorial bookmarks",
-        url: "/products/bookmarks",
+        url: "/pricing?type=bookmarks",
         fields: [
             {
                 id: "f-301",

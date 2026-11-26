@@ -1,5 +1,11 @@
 import validateRequest from '../../middlewares/validateRequest';
-import { checkoutSchema } from './order.validation';
+import {
+  checkoutSchema,
+  orderIdParamSchema,
+  sessionIdParamSchema,
+  togglePrintingStatusSchema,
+  updateOrderStatusSchema,
+} from './order.validation';
 import express from 'express';
 import { OrderController } from './order.controller';
 import auth from '../../middlewares/auth';
@@ -20,12 +26,14 @@ router.post(
 router.get(
   '/verify-session/:sessionId',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.USER),
+  validateRequest(sessionIdParamSchema),
   OrderController.verifySession,
 );
 
 router.post(
   '/cancel-session/:sessionId',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN, USER_ROLES.USER),
+  validateRequest(sessionIdParamSchema),
   OrderController.cancelSession,
 );
 
@@ -44,24 +52,28 @@ router.get(
 router.patch(
   '/admin/:id/status',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  validateRequest(updateOrderStatusSchema),
   OrderController.updateOrderStatus,
 );
 
 router.patch(
   '/admin/:orderId/item/:designId/printing-status',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  validateRequest(togglePrintingStatusSchema),
   OrderController.togglePrintingStatus,
 );
 
 router.delete(
   '/admin/:id',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  validateRequest(orderIdParamSchema),
   OrderController.deleteOrder,
 );
 
 router.post(
   '/admin/:id/refund',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  validateRequest(orderIdParamSchema),
   OrderController.refundOrder,
 );
 

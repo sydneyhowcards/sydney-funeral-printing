@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 
-export interface IOrderItem {
+export type IOrderItem = {
   sourceDesignId?: Types.ObjectId;
   designId: Types.ObjectId;
   title: string;
@@ -9,17 +9,17 @@ export interface IOrderItem {
   price: number;
   pageCount?: number;
   printingStatus: 'Pending' | 'Done';
-}
+};
 
-export interface IShippingAddress {
+export type IShippingAddress = {
   street: string;
   city: string;
   state: string;
   zipCode: string;
   country: string;
-}
+};
 
-export interface IOrder {
+export type IOrder = {
   userId: Types.ObjectId;
   orderNumber: string;
   customerName: string;
@@ -36,4 +36,4 @@ export interface IOrder {
   cartItemIds?: Types.ObjectId[];
   createdAt?: Date;
   updatedAt?: Date;
-}
+};

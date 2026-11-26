@@ -1,5 +1,22 @@
 import { handleApiResponse } from './api-client';
 import { API_URL } from "./categories-store";
+import { getAuthToken } from "./auth-token";
+import { normalizeDesignPages, normalizeUploadUrl } from "./image-url";
+
+const normalizeUserDesign = <T extends Record<string, any>>(design: T): T => {
+  if (!design || typeof design !== "object") return design;
+  return {
+    ...design,
+    ...(design.thumbnailUrl ? { thumbnailUrl: normalizeUploadUrl(design.thumbnailUrl) } : {}),
+    ...(design.pdfUrl ? { pdfUrl: normalizeUploadUrl(design.pdfUrl) } : {}),
+    ...(Array.isArray(design.previewUrls)
+      ? { previewUrls: design.previewUrls.map((u: string) => normalizeUploadUrl(u)) }
+      : {}),
+    ...(Array.isArray(design.pages)
+      ? { pages: normalizeDesignPages(design.pages) }
+      : {}),
+  };
+};
 
 export interface UserDesignPayload {
   title: string;
@@ -18,11 +35,7 @@ export interface UserDesignPayload {
 }
 
 const getHeaders = () => {
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("sfp-admin-access-token") ||
-        localStorage.getItem("sfp-access-token")
-      : null;
+  const token = getAuthToken();
   return {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -63,7 +76,7 @@ export const getUserDesigns = async () => {
   });
   const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
-  return json.data;
+  return Array.isArray(json.data) ? json.data.map(normalizeUserDesign) : json.data;
 };
 
 export const getUserDesign = async (id: string) => {
@@ -72,7 +85,7 @@ export const getUserDesign = async (id: string) => {
   });
   const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
-  return json.data;
+  return normalizeUserDesign(json.data);
 };
 
 export const deleteUserDesign = async (id: string) => {

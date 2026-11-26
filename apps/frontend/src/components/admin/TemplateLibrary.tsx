@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { fetchCategories, Category } from '@/lib/categories-store';
 import { adminTemplates, TemplateList, TemplateIndexItem, CategoryAudit } from '@/lib/admin-templates-api';
 import { previewRatio } from '@/lib/website-editor';
+import { normalizeUploadUrl } from '@/lib/image-url';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { toast } from 'react-hot-toast';
@@ -84,7 +85,7 @@ export function TemplateLibrary({ categoryId }: { categoryId?: string }) {
         <Link href={`/admin/admin-editor-v2?${new URLSearchParams({ designId: item.id, ...(unassigned ? {} : { categoryId: categoryId!, category: category?.name || item.category }) })}`} className="block bg-slate-100 p-3" aria-label={`Edit ${item.title}`}>
           <div style={{ aspectRatio: previewRatio(item), maxHeight: 320 }} className="mx-auto flex items-center justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {item.thumbnailUrl ? <img src={item.thumbnailUrl} alt={item.title} className="w-full h-full object-contain" /> : <span>No preview</span>}
+            {item.thumbnailUrl ? <img src={normalizeUploadUrl(item.thumbnailUrl)} alt={item.title} className="w-full h-full object-contain" /> : <span>No preview</span>}
           </div>
         </Link>
         <div className="p-4 space-y-3 mt-auto"><h2 className="font-semibold break-words">{item.title}</h2>

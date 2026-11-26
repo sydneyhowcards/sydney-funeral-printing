@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import ReactCrop, { Crop, PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
+import { normalizeUploadUrl } from '@/lib/image-url';
 import { X, Check, ZoomIn, ZoomOut, RotateCcw, Crop as CropIcon, Square, RectangleHorizontal, Monitor, Smartphone } from 'lucide-react';
 
 interface ImageCropModalProps {
@@ -248,7 +249,7 @@ export function ImageCropModal({ imageSrc, onCropComplete, onCancel }: ImageCrop
             >
               <img
                 ref={imgRef}
-                src={imageSrc}
+                src={normalizeUploadUrl(imageSrc)}
                 crossOrigin="anonymous"
                 alt="Crop target"
                 onLoad={handleImageLoad}

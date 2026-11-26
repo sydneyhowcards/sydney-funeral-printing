@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import type { TextElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
-import { useEditor } from "@/context/EditorContext";
+import { toast } from "react-hot-toast"; import { useAuth } from "@/context/AuthContext"; import { useEditor } from "@/context/EditorContext";
 import { BASE_COLORS } from "@/lib/colors";
 import { ColorPaletteModal } from "./ColorPaletteModal";
 
@@ -73,7 +73,7 @@ export function TextEditModal({
   const [fontCategory, setFontCategory] = useState<FontCategory>("all");
   const [availableFonts, setAvailableFonts] = useState<FontDefinition[]>(BUILTIN_FONTS);
   const [newFontCategory, setNewFontCategory] = useState<"script" | "serif" | "sans" | "display" | "mono">("script");
-  const [isAddingFont, setIsAddingFont] = useState(false);
+  const [isAddingFont, setIsAddingFont] = useState(false); const { adminUser } = useAuth(); const canManageFonts = isAdminMode && (adminUser?.role === "SUPER_ADMIN" || adminUser?.role === "ADMIN");
 
   const [left, setLeft] = useState(text.left);
   const [top, setTop] = useState(text.top);
@@ -152,7 +152,7 @@ export function TextEditModal({
       setFontSearch("");
       setShowFontDropdown(false);
     } catch (err: any) {
-      alert(err?.message || "Failed to add font to library");
+      toast.error(err?.message || "Failed to add font to library");
     } finally {
       setIsAddingFont(false);
     }
@@ -168,16 +168,19 @@ export function TextEditModal({
       );
       window.dispatchEvent(new Event("sfp-fonts-updated"));
     } catch (err: any) {
-      alert(err?.message || "Could not remove font");
+      toast.error(err?.message || "Could not remove font");
     }
   };
 
   useEffect(() => {
     if (fontFamily) {
-      setIsLoadingFont(true);
-      ensureFontLoaded(fontFamily).finally(() => setIsLoadingFont(false));
+      const timer = setTimeout(() => {
+        setIsLoadingFont(true);
+        ensureFontLoaded(fontFamily).finally(() => setIsLoadingFont(false));
+      }, 0);
+      return () => clearTimeout(timer);
     }
-  }, []);
+  }, [fontFamily]);
 
   const handleFontChange = async (font: string) => {
     setFontFamily(font);
@@ -270,10 +273,13 @@ export function TextEditModal({
   const [customColors, setCustomColors] = useState<string[]>([]);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("customColors");
-      if (stored) setCustomColors(JSON.parse(stored));
-    } catch (e) {}
+    const timer = setTimeout(() => {
+      try {
+        const stored = localStorage.getItem("customColors");
+        if (stored) setCustomColors(JSON.parse(stored));
+      } catch (e) {}
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const handleCustomColorAdd = (c: string) => {
@@ -357,7 +363,7 @@ export function TextEditModal({
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
-                    placeholder={isAdminMode ? "Search or type Google Font to add..." : "Search fonts..."}
+                    placeholder={canManageFonts ? "Search or type Google Font to add..." : "Search fonts..."}
                     value={fontSearch}
                     onChange={(e) => setFontSearch(e.target.value)}
                     className="w-full pl-8 pr-2 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded focus:outline-none focus:border-sky-500 text-slate-800"
@@ -406,7 +412,7 @@ export function TextEditModal({
                           {font.category}
                         </span>
                       </button>
-                      {isAdminMode && font.isCustom && (
+                      {canManageFonts && font.isCustom && (
                         <button
                           type="button"
                           title="Remove from custom font library"
@@ -418,14 +424,14 @@ export function TextEditModal({
                       )}
                     </div>
                   ))}
-                  {filteredFonts.length === 0 && !isAdminMode && (
+                  {filteredFonts.length === 0 && !canManageFonts && (
                     <p className="text-xs text-slate-400 text-center py-4">No fonts found</p>
                   )}
 
-                  {isAdminMode && fontSearch.trim() && !availableFonts.find((f) => f.name.toLowerCase() === fontSearch.toLowerCase().trim()) && (
+                  {canManageFonts && fontSearch.trim() && !availableFonts.find((f) => f.name.toLowerCase() === fontSearch.toLowerCase().trim()) && (
                     <div className="p-2 mt-1 bg-emerald-50 border border-emerald-200 rounded-md space-y-1.5">
                       <div className="text-[10px] font-bold text-emerald-800 uppercase">
-                        Add "{fontSearch.trim()}" to Library:
+                        Add &quot;{fontSearch.trim()}&quot; to Library:
                       </div>
                       <div className="flex gap-1">
                         <select
@@ -637,7 +643,7 @@ export function TextEditModal({
             color: textPreviewColor(color),
             textAlign: align as any,
             lineHeight: lineHeight,
-            letterSpacing: `${charSpacing / 10}px`,
+            letterSpacing: `${charSpacing / 1000}em`,
           }}
           autoFocus
         />

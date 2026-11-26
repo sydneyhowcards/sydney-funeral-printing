@@ -17,15 +17,15 @@
 ## 🔒 Your GitHub Configuration Summary
 
 ### Secrets Configured (17 total):
-- `VPS_HOST`: `76.13.22.47`
-- `VPS_USER`: `root`
-- `VPS_PASSWORD`: `qQ)#C2ZwJt2-jO(?`
+- `VPS_HOST`: `*(configured in GitHub Secrets)*`
+- `VPS_USER`: `deploy` (or `root` on initial host)
+- `VPS_PASSWORD` / `VPS_SSH_KEY`: *(configured in GitHub Secrets)*
 - `VPS_PORT`: `22`
 - `MONGO_PASSWORD`: *(configured)*
 - `JWT_SECRET`: *(configured)*
 - `JWT_REFRESH_SECRET`: *(configured)*
 - `SUPER_ADMIN_EMAIL`: `admin@sydneyfuneralprinting.com.au`
-- `SUPER_ADMIN_PASSWORD`: `Admin123!`
+- `SUPER_ADMIN_PASSWORD`: *(configured in GitHub Secrets)*
 - `EMAIL_FROM`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_PORT`, `EMAIL_HOST`: *(configured)*
 - `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`: *(configured)*
 

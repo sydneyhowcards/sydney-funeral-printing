@@ -21,7 +21,7 @@ export const authRateLimit: RequestHandler = async (req, _res, next) => {
         ? rawEmail.trim().toLowerCase()
         : '';
     const keys = [`ip:${req.ip}`];
-    if (email) keys.push(`email:${email}`);
+    if (email) keys.push(`ip:${req.ip}:email:${email}`);
     for (const key of keys) {
       const id = createHash('sha256')
         .update(`${window}:${req.path}:${key}`)
@@ -40,11 +40,15 @@ export const authRateLimit: RequestHandler = async (req, _res, next) => {
         if ((error as { code?: number }).code !== 11000) throw error;
         counter = await AuthCounter.findOneAndUpdate(
           { _id: id },
-          { $inc: { count: 1 } },
-          { new: true },
+          {
+            $inc: { count: 1 },
+            $setOnInsert: { expiresAt: new Date((window + 1) * windowMs) },
+          },
+          { upsert: true, new: true },
         );
       }
-      if (!counter || counter.count > (key.startsWith('email:') ? 10 : 50)) {
+      if (!counter) continue;
+      if (counter.count > (key.includes(':email:') ? 10 : 50)) {
         throw new ApiError(429, 'Too many attempts. Please try again later.');
       }
     }

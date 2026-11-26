@@ -1,12 +1,12 @@
 import { model, Schema } from 'mongoose';
 
-export interface ICustomFont {
+export type ICustomFont = {
   name: string;
   category: 'script' | 'serif' | 'sans' | 'display' | 'mono';
   addedBy?: string;
   createdAt?: Date;
   updatedAt?: Date;
-}
+};
 
 const customFontSchema = new Schema<ICustomFont>(
   {

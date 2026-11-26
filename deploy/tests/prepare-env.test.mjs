@@ -15,8 +15,8 @@ import {
 const BASE_ENV = `
 # Production config
 ; Semicolon comment
-DOMAIN="test.sydneyfuneralprinting.com.au"
-NEXT_PUBLIC_SITE_URL="https://test.sydneyfuneralprinting.com.au/"
+DOMAIN="sydneyfuneralprinting.com.au"
+NEXT_PUBLIC_SITE_URL="https://sydneyfuneralprinting.com.au/"
 export JWT_SECRET='jwt_secret#123'
 JWT_REFRESH_SECRET=refresh_secret_456 # inline comment
 STRIPE_SECRET_KEY=sk_live_123
@@ -44,10 +44,10 @@ test('unquoteEnvValue strips outer quotes and inline comments safely', () => {
 
 test('parseEnvText handles CRLF, comments, export, and blank lines', () => {
   const parsed = parseEnvText(BASE_ENV.replace(/\n/g, '\r\n'));
-  assert.equal(parsed.get('DOMAIN'), 'test.sydneyfuneralprinting.com.au');
+  assert.equal(parsed.get('DOMAIN'), 'sydneyfuneralprinting.com.au');
   assert.equal(
     parsed.get('NEXT_PUBLIC_SITE_URL'),
-    'https://test.sydneyfuneralprinting.com.au/',
+    'https://sydneyfuneralprinting.com.au/',
   );
   assert.equal(parsed.get('JWT_SECRET'), 'jwt_secret#123');
   assert.equal(parsed.get('JWT_REFRESH_SECRET'), 'refresh_secret_456');
@@ -55,16 +55,16 @@ test('parseEnvText handles CRLF, comments, export, and blank lines', () => {
 
 test('resolvePublicConfig prefers ENV_VER and falls back to repo vars', () => {
   const fromEnvVer = resolvePublicConfig(
-    parseEnvText('NEXT_PUBLIC_SITE_URL=https://test.sydneyfuneralprinting.com.au/\n'),
+    parseEnvText('NEXT_PUBLIC_SITE_URL=https://sydneyfuneralprinting.com.au/\n'),
     {
       NEXT_PUBLIC_SITE_URL: 'https://fallback.example.com',
       NEXT_PUBLIC_API_URL: '',
     },
   );
   assert.deepEqual(fromEnvVer, {
-    siteUrl: 'https://test.sydneyfuneralprinting.com.au',
-    apiUrl: 'https://test.sydneyfuneralprinting.com.au/api/v1',
-    domain: 'test.sydneyfuneralprinting.com.au',
+    siteUrl: 'https://sydneyfuneralprinting.com.au',
+    apiUrl: 'https://sydneyfuneralprinting.com.au/api/v1',
+    domain: 'sydneyfuneralprinting.com.au',
   });
 
   const fromFallback = resolvePublicConfig(parseEnvText(''), {
@@ -86,15 +86,15 @@ test('buildDeployEnv normalizes defaults, Mongo URI, social credentials, and str
   const parsed = parseEnvText(result.content);
 
   assert.equal(parsed.get('NODE_ENV'), 'production');
-  assert.equal(parsed.get('NEXT_PUBLIC_SITE_URL'), 'https://test.sydneyfuneralprinting.com.au');
+  assert.equal(parsed.get('NEXT_PUBLIC_SITE_URL'), 'https://sydneyfuneralprinting.com.au');
   assert.equal(
     parsed.get('NEXT_PUBLIC_API_URL'),
-    'https://test.sydneyfuneralprinting.com.au/api/v1',
+    'https://sydneyfuneralprinting.com.au/api/v1',
   );
-  assert.equal(parsed.get('SOCIAL_FRONTEND_ORIGIN'), 'https://test.sydneyfuneralprinting.com.au');
+  assert.equal(parsed.get('SOCIAL_FRONTEND_ORIGIN'), 'https://sydneyfuneralprinting.com.au');
   assert.equal(
     parsed.get('SOCIAL_CALLBACK_BASE_URL'),
-    'https://test.sydneyfuneralprinting.com.au/api/v1',
+    'https://sydneyfuneralprinting.com.au/api/v1',
   );
   assert.equal(parsed.get('MONGO_INITDB_ROOT_USERNAME'), 'sfp_admin');
   assert.equal(parsed.get('MONGO_INITDB_ROOT_PASSWORD'), 'db_pass_789');
@@ -121,6 +121,26 @@ test('buildDeployEnv normalizes defaults, Mongo URI, social credentials, and str
   });
 });
 
+test('buildDeployEnv rewrites stale test.<domain> social and CORS origins during production cutover', () => {
+  const result = buildDeployEnv(
+    BASE_ENV +
+      '\nCORS_ORIGINS=https://test.sydneyfuneralprinting.com.au/\nSOCIAL_FRONTEND_ORIGIN=https://test.sydneyfuneralprinting.com.au/\nSOCIAL_CALLBACK_BASE_URL=https://test.sydneyfuneralprinting.com.au/api/v1\n',
+  );
+  const parsed = parseEnvText(result.content);
+  assert.equal(
+    parsed.get('SOCIAL_FRONTEND_ORIGIN'),
+    'https://sydneyfuneralprinting.com.au',
+  );
+  assert.equal(
+    parsed.get('SOCIAL_CALLBACK_BASE_URL'),
+    'https://sydneyfuneralprinting.com.au/api/v1',
+  );
+  assert.equal(
+    parsed.get('CORS_ORIGINS'),
+    'https://sydneyfuneralprinting.com.au',
+  );
+});
+
 test('resolveSshConfig falls back to standalone secrets and unescapes \\n SSH keys', () => {
   const ssh = resolveSshConfig(
     parseEnvText('VPS_HOST=1.2.3.4\nVPS_USER=deploy\nVPS_SSH_KEY="line1\\nline2"\n'),
@@ -137,7 +157,7 @@ test('resolveSshConfig falls back to standalone secrets and unescapes \\n SSH ke
 
 test('buildDeployEnv extracts local mongodb password from DATABASE_URL when omitted', () => {
   const result = buildDeployEnv(`
-NEXT_PUBLIC_SITE_URL=https://test.sydneyfuneralprinting.com.au
+NEXT_PUBLIC_SITE_URL=https://sydneyfuneralprinting.com.au
 DATABASE_URL=mongodb://sfp_admin:inline%40pass@mongodb:27017/sfp_prod?authSource=admin
 JWT_SECRET=jwt
 JWT_REFRESH_SECRET=refresh
@@ -153,7 +173,7 @@ test('buildDeployEnv throws loudly when ENV_VER is empty or incomplete', () => {
   assert.throws(
     () =>
       buildDeployEnv(`
-NEXT_PUBLIC_SITE_URL=https://test.sydneyfuneralprinting.com.au
+NEXT_PUBLIC_SITE_URL=https://sydneyfuneralprinting.com.au
 DATABASE_URL=mongodb+srv://u:p@cluster/db
 `),
     /Missing required production variable\(s\) in ENV_VER: MONGO_INITDB_ROOT_PASSWORD, JWT_SECRET, JWT_REFRESH_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET/,
@@ -179,11 +199,11 @@ test('CLI supports --mode=frontend and --mode=deploy with SSH secrets from ENV_V
     const frontendOutput = parseEnvText(fs.readFileSync(githubOutput, 'utf8'));
     assert.equal(
       frontendOutput.get('NEXT_PUBLIC_SITE_URL'),
-      'https://test.sydneyfuneralprinting.com.au',
+      'https://sydneyfuneralprinting.com.au',
     );
     assert.equal(
       frontendOutput.get('NEXT_PUBLIC_API_URL'),
-      'https://test.sydneyfuneralprinting.com.au/api/v1',
+      'https://sydneyfuneralprinting.com.au/api/v1',
     );
 
     fs.writeFileSync(githubOutput, '', 'utf8');
@@ -203,10 +223,10 @@ test('CLI supports --mode=frontend and --mode=deploy with SSH secrets from ENV_V
     assert.match(deployStdout, /::add-mask::vps-secret-password/);
 
     const deployOutput = parseEnvText(fs.readFileSync(githubOutput, 'utf8'));
-    assert.equal(deployOutput.get('DOMAIN'), 'test.sydneyfuneralprinting.com.au');
+    assert.equal(deployOutput.get('DOMAIN'), 'sydneyfuneralprinting.com.au');
     assert.equal(
       deployOutput.get('NEXT_PUBLIC_SITE_URL'),
-      'https://test.sydneyfuneralprinting.com.au',
+      'https://sydneyfuneralprinting.com.au',
     );
     assert.equal(deployOutput.get('VPS_HOST'), '76.13.22.47');
     assert.equal(deployOutput.get('VPS_USER'), 'root');

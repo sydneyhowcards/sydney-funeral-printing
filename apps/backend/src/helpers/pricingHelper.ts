@@ -13,11 +13,16 @@ export const priceInCents = (
   ) {
     throw new ApiError(400, 'Unsupported quantity');
   }
-  const row = prices[String(pageCount)];
-  const value =
-    row && typeof row === 'object'
-      ? (row as Record<string, unknown>)[String(quantity)]
-      : prices[String(quantity)];
+  const rowByPages = prices[String(pageCount)];
+  const rowByQty = prices[String(quantity)];
+  let value: unknown;
+  if (rowByPages && typeof rowByPages === 'object') {
+    value = (rowByPages as Record<string, unknown>)[String(quantity)];
+  } else if (rowByQty && typeof rowByQty === 'object') {
+    value = (rowByQty as Record<string, unknown>)[String(pageCount)];
+  } else {
+    value = prices[String(quantity)];
+  }
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
     throw new ApiError(
       400,

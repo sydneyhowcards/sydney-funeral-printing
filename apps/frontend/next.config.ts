@@ -14,19 +14,25 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL?.trim();
 
 type RemotePattern = NonNullable<NextConfig["images"]>["remotePatterns"];
 
-/** Allow next/image to load uploaded media from the deployed origin. */
+/** Allow next/image to load uploaded media from the deployed origin (and www/apex pair). */
 const siteRemotePattern = (): NonNullable<RemotePattern> => {
   if (!SITE_URL) return [];
   try {
     const url = new URL(SITE_URL);
-    return [
-      {
-        protocol: url.protocol.replace(":", "") as "http" | "https",
-        hostname: url.hostname,
-        ...(url.port ? { port: url.port } : {}),
-        pathname: "/uploads/**",
-      },
-    ];
+    const protocol = url.protocol.replace(":", "") as "http" | "https";
+    const portProp = url.port ? { port: url.port } : {};
+    const hostnames = [url.hostname];
+    if (url.hostname.startsWith("www.")) {
+      hostnames.push(url.hostname.slice(4));
+    } else if (url.hostname.includes(".") && url.hostname !== "127.0.0.1") {
+      hostnames.push(`www.${url.hostname}`);
+    }
+    return hostnames.map((hostname) => ({
+      protocol,
+      hostname,
+      ...portProp,
+      pathname: "/uploads/**",
+    }));
   } catch {
     // A malformed NEXT_PUBLIC_SITE_URL must not take the build down; uploaded
     // images would 400 through next/image, which is loud enough to diagnose.

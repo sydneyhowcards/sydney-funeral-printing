@@ -1,16 +1,44 @@
 import Stripe from 'stripe';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
+import fs from 'fs';
+import { Types } from 'mongoose';
 import config from '../../../config';
 import { getStripe } from '../../../helpers/stripeHelper';
+import { localDesignPath } from '../../../helpers/storageHelper';
 import { CartItem } from '../cart/cart.model';
 import { CartService } from '../cart/cart.service';
+import { UserDesign } from '../userDesign/userDesign.model';
 import { UserDesignService } from '../userDesign/userDesign.service';
 import { Order } from './order.model';
 import { IOrderItem, IShippingAddress } from './order.interface';
 import ApiError from '../../../errors/ApiError';
 import { emailHelper } from '../../../helpers/emailHelper';
 import { emailTemplate } from '../../../shared/emailTemplate';
-import { debugError } from '../../../shared/debug';
+
+const cleanupOrderSnapshots = async (
+  designIds: Array<Types.ObjectId | string>,
+  userId: string,
+) => {
+  for (const rawId of designIds) {
+    try {
+      const deleted = await UserDesign.findOneAndDelete({
+        _id: rawId,
+        isOrderSnapshot: true,
+      });
+      if (deleted?.cloudJsonUrl && deleted.cloudJsonUrl.includes('/uploads/')) {
+        const filePath = localDesignPath(deleted.cloudJsonUrl, userId);
+        const shared = await UserDesign.exists({
+          cloudJsonUrl: deleted.cloudJsonUrl,
+        });
+        if (filePath && !shared && fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
+      }
+    } catch {
+      /* Non-fatal cleanup of abandoned order snapshots. */
+    }
+  }
+};
 
 const createCheckoutSession = async (
   userId: string,
@@ -27,43 +55,51 @@ const createCheckoutSession = async (
     throw new ApiError(400, 'Selected cart items are unavailable');
   const items: IOrderItem[] = [];
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
+  const createdSnapshotIds: Types.ObjectId[] = [];
   let totalCents = 0;
-  for (const item of cartItems) {
-    await CartService.quoteDesign(String(item.designId), userId, item.quantity);
-    const copy = await UserDesignService.createOrderSnapshot(
-      String(item.designId),
-      userId,
-    );
-    const quote = await CartService.quoteSavedDesign(copy, item.quantity);
-    if (Math.round(item.price * item.quantity * 100) !== quote.totalCents)
-      throw new ApiError(
-        409,
-        'Pricing has changed. Refresh your cart before checking out.',
+  try {
+    for (const item of cartItems) {
+      await CartService.quoteDesign(String(item.designId), userId, item.quantity);
+      const copy = await UserDesignService.createOrderSnapshot(
+        String(item.designId),
+        userId,
       );
-    totalCents += quote.totalCents;
-    items.push({
-      sourceDesignId: item.designId,
-      designId: copy._id,
-      title: quote.design.title,
-      category: quote.design.category || 'Custom Design',
-      quantity: item.quantity,
-      price: quote.price,
-      pageCount: quote.design.pageCount || quote.design.pages?.length || 0,
-      printingStatus: 'Pending',
-    });
-    // Tables specify the total for a print run. Charging it once avoids rounding each copy.
-    lineItems.push({
-      price_data: {
-        currency: 'aud',
-        unit_amount: quote.totalCents,
-        product_data: {
-          name: quote.design.title,
-          description: `${item.quantity} copies${quote.design.isPdfUpload ? ' (incl. $30 PDF setup fee)' : ''}`,
+      createdSnapshotIds.push(copy._id);
+      const quote = await CartService.quoteSavedDesign(copy, item.quantity);
+      if (Math.round(item.price * item.quantity * 100) !== quote.totalCents)
+        throw new ApiError(
+          409,
+          'Pricing has changed. Refresh your cart before checking out.',
+        );
+      totalCents += quote.totalCents;
+      items.push({
+        sourceDesignId: item.designId,
+        designId: copy._id,
+        title: quote.design.title,
+        category: quote.design.category || 'Custom Design',
+        quantity: item.quantity,
+        price: quote.price,
+        pageCount: quote.design.pageCount || quote.design.pages?.length || 0,
+        printingStatus: 'Pending',
+      });
+      // Tables specify the total for a print run. Charging it once avoids rounding each copy.
+      lineItems.push({
+        price_data: {
+          currency: 'aud',
+          unit_amount: quote.totalCents,
+          product_data: {
+            name: quote.design.title,
+            description: `${item.quantity} copies${quote.design.isPdfUpload ? ' (incl. $30 PDF setup fee)' : ''}`,
+          },
         },
-      },
-      quantity: 1,
-    });
+        quantity: 1,
+      });
+    }
+  } catch (err) {
+    await cleanupOrderSnapshots(createdSnapshotIds, userId);
+    throw err;
   }
+
   const order = await Order.create({
     userId,
     orderNumber: `SFP-${randomUUID()}`,
@@ -77,6 +113,20 @@ const createCheckoutSession = async (
     status: 'Pending',
     cartItemIds: cartItems.map(item => item._id),
   });
+  const selectedParam = encodeURIComponent(cartItemIds.join(','));
+  const checkoutFingerprint = createHash('sha256')
+    .update(
+      JSON.stringify({
+        userId,
+        cartItemIds: [...cartItemIds].sort(),
+        totalCents,
+        email,
+        street: shippingAddress.street,
+        zipCode: shippingAddress.zipCode,
+        window: Math.floor(Date.now() / 15000),
+      }),
+    )
+    .digest('hex');
   try {
     const session = await stripe.checkout.sessions.create(
       {
@@ -85,10 +135,10 @@ const createCheckoutSession = async (
         mode: 'payment',
         customer_email: email,
         success_url: `${originUrl}/checkout?session_id={CHECKOUT_SESSION_ID}&success=true`,
-        cancel_url: `${originUrl}/checkout?session_id={CHECKOUT_SESSION_ID}&success=false`,
+        cancel_url: `${originUrl}/checkout?session_id={CHECKOUT_SESSION_ID}&success=false&items=${selectedParam}`,
         metadata: { userId, orderId: String(order._id) },
       },
-      { idempotencyKey: `checkout-${order._id}` },
+      { idempotencyKey: `checkout-${checkoutFingerprint}` },
     );
     order.stripeSessionId = session.id;
     await order.save();
@@ -98,37 +148,46 @@ const createCheckoutSession = async (
       { _id: order._id },
       { $set: { paymentStatus: 'Failed', status: 'Cancelled' } },
     );
+    await cleanupOrderSnapshots(createdSnapshotIds, userId);
     throw error;
   }
 };
 
-const markPaid = async (session: Stripe.Checkout.Session) => {
+const markPaid = async (
+  session: Stripe.Checkout.Session,
+  { allowMissing = false }: { allowMissing?: boolean } = {},
+) => {
   if (session.payment_status !== 'paid') return;
   const order = await Order.findOne(
     session.metadata?.orderId
       ? { _id: session.metadata.orderId }
       : { stripeSessionId: session.id },
   );
-  if (!order) throw new ApiError(404, 'Order not found');
+  if (!order) {
+    if (allowMissing) return;
+    throw new ApiError(404, 'Order not found');
+  }
   if (
     session.currency !== 'aud' ||
     session.amount_total !== Math.round(order.totalPrice * 100)
   )
     throw new ApiError(409, 'Payment total does not match order');
   if (order.paymentStatus === 'Refunded') return;
-  const wasAlreadyPaid = order.paymentStatus === 'Paid';
-  await Order.updateOne(
-    { _id: order._id, paymentStatus: { $ne: 'Refunded' } },
+  const paymentIntentId =
+    typeof session.payment_intent === 'string'
+      ? session.payment_intent
+      : session.payment_intent?.id;
+  const newlyPaid = await Order.findOneAndUpdate(
+    { _id: order._id, paymentStatus: { $nin: ['Paid', 'Refunded'] } },
     {
       $set: {
         paymentStatus: 'Paid',
+        ...(order.status === 'Cancelled' ? { status: 'Pending' } : {}),
         stripeSessionId: session.id,
-        stripePaymentIntentId:
-          typeof session.payment_intent === 'string'
-            ? session.payment_intent
-            : session.payment_intent?.id,
+        ...(paymentIntentId ? { stripePaymentIntentId: paymentIntentId } : {}),
       },
     },
+    { new: true },
   );
   // Only DB-owned cart references for this customer can be removed. Repeating a webhook is harmless.
   if (order.cartItemIds?.length)
@@ -137,7 +196,7 @@ const markPaid = async (session: Stripe.Checkout.Session) => {
       userId: order.userId,
     });
 
-  if (!wasAlreadyPaid && order.email) {
+  if (newlyPaid && order.email) {
     try {
       await emailHelper.sendEmail(
         emailTemplate.orderConfirmation({
@@ -156,7 +215,7 @@ const markPaid = async (session: Stripe.Checkout.Session) => {
         }),
       );
     } catch (err) {
-      debugError('order.confirmation_email.failed', err);
+      console.error('[order] Failed to send confirmation email:', err);
     }
   }
 };
@@ -178,23 +237,44 @@ const handleWebhook = async (sig: string, rawBody: Buffer) => {
     event.type === 'checkout.session.completed' ||
     event.type === 'checkout.session.async_payment_succeeded'
   ) {
-    await markPaid(event.data.object as Stripe.Checkout.Session);
+    await markPaid(event.data.object as Stripe.Checkout.Session, {
+      allowMissing: true,
+    });
   } else if (
     event.type === 'checkout.session.expired' ||
     event.type === 'checkout.session.async_payment_failed'
   ) {
     const session = event.data.object as Stripe.Checkout.Session;
-    await Order.updateOne(
+    const failedOrder = await Order.findOneAndUpdate(
       { stripeSessionId: session.id, paymentStatus: 'Pending' },
       { $set: { paymentStatus: 'Failed', status: 'Cancelled' } },
+      { new: true },
     );
+    if (failedOrder) {
+      await cleanupOrderSnapshots(
+        (failedOrder.items || []).map(i => i.designId),
+        String(failedOrder.userId),
+      );
+    }
   } else if (event.type === 'charge.refunded') {
     const charge = event.data.object as Stripe.Charge;
-    if (charge.refunded)
+    const paymentIntentId =
+      typeof charge.payment_intent === 'string'
+        ? charge.payment_intent
+        : charge.payment_intent?.id;
+    const refundId = charge.refunds?.data?.[0]?.id;
+    if (charge.refunded && paymentIntentId) {
       await Order.updateOne(
-        { stripePaymentIntentId: charge.payment_intent },
-        { $set: { paymentStatus: 'Refunded', status: 'Refunded' } },
+        { stripePaymentIntentId: paymentIntentId },
+        {
+          $set: {
+            paymentStatus: 'Refunded',
+            status: 'Refunded',
+            ...(refundId ? { stripeRefundId: refundId } : {}),
+          },
+        },
       );
+    }
   }
   return { received: true };
 };
@@ -221,26 +301,45 @@ const cancelCheckoutSession = async (
     await markPaid(session);
     return;
   }
-  if (session.status === 'open')
-    await getStripe().checkout.sessions.expire(stripeSessionId);
-  await Order.updateOne(
+  if (session.status === 'open') {
+    try {
+      await getStripe().checkout.sessions.expire(stripeSessionId);
+    } catch {
+      /* Session may have expired concurrently. */
+    }
+  }
+  const cancelled = await Order.findOneAndUpdate(
     { _id: order._id, paymentStatus: 'Pending' },
     { $set: { paymentStatus: 'Failed', status: 'Cancelled' } },
+    { new: true },
   );
+  if (cancelled) {
+    await cleanupOrderSnapshots(
+      (cancelled.items || []).map(i => i.designId),
+      userId,
+    );
+  }
 };
 const getMyOrders = (userId: string) =>
-  Order.find({ userId, paymentStatus: { $in: ['Paid', 'Refunded'] } }).sort({
-    createdAt: -1,
-  });
+  Order.find({ userId, paymentStatus: { $in: ['Paid', 'Refunded'] } })
+    .sort({ createdAt: -1 })
+    .limit(500);
 const getAllOrders = () =>
-  Order.find({ paymentStatus: { $in: ['Paid', 'Refunded'] } }).sort({
-    createdAt: -1,
-  });
+  Order.find({ paymentStatus: { $in: ['Paid', 'Refunded'] } })
+    .sort({ createdAt: -1 })
+    .limit(500);
 const updateOrderStatus = async (orderId: string, status: string) => {
+  if (!Types.ObjectId.isValid(orderId))
+    throw new ApiError(400, 'Invalid order ID');
   if (!['Pending', 'Processing', 'Dispatched', 'Cancelled'].includes(status))
     throw new ApiError(400, 'Invalid order status');
   const order = await Order.findOneAndUpdate(
-    { _id: orderId, paymentStatus: 'Paid', stripeRefundId: { $exists: false } },
+    {
+      _id: orderId,
+      paymentStatus: 'Paid',
+      status: { $ne: 'Refunded' },
+      stripeRefundId: { $exists: false },
+    },
     { $set: { status } },
     { new: true, runValidators: true },
   );
@@ -252,6 +351,8 @@ const togglePrintingStatus = async (
   designId: string,
   status: 'Pending' | 'Done',
 ) => {
+  if (!Types.ObjectId.isValid(orderId) || !Types.ObjectId.isValid(designId))
+    throw new ApiError(400, 'Invalid order or design ID');
   if (!['Pending', 'Done'].includes(status))
     throw new ApiError(400, 'Invalid printing status');
   const order = await Order.findOneAndUpdate(
@@ -263,15 +364,23 @@ const togglePrintingStatus = async (
   return order;
 };
 const deleteOrder = async (orderId: string) => {
+  if (!Types.ObjectId.isValid(orderId))
+    throw new ApiError(400, 'Invalid order ID');
   const order = await Order.findOneAndDelete({
     _id: orderId,
-    paymentStatus: { $in: ['Failed', 'Refunded'] },
+    paymentStatus: 'Failed',
   });
   if (!order)
-    throw new ApiError(409, 'Only failed or refunded orders can be deleted');
+    throw new ApiError(409, 'Only failed orders can be deleted');
+  await cleanupOrderSnapshots(
+    (order.items || []).map(i => i.designId),
+    String(order.userId),
+  );
   return order;
 };
 const refundOrder = async (orderId: string) => {
+  if (!Types.ObjectId.isValid(orderId))
+    throw new ApiError(400, 'Invalid order ID');
   const order = await Order.findById(orderId);
   if (
     !order ||
@@ -295,15 +404,24 @@ const refundOrder = async (orderId: string) => {
     { new: true },
   );
   if (!reserved) throw new ApiError(409, 'Order is already processing');
-  const refund = await getStripe().refunds.create(
-    {
-      payment_intent:
-        typeof session.payment_intent === 'string'
-          ? session.payment_intent
-          : session.payment_intent.id,
-    },
-    { idempotencyKey: `refund-${orderId}` },
-  );
+  let refund: Stripe.Response<Stripe.Refund>;
+  try {
+    refund = await getStripe().refunds.create(
+      {
+        payment_intent:
+          typeof session.payment_intent === 'string'
+            ? session.payment_intent
+            : session.payment_intent.id,
+      },
+      { idempotencyKey: `refund-${orderId}` },
+    );
+  } catch (error) {
+    await Order.updateOne(
+      { _id: orderId, stripeRefundId: 'pending' },
+      { $unset: { stripeRefundId: 1 } },
+    );
+    throw error;
+  }
   if (refund.status === 'failed' || refund.status === 'canceled') {
     await Order.updateOne({ _id: orderId }, { $unset: { stripeRefundId: 1 } });
     throw new ApiError(502, 'Refund failed');

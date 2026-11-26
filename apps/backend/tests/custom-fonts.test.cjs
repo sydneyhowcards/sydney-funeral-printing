@@ -173,15 +173,16 @@ test('POST /fonts allows administrator to add a valid font and prevents duplicat
   assert.match(dupBody.message, /already in the font library/i);
 });
 
-test('DELETE /fonts/:id allows administrator to remove a custom font', async t => {
+test('DELETE /fonts/:id allows administrator to remove a custom font by ObjectId or name', async t => {
   const base = await server(t, CustomFontRoutes);
   const adminHeaders = login(t, 'ADMIN');
 
+  const fontId = '507f1f77bcf86cd799439022';
   t.mock.method(CustomFont, 'findByIdAndDelete', () => ({
-    lean: async () => ({ _id: 'font-3', name: 'WindSong' }),
+    lean: async () => ({ _id: fontId, name: 'WindSong' }),
   }));
 
-  const res = await fetch(`${base}/font-3`, {
+  const res = await fetch(`${base}/${fontId}`, {
     method: 'DELETE',
     headers: adminHeaders,
   });
@@ -190,4 +191,26 @@ test('DELETE /fonts/:id allows administrator to remove a custom font', async t =
   assert.equal(res.status, 200);
   assert.equal(body.success, true);
   assert.match(body.message, /removed from library/i);
+
+  let deletedFilter;
+  t.mock.method(CustomFont, 'findOneAndDelete', filter => {
+    deletedFilter = filter;
+    return { lean: async () => ({ _id: fontId, name: 'WindSong' }) };
+  });
+
+  const byNameRes = await fetch(`${base}/WindSong`, {
+    method: 'DELETE',
+    headers: adminHeaders,
+  });
+  assert.equal(byNameRes.status, 200);
+  assert.deepEqual(deletedFilter, { name: 'WindSong' });
+
+  t.mock.method(CustomFont, 'findOneAndDelete', () => ({
+    lean: async () => null,
+  }));
+  const missingRes = await fetch(`${base}/MissingFont`, {
+    method: 'DELETE',
+    headers: adminHeaders,
+  });
+  assert.equal(missingRes.status, 404);
 });

@@ -74,7 +74,9 @@ export function ProfileCompletionModal() {
       pathname === "/register" ||
       pathname === "/otp"
     ) {
-      setIsOpen(false);
+      setTimeout(() => {
+        setIsOpen(false);
+      }, 0);
       return;
     }
 

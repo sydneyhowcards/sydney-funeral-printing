@@ -58,7 +58,12 @@ const {
   backfillPaperDescriptions,
   auditTemplateCategories,
   categorySuggestion,
+  migrateUploadUrls,
+  normalizeUploadUrlString,
 } = require('../src/DB/adminMigration');
+const {
+  WebsiteContent,
+} = require('../src/app/modules/websiteContent/websiteContent.model');
 const {
   SettingsService,
 } = require('../src/app/modules/settings/settings.service');
@@ -407,4 +412,111 @@ test('private templates are hidden publicly but available to authenticated autho
   assert.equal((await fetch(`${base}/private`)).status, 404);
   const headers = login(t, 'ADMIN');
   assert.equal((await fetch(`${base}/private`, { headers })).status, 200);
+});
+
+test('migrateUploadUrls normalizes legacy test domain URLs across DB records and local design JSON files', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfp-migrate-urls-'));
+  const prevCwd = process.cwd();
+  process.chdir(dir);
+  t.after(() => {
+    process.chdir(prevCwd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const adminDir = path.join(dir, 'uploads/admin');
+  const userDir = path.join(dir, `uploads/user/${userId}`);
+  fs.mkdirSync(adminDir, { recursive: true });
+  fs.mkdirSync(userDir, { recursive: true });
+  const tplJsonRel = '/uploads/admin/template-tpl1-123.json';
+  const designJsonRel = `/uploads/user/${userId}/userdesign-${userId}-456.json`;
+  fs.writeFileSync(
+    path.join(dir, tplJsonRel),
+    JSON.stringify([{ canvasData: { objects: [{ src: 'https://test.sydneyfuneralprinting.com.au/uploads/bg.jpg' }] } }]),
+  );
+  fs.writeFileSync(
+    path.join(dir, designJsonRel),
+    JSON.stringify([{ canvasData: { objects: [{ src: 'https://test.sydneyfuneralprinting.com.au/uploads/portrait.jpg' }] } }]),
+  );
+
+  assert.equal(
+    normalizeUploadUrlString('https://test.sydneyfuneralprinting.com.au/uploads/a.png'),
+    '/uploads/a.png',
+  );
+  assert.equal(
+    normalizeUploadUrlString('https://cdn.example.com/media/uploads/file.png'),
+    'https://cdn.example.com/media/uploads/file.png',
+  );
+
+  t.mock.method(Category, 'find', async () => []);
+  const tplUpdates = [];
+  t.mock.method(Template, 'find', () => ({
+    select: async () => [
+      {
+        _id: 't1',
+        thumbnailUrl: 'https://test.sydneyfuneralprinting.com.au/uploads/thumb.jpg',
+        cloudJsonUrl: `https://test.sydneyfuneralprinting.com.au${tplJsonRel}`,
+        pages: [],
+      },
+    ],
+  }));
+  t.mock.method(Template, 'updateOne', async (_f, u) => tplUpdates.push(u.$set));
+
+  const designUpdates = [];
+  t.mock.method(UserDesign, 'find', () => ({
+    select: async () => [
+      {
+        _id: 'd1',
+        userId,
+        thumbnailUrl: 'https://test.sydneyfuneralprinting.com.au/uploads/dthumb.jpg',
+        pdfUrl: 'https://test.sydneyfuneralprinting.com.au/uploads/art.pdf',
+        previewUrls: ['https://test.sydneyfuneralprinting.com.au/uploads/p1.png'],
+        cloudJsonUrl: `https://test.sydneyfuneralprinting.com.au${designJsonRel}`,
+        pages: [],
+      },
+    ],
+  }));
+  t.mock.method(UserDesign, 'updateOne', async (_f, u) => designUpdates.push(u.$set));
+
+  const mediaUpdates = [];
+  t.mock.method(Media, 'find', () => ({
+    select: async () => [{ _id: 'm1', url: 'https://test.sydneyfuneralprinting.com.au/uploads/photo.jpg' }],
+  }));
+  t.mock.method(Media, 'updateOne', async (_f, u) => mediaUpdates.push(u.$set));
+
+  const siteUpdates = [];
+  t.mock.method(WebsiteContent, 'find', async () => [
+    { _id: 'w1', content: { sections: [{ imageUrl: 'https://test.sydneyfuneralprinting.com.au/uploads/guide.jpg' }] } },
+  ]);
+  t.mock.method(WebsiteContent, 'updateOne', async (_f, u) => siteUpdates.push(u.$set));
+
+  await migrateUploadUrls();
+
+  assert.deepEqual(tplUpdates[0], {
+    thumbnailUrl: '/uploads/thumb.jpg',
+    cloudJsonUrl: tplJsonRel,
+  });
+  assert.deepEqual(designUpdates[0], {
+    thumbnailUrl: '/uploads/dthumb.jpg',
+    pdfUrl: '/uploads/art.pdf',
+    previewUrls: ['/uploads/p1.png'],
+    cloudJsonUrl: designJsonRel,
+  });
+  assert.deepEqual(mediaUpdates[0], { url: '/uploads/photo.jpg' });
+  assert.equal(siteUpdates[0].content.sections[0].imageUrl, '/uploads/guide.jpg');
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(dir, tplJsonRel), 'utf8'))[0].canvasData.objects[0].src,
+    '/uploads/bg.jpg',
+  );
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(dir, designJsonRel), 'utf8'))[0].canvasData.objects[0].src,
+    '/uploads/portrait.jpg',
+  );
+
+  assert.equal(
+    templateMedia.containsMedia(
+      { objects: [{ src: 'https://test.sydneyfuneralprinting.com.au/uploads/photo.jpg' }] },
+      '/uploads/photo.jpg',
+    ),
+    true,
+  );
 });

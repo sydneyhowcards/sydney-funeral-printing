@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { ShoppingCart, LayoutTemplate, X, Loader2, User, Mail } from 'lucide-react';
+import { ShoppingCart, LayoutTemplate, User, Mail } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import { getCartItems } from '@/lib/cart-api';
@@ -46,14 +46,12 @@ export function FloatingActions() {
 
       {/* Saved Designs Button */}
       <button
-        onClick={() => {
-          router.push(user && ['ADMIN', 'SUPER_ADMIN', 'EDITOR'].includes(user.role) ? '/admin/add-design' : '/my-designs');
-        }}
+        onClick={() => router.push('/my-designs')}
         className="group relative bg-white border-2 border-[#1C75BC] text-[#1C75BC] p-4 rounded-full shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all flex items-center justify-center"
       >
         <LayoutTemplate className="w-6 h-6" />
         <span className="absolute right-full mr-4 bg-gray-800 text-white text-xs px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
-          {user && ['ADMIN', 'SUPER_ADMIN', 'EDITOR'].includes(user.role) ? 'Templates' : 'My Saved Designs'}
+          My Saved Designs
         </span>
       </button>
 

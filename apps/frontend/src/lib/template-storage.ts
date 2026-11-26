@@ -1,6 +1,6 @@
 "use client";
 import { handleApiResponse } from './api-client';
-import { normalizeUploadUrl } from './image-url';
+import { normalizeDesignPages, normalizeUploadUrl } from './image-url';
 
 import { saveToDB, getFromDB } from "./storage";
 
@@ -68,6 +68,7 @@ function computeFinalSize(
 }
 
 import { API_URL } from "./api-url";
+import { getAdminAuthToken } from "./auth-token";
 
 /**
  * Template mutations are admin-guarded on the backend (template.route.ts), so
@@ -75,10 +76,7 @@ import { API_URL } from "./api-url";
  * storefront reads templates before the customer signs in.
  */
 const getAuthHeaders = (): Record<string, string> => {
-  const token =
-    typeof window !== "undefined"
-      ? (localStorage.getItem("sfp-admin-access-token") || localStorage.getItem("sfp-access-token"))
-      : null;
+  const token = getAdminAuthToken();
   return {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -119,10 +117,12 @@ export async function loadTemplate(designId: string): Promise<TemplateDesign | n
         data.thumbnailUrl = normalizeUploadUrl(data.thumbnailUrl);
       }
       if (Array.isArray(data.pages)) {
-        data.pages = data.pages.map((p: any, i: number) => ({
-          ...p,
-          id: p.id || p._id || (i + 1)
-        }));
+        data.pages = normalizeDesignPages(
+          data.pages.map((p: any, i: number) => ({
+            ...p,
+            id: p.id || p._id || (i + 1)
+          })),
+        );
       }
     }
     return data as TemplateDesign;

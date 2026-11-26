@@ -75,23 +75,47 @@ const stripe_webhook_secret = isProduction
   ? required('STRIPE_WEBHOOK_SECRET', process.env.STRIPE_WEBHOOK_SECRET)
   : process.env.STRIPE_WEBHOOK_SECRET || '';
 
+const port = process.env.PORT || '5001';
+if (!Number.isInteger(Number(port)) || Number(port) < 1) {
+  throw new Error(`Invalid PORT environment variable: ${port}`);
+}
+
+const bcryptSaltRounds = process.env.BCRYPT_SALT_ROUNDS || '12';
+if (
+  !Number.isInteger(Number(bcryptSaltRounds)) ||
+  Number(bcryptSaltRounds) < 4
+) {
+  throw new Error(
+    `Invalid BCRYPT_SALT_ROUNDS environment variable: ${bcryptSaltRounds}`,
+  );
+}
+
+const siteUrl = (
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.DOMAIN ? `https://${process.env.DOMAIN}` : '') ||
+  'https://sydneyfuneralprinting.com.au'
+)
+  .trim()
+  .replace(/\/+$/, '');
+
 export default {
   ip_address: process.env.IP_ADDRESS,
   database_url,
   node_env,
   is_production: isProduction,
-  port: process.env.PORT || '5001',
-  bcrypt_salt_rounds: process.env.BCRYPT_SALT_ROUNDS || '10',
+  port,
+  site_url: siteUrl,
+  bcrypt_salt_rounds: bcryptSaltRounds,
   // Comma-separated exact origins, e.g. https://example.com,https://www.example.com
   cors_origins: (process.env.CORS_ORIGINS || '')
     .split(',')
-    .map(origin => origin.trim())
+    .map(origin => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean),
   jwt: {
     jwt_secret,
-    jwt_expire_in: process.env.JWT_EXPIRE_IN || '1h',
+    jwt_expire_in: process.env.JWT_EXPIRE_IN || '1d',
     jwt_refresh_secret,
-    jwt_refresh_expire_in: process.env.JWT_REFRESH_EXPIRE_IN || '7d',
+    jwt_refresh_expire_in: process.env.JWT_REFRESH_EXPIRE_IN || '365d',
   },
   email: {
     from: process.env.EMAIL_FROM,

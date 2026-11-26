@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { ArtworkContent } from '@sfp/shared-types';
 import Image from 'next/image';
+import { normalizeUploadUrl } from '@/lib/image-url';
 export function ArtworkGuidance({ content }: { content: ArtworkContent }) {
   const [copied, setCopied] = useState<number | null>(null);
   const [copyError, setCopyError] = useState('');
@@ -23,7 +24,7 @@ export function ArtworkGuidance({ content }: { content: ArtworkContent }) {
         <p className="font-medium text-sm">{section.imageCaption}</p>
         {/* Content-managed external image hosts do not require a new Next build. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={section.imageUrl} alt={section.imageAlt} className="w-full h-auto object-contain" loading="lazy" />
+        <img src={normalizeUploadUrl(section.imageUrl)} alt={section.imageAlt} className="w-full h-auto object-contain" loading="lazy" />
       </section>)}
       <aside className="bg-[#1C75BC] text-white p-6 rounded-lg md:col-span-2 lg:col-span-1 space-y-5">
         <h2 className="text-xl font-bold">{content.specificationsTitle}</h2>

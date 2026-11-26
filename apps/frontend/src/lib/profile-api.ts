@@ -1,8 +1,9 @@
 import { handleApiResponse } from './api-client';
+import { getCustomerAuthToken } from './auth-token';
 import { API_URL } from "./categories-store";
 
 const getHeaders = () => {
-  const token = typeof window !== "undefined" ? localStorage.getItem("sfp-access-token") : "";
+  const token = getCustomerAuthToken();
   return {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -22,7 +23,7 @@ export const updateUserProfile = async (data: any) => {
   const formData = new FormData();
   formData.append('data', JSON.stringify(data));
 
-  const token = typeof window !== "undefined" ? localStorage.getItem("sfp-access-token") : "";
+  const token = getCustomerAuthToken();
 
   const res = await fetch(`${API_URL}/user/profile`, {
     method: "PATCH",
@@ -55,7 +56,7 @@ export const requestEmailChange = async (newEmail: string): Promise<{ pendingEma
 
 export const verifyEmailChange = async (
   newEmail: string,
-  oneTimeCode: number,
+  oneTimeCode: string | number,
 ): Promise<{ user: { email?: string }; accessToken: string; refreshToken: string }> => {
   const res = await fetch(`${API_URL}/user/email-change/verify`, {
     method: "POST",

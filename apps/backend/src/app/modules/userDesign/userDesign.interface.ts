@@ -1,7 +1,7 @@
 import { Types } from 'mongoose';
 import { ITemplatePage } from '../template/template.interface';
 
-export interface IUserDesign {
+export type IUserDesign = {
   userId: Types.ObjectId;
   isOrderSnapshot?: boolean;
   title: string;
@@ -24,4 +24,4 @@ export interface IUserDesign {
   pdfOriginalName?: string;
   isPdfUpload?: boolean;
   previewUrls?: string[];
-}
+};

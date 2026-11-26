@@ -46,7 +46,7 @@ export function FontLibraryModal({
 
   useEffect(() => {
     if (isOpen) {
-      loadLibrary();
+      void Promise.resolve().then(loadLibrary);
     }
   }, [isOpen]);
 
@@ -54,8 +54,8 @@ export function FontLibraryModal({
   useEffect(() => {
     const trimmed = newFontName.trim();
     if (!trimmed || trimmed.length < 2) {
-      setPreviewLoadedName("");
-      return;
+      const clearTimer = setTimeout(() => setPreviewLoadedName(""), 0);
+      return () => clearTimeout(clearTimer);
     }
     const timer = setTimeout(() => {
       ensureFontLoaded(trimmed).then(() => {

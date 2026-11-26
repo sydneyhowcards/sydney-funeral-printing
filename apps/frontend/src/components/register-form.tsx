@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/context/AuthContext"
 import { buildAuthUrl, getSafeRedirectUrl } from "@/lib/auth-redirect"
+import { toast } from "react-hot-toast"
 
 export function RegisterForm({
   className,
@@ -72,7 +73,7 @@ export function RegisterForm({
               if (typeof window !== "undefined") {
                 localStorage.setItem("sfp-verification-email", email)
               }
-              alert("An unverified account with this email exists. We have sent a new verification code to your email.")
+              toast.success("An unverified account with this email exists. We sent a new verification code.")
               router.push(buildAuthUrl("/otp?mode=verify", redirectParam))
               return
             }

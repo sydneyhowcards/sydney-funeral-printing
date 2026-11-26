@@ -10,7 +10,7 @@ const createToken = (
 };
 
 const verifyToken = (token: string, secret: string) => {
-  return jwt.verify(token, secret) as JwtPayload;
+  return jwt.verify(token, secret, { algorithms: ['HS256'] }) as JwtPayload;
 };
 
 export const jwtHelper = { createToken, verifyToken };

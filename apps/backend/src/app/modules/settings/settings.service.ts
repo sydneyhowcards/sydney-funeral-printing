@@ -135,12 +135,37 @@ const updateSettings = async (
     ) {
       throw new ApiError(400, 'R2 requires a public HTTPS delivery URL');
     }
+    const bucket = updates['r2Config.bucket'] ?? settings.r2Config?.bucket;
+    const accountId =
+      updates['r2Config.accountId'] ?? settings.r2Config?.accountId;
+    const accessKeyId =
+      updates['r2Config.accessKeyId'] ?? settings.r2Config?.accessKeyId;
+    const secretAccessKey =
+      updates['r2Config.secretAccessKey'] ?? settings.r2Config?.secretAccessKey;
+    if (!bucket || !accountId || !accessKeyId || !secretAccessKey) {
+      throw new ApiError(400, 'R2 storage requires bucket, accountId, accessKeyId, and secretAccessKey');
+    }
+  } else if (provider === 's3') {
+    const bucket = updates['s3Config.bucket'] ?? settings.s3Config?.bucket;
+    const region = updates['s3Config.region'] ?? settings.s3Config?.region;
+    const accessKeyId =
+      updates['s3Config.accessKeyId'] ?? settings.s3Config?.accessKeyId;
+    const secretAccessKey =
+      updates['s3Config.secretAccessKey'] ?? settings.s3Config?.secretAccessKey;
+    if (!bucket || !region || !accessKeyId || !secretAccessKey) {
+      throw new ApiError(400, 'S3 storage requires bucket, region, accessKeyId, and secretAccessKey');
+    }
+  } else if (provider === 'imgbb') {
+    const apiKey = updates['imgbbConfig.apiKey'] ?? settings.imgbbConfig?.apiKey;
+    if (!apiKey) {
+      throw new ApiError(400, 'ImgBB storage requires an API key');
+    }
   }
   if (Object.keys(updates).length > 0) {
     await Settings.findOneAndUpdate(
       { _id: settings._id },
       { $set: updates },
-      { new: true },
+      { new: true, runValidators: true },
     );
   }
 

@@ -1,4 +1,5 @@
 import { handleApiResponse } from './api-client';
+import { getCustomerAuthToken } from './auth-token';
 import { API_URL } from "./categories-store";
 
 export interface CartItemPayload {
@@ -8,7 +9,7 @@ export interface CartItemPayload {
 }
 
 const getHeaders = () => {
-  const token = typeof window !== "undefined" ? localStorage.getItem("sfp-access-token") : null;
+  const token = getCustomerAuthToken();
   return {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),

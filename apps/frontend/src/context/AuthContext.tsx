@@ -6,11 +6,20 @@ import { useRouter, usePathname } from "next/navigation";
 import { canAccessAdminPath, ROLE_GROUPS } from "@sfp/shared-types";
 import { getApiUrl } from "@/lib/api-url";
 import { buildLoginRedirectUrl, getCurrentBrowserUrl, getSafeRedirectUrl } from "@/lib/auth-redirect";
+import {
+  ADMIN_REFRESH_TOKEN_KEY,
+  ADMIN_TOKEN_KEY,
+  CUSTOMER_REFRESH_TOKEN_KEY,
+  CUSTOMER_TOKEN_KEY,
+  decodeJwtPayload,
+} from "@/lib/auth-token";
 
-export const CUSTOMER_TOKEN_KEY = "sfp-access-token";
-export const CUSTOMER_REFRESH_TOKEN_KEY = "sfp-refresh-token";
-export const ADMIN_TOKEN_KEY = "sfp-admin-access-token";
-export const ADMIN_REFRESH_TOKEN_KEY = "sfp-admin-refresh-token";
+export {
+  CUSTOMER_TOKEN_KEY,
+  CUSTOMER_REFRESH_TOKEN_KEY,
+  ADMIN_TOKEN_KEY,
+  ADMIN_REFRESH_TOKEN_KEY,
+};
 export const PROFILE_COMPLETION_CHECK_KEY = "sfp-check-profile-completion";
 
 interface UserPayload {
@@ -49,13 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  const parseJwt = (token: string) => {
-    try {
-      return JSON.parse(atob(token.split(".")[1]));
-    } catch (e) {
-      return null;
-    }
-  };
+  const parseJwt = (token: string) => decodeJwtPayload<any>(token);
 
   useEffect(() => {
     const initAuth = () => {
@@ -74,6 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setCustomerAccessToken(custToken);
           } else {
             // Legacy/erroneous admin token saved in customer storage -> remove it
+            const legacyRefresh = localStorage.getItem(CUSTOMER_REFRESH_TOKEN_KEY);
             localStorage.removeItem(CUSTOMER_TOKEN_KEY);
             localStorage.removeItem(CUSTOMER_REFRESH_TOKEN_KEY);
             setCustomerUser(null);
@@ -82,6 +86,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // If admin token key was empty, migrate it cleanly to admin storage
             if (!localStorage.getItem(ADMIN_TOKEN_KEY)) {
               localStorage.setItem(ADMIN_TOKEN_KEY, custToken);
+              if (legacyRefresh && !localStorage.getItem(ADMIN_REFRESH_TOKEN_KEY)) {
+                localStorage.setItem(ADMIN_REFRESH_TOKEN_KEY, legacyRefresh);
+              }
             }
           }
         } else {

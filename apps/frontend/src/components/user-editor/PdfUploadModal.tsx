@@ -24,10 +24,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/context/AuthContext";
+import { buildLoginRedirectUrl, getCurrentBrowserUrl } from "@/lib/auth-redirect";
 import { toast } from "react-hot-toast";
-import { fetchCategories, ID_TO_SLUG, fetchSingleCategory } from "@/lib/categories-store";
+import { fetchCategories, fetchSingleCategory } from "@/lib/categories-store";
 import { categoriesData } from "@/lib/categoriesData";
-import { getCategoryConfig } from "@/lib/category-config";
+import { getCategoryConfig, getCategoryConfigAsync, type CategoryEditorConfig } from "@/lib/category-config";
 import { uploadMedia } from "@/lib/media-client";
 import { saveUserDesign } from "@/lib/user-designs-api";
 import { addToCart } from "@/lib/cart-api";
@@ -54,6 +55,8 @@ export function PdfUploadModal({
 
   const [categoryName, setCategoryName] = useState(initialCategoryName || "Custom Printing");
   const [pricingData, setPricingData] = useState<any>(null);
+  const [categoryConfig, setCategoryConfig] = useState<CategoryEditorConfig | null>(() => getCategoryConfig(categoryId));
+  const [quantityOptions, setQuantityOptions] = useState<string[]>(["50", "100", "200", "500", "1000"]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -73,14 +76,29 @@ export function PdfUploadModal({
 
     const loadData = async () => {
       try {
-        const [categories, singleCat] = await Promise.all([
+        const [categories, singleCat, asyncConfig] = await Promise.all([
           fetchCategories(),
           categoryId ? fetchSingleCategory(categoryId) : Promise.resolve(null),
+          getCategoryConfigAsync(categoryId),
         ]);
+
+        if (asyncConfig) {
+          setCategoryConfig(asyncConfig);
+        }
 
         const resolvedCat = singleCat || categories.find((c) => c.id === categoryId);
         if (resolvedCat?.name) {
           setCategoryName(resolvedCat.name);
+        }
+
+        const qtyField = resolvedCat?.fields?.find(
+          (f) => f.key === "quantity" || f.key === "qty",
+        );
+        if (qtyField?.values?.length) {
+          setQuantityOptions(qtyField.values);
+          if (!qtyField.values.includes(qty)) {
+            setQty(qtyField.values[0]);
+          }
         }
 
         // Direct pricing matrix from populated single category (MongoDB Pricing document)
@@ -241,7 +259,7 @@ export function PdfUploadModal({
 
     if (!user) {
       toast.error("Please log in to place an order");
-      router.push(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+      router.push(buildLoginRedirectUrl(getCurrentBrowserUrl()));
       return;
     }
 
@@ -267,9 +285,9 @@ export function PdfUploadModal({
       setSubmitStatusText("Saving design record...");
 
       // 3. Create dummy canvas pages matching pageCount for backend snapshot/pricing compatibility
-      const categoryConfig = getCategoryConfig(categoryId);
-      const pageWidth = categoryConfig?.canvasWidth || 419.5;
-      const pageHeight = categoryConfig?.canvasHeight || 595.3;
+      const resolvedConfig = categoryConfig || (await getCategoryConfigAsync(categoryId));
+      const pageWidth = resolvedConfig?.canvasWidth || 419.5;
+      const pageHeight = resolvedConfig?.canvasHeight || 595.3;
 
       const dummyPages = Array.from({ length: numPages }, (_, index) => ({
         id: index + 1,
@@ -544,7 +562,7 @@ export function PdfUploadModal({
                       <SelectValue placeholder="Quantity" />
                     </SelectTrigger>
                     <SelectContent className="bg-white rounded-xl">
-                      {["50", "100", "200", "500", "1000"].map((q) => (
+                      {quantityOptions.map((q) => (
                         <SelectItem key={q} value={q} className="font-bold text-xs">
                           {q} Copies
                         </SelectItem>

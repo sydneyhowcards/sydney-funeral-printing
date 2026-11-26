@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "react-hot-toast";
 import NextImage from "next/image";
-import { addOrder } from "@/lib/orders-store";
+import { normalizeUploadUrl } from "@/lib/image-url";
 
 interface FormErrors {
   firstName?: string;
@@ -49,6 +49,19 @@ function CheckoutContent() {
   const [firstName, setFirstName] = useState(user?.name?.split(' ')[0] || "");
   const [lastName, setLastName] = useState(user?.name?.split(' ').slice(1).join(' ') || "");
   const [email, setEmail] = useState(user?.email || "");
+
+  useEffect(() => {
+    if (!user) return;
+    const timer = setTimeout(() => {
+      if (user.email) setEmail((prev) => prev || user.email);
+      if (user.name) {
+        const [first = "", ...rest] = user.name.split(" ");
+        setFirstName((prev) => prev || first);
+        setLastName((prev) => prev || rest.join(" "));
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [user]);
   const [phone, setPhone] = useState("");
   const [street, setStreet] = useState("");
   const [city, setCity] = useState("");
@@ -171,54 +184,6 @@ function CheckoutContent() {
     return true;
   };
 
-  useEffect(() => {
-    // Check URL parameters for Stripe success/failure redirect
-    const searchParams = new URLSearchParams(window.location.search);
-    const isSuccess = searchParams.get("success") === "true";
-    const isFailure = searchParams.get("success") === "false";
-    const sessionId = searchParams.get("session_id");
-
-    const verifyOrder = async () => {
-      if (isSuccess && sessionId) {
-        try {
-          const result = await verifyStripeSession(sessionId);
-          if (result.paymentStatus === 'Paid') {
-            setSuccess(true);
-            toast.success("Payment succeeded! Order confirmed.");
-          } else {
-            setVerificationPending(true);
-          }
-        } catch (error) {
-          console.error("Failed to verify session:", error);
-          setVerificationPending(true);
-          toast.error("Order verification pending. Check your orders shortly.");
-        } finally {
-          setLoading(false);
-        }
-      } else if (isSuccess) {
-        setVerificationPending(true);
-        setLoading(false);
-      } else if (isFailure) {
-        if (sessionId) {
-          try { await cancelStripeSession(sessionId); }
-          catch { toast.error("Could not confirm cancellation. Check your orders before retrying."); }
-        }
-        toast.error("Checkout cancelled. Your designs are still available.");
-      }
-    };
-
-    if (isAuthLoading) return;
-    if (!user) {
-      router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
-      return;
-    }
-
-    if (user) {
-      if (!isSuccess) { fetchCart(); fetchProfileData(); }
-      if (isSuccess || isFailure) verifyOrder();
-    }
-  }, [user, isAuthLoading, router]);
-
   const fetchProfileData = async () => {
     try {
       const data = await getUserProfile();
@@ -229,6 +194,10 @@ function CheckoutContent() {
           setFirstName(fName);
           setLastName(lName);
           setErrors((prev) => ({ ...prev, firstName: undefined, lastName: undefined }));
+        }
+        if (data.email) {
+          setEmail((prev) => prev || data.email);
+          setErrors((prev) => ({ ...prev, email: undefined }));
         }
         if (data.phone) {
           setPhone(data.phone);
@@ -287,6 +256,57 @@ function CheckoutContent() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // Check URL parameters for Stripe success/failure redirect
+    const searchParams = new URLSearchParams(window.location.search);
+    const isSuccess = searchParams.get("success") === "true";
+    const isFailure = searchParams.get("success") === "false";
+    const sessionId = searchParams.get("session_id");
+
+    const verifyOrder = async () => {
+      if (isSuccess && sessionId) {
+        try {
+          const result = await verifyStripeSession(sessionId);
+          if (result.paymentStatus === 'Paid') {
+            setSuccess(true);
+            toast.success("Payment succeeded! Order confirmed.");
+          } else {
+            setVerificationPending(true);
+          }
+        } catch (error) {
+          console.error("Failed to verify session:", error);
+          setVerificationPending(true);
+          toast.error("Order verification pending. Check your orders shortly.");
+        } finally {
+          setLoading(false);
+        }
+      } else if (isSuccess) {
+        setVerificationPending(true);
+        setLoading(false);
+      } else if (isFailure) {
+        if (sessionId) {
+          try { await cancelStripeSession(sessionId); }
+          catch { toast.error("Could not confirm cancellation. Check your orders before retrying."); }
+        }
+        toast.error("Checkout cancelled. Your designs are still available.");
+      }
+    };
+
+    if (isAuthLoading) return;
+    if (!user) {
+      router.replace(buildLoginRedirectUrl(getCurrentBrowserUrl()));
+      return;
+    }
+
+    if (user) {
+      const timer = setTimeout(() => {
+        if (!isSuccess) { fetchCart(); fetchProfileData(); }
+        if (isSuccess || isFailure) verifyOrder();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [user, isAuthLoading, router]);
 
   const handleCheckout = async () => {
     if (!validateAll()) {
@@ -653,7 +673,7 @@ function CheckoutContent() {
                   <div key={item._id} className="flex gap-4 border-b border-gray-100 pb-4 last:border-0">
                     <div className="w-16 h-16 bg-gray-50 rounded-lg flex-shrink-0 flex items-center justify-center overflow-hidden">
                       {item.designId?.thumbnailUrl ? (
-                        <NextImage src={item.designId.thumbnailUrl} alt="Design" width={64} height={64} className="object-contain" />
+                        <NextImage src={normalizeUploadUrl(item.designId.thumbnailUrl)} alt="Design" width={64} height={64} className="object-contain" />
                       ) : (
                         <span className="text-[10px] text-gray-400">No Image</span>
                       )}

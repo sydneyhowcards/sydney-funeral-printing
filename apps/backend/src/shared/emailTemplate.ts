@@ -1,3 +1,4 @@
+import config from '../config';
 import {
   ICreateAccount,
   IResetPassword,
@@ -13,8 +14,20 @@ const escapeHtml = (value: string) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-const LOGO_URL = 'https://sydneyfuneralprinting.com.au/logo.png';
-const SITE_URL = 'https://sydneyfuneralprinting.com.au';
+const DEFAULT_SITE_URL = 'https://sydneyfuneralprinting.com.au';
+
+const getSiteUrl = () =>
+  (config?.site_url || DEFAULT_SITE_URL).trim().replace(/\/+$/, '');
+
+const getLogoUrl = () => `${getSiteUrl()}/logo.png`;
+
+const resolveSender = (preferredAddress: string): string => {
+  const configuredFrom = config?.email?.from?.trim();
+  if (configuredFrom && !configuredFrom.includes('sydneyfuneralprinting.com.au')) {
+    return configuredFrom;
+  }
+  return `"Sydney Funeral Printing" <${preferredAddress}>`;
+};
 
 const renderEmailWrapper = (title: string, subtitle: string, bodyContent: string) => `
 <!DOCTYPE html>
@@ -34,8 +47,8 @@ const renderEmailWrapper = (title: string, subtitle: string, bodyContent: string
           <!-- Header -->
           <tr>
             <td style="padding: 32px 28px 24px 28px; text-align: center; background-color: #FFFFFF; border-bottom: 1px solid #F1F5F9;">
-              <a href="${SITE_URL}" target="_blank" style="text-decoration: none; display: inline-block;">
-                <img src="${LOGO_URL}" alt="Sydney Funeral Printing" width="100" style="display: block; margin: 0 auto 12px auto; width: 100px; max-width: 100px; height: auto;" />
+              <a href="${escapeHtml(getSiteUrl())}" target="_blank" style="text-decoration: none; display: inline-block;">
+                <img src="${escapeHtml(getLogoUrl())}" alt="Sydney Funeral Printing" width="100" style="display: block; margin: 0 auto 12px auto; width: 100px; max-width: 100px; height: auto;" />
               </a>
               <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #1C75BC; letter-spacing: -0.3px;">
                 Sydney Funeral Printing
@@ -89,7 +102,7 @@ const createAccount = (values: ICreateAccount): ISendEmail => {
 
   return {
     to: values.email,
-    from: '"Sydney Funeral Printing" <no-reply@sydneyfuneralprinting.com.au>',
+    from: resolveSender('no-reply@sydneyfuneralprinting.com.au'),
     replyTo: 'support@sydneyfuneralprinting.com.au',
     subject: 'Verify your account - Sydney Funeral Printing',
     html: renderEmailWrapper('Verify Your Account', 'Account Verification', body),
@@ -125,7 +138,7 @@ const resetPassword = (values: IResetPassword): ISendEmail => {
 
   return {
     to: values.email,
-    from: '"Sydney Funeral Printing" <no-reply@sydneyfuneralprinting.com.au>',
+    from: resolveSender('no-reply@sydneyfuneralprinting.com.au'),
     replyTo: 'support@sydneyfuneralprinting.com.au',
     subject: 'Reset your password - Sydney Funeral Printing',
     html: renderEmailWrapper('Reset Password', 'Security Notification', body),
@@ -161,7 +174,7 @@ const verifyEmailChange = (values: ICreateAccount): ISendEmail => {
 
   return {
     to: values.email,
-    from: '"Sydney Funeral Printing" <no-reply@sydneyfuneralprinting.com.au>',
+    from: resolveSender('no-reply@sydneyfuneralprinting.com.au'),
     replyTo: 'support@sydneyfuneralprinting.com.au',
     subject: 'Verify your new email address - Sydney Funeral Printing',
     html: renderEmailWrapper('Email Verification', 'Account Update', body),
@@ -229,8 +242,9 @@ const orderConfirmation = (values: IOrderConfirmation): ISendEmail => {
         ${itemsRows}
         <!-- Total Row -->
         <tr style="background-color: #F8FAFC;">
-          <td style="padding: 16px 12px; font-size: 15px; font-weight: 800; color: #0F172A;">
-            Total Paid:
+          <td style="padding: 16px 12px;">
+            <div style="font-size: 15px; font-weight: 800; color: #0F172A;">Total Paid (Incl. GST):</div>
+            <div style="font-size: 11px; color: #64748B; margin-top: 2px;">Includes $${(Number(values.totalPrice) / 11).toFixed(2)} AUD GST</div>
           </td>
           <td style="padding: 16px 12px; text-align: right; font-size: 18px; font-weight: 800; color: #1C75BC;">
             $${Number(values.totalPrice).toFixed(2)} AUD
@@ -247,9 +261,9 @@ const orderConfirmation = (values: IOrderConfirmation): ISendEmail => {
             📍 Delivery Address
           </div>
           <div style="font-size: 14px; font-weight: 600; color: #0F172A; line-height: 1.4;">
-            ${escapeHtml(values.shippingAddress.street)}<br>
-            ${escapeHtml(values.shippingAddress.city)}, ${escapeHtml(values.shippingAddress.state)} ${escapeHtml(values.shippingAddress.zipCode)}<br>
-            <span style="font-weight: 500; color: #475569;">${escapeHtml(values.shippingAddress.country || 'Australia')}</span>
+            ${escapeHtml(values.shippingAddress?.street || '')}<br>
+            ${escapeHtml(values.shippingAddress?.city || '')}, ${escapeHtml(values.shippingAddress?.state || '')} ${escapeHtml(values.shippingAddress?.zipCode || '')}<br>
+            <span style="font-weight: 500; color: #475569;">${escapeHtml(values.shippingAddress?.country || 'Australia')}</span>
           </div>
         </td>
       </tr>
@@ -285,7 +299,7 @@ const orderConfirmation = (values: IOrderConfirmation): ISendEmail => {
 
   return {
     to: values.email,
-    from: '"Sydney Funeral Printing" <order@sydneyfuneralprinting.com.au>',
+    from: resolveSender('order@sydneyfuneralprinting.com.au'),
     replyTo: 'order@sydneyfuneralprinting.com.au',
     subject: `Order Confirmation #${safeOrderNumber} - Sydney Funeral Printing`,
     html: renderEmailWrapper('Order Confirmation', 'Order Confirmation', body),

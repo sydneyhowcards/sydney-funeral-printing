@@ -1,12 +1,14 @@
 import cors from 'cors';
 import express, { Request, Response, NextFunction } from 'express';
 import { StatusCodes } from 'http-status-codes';
+import path from 'path';
 import config from './config';
 import ApiError from './errors/ApiError';
 import globalErrorHandler from './app/middlewares/globalErrorHandler';
 import router from './routes';
 
 const app = express();
+app.disable('x-powered-by');
 
 /**
  * Behind Nginx, req.protocol is 'http' and req.ip is the proxy's address unless
@@ -58,8 +60,8 @@ const isOriginAllowed = (origin: string | undefined, host?: string): boolean => 
   return false;
 };
 
-const corsOptionsDelegate: Parameters<typeof cors>[0] = (
-  req: any,
+const corsOptionsDelegate = (
+  req: cors.CorsRequest,
   callback: (err: Error | null, options?: cors.CorsOptions) => void
 ) => {
   const origin = req.headers.origin as string | undefined;
@@ -90,14 +92,30 @@ const corsOptionsDelegate: Parameters<typeof cors>[0] = (
 app.use(cors(corsOptionsDelegate));
 app.options('*', cors(corsOptionsDelegate));
 
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+// Tighter body limit on authentication & user routes before the global 50mb parser.
+app.use(['/api/v1/auth', '/api/v1/user'], express.json({ limit: '256kb' }));
+app.use(
+  ['/api/v1/auth', '/api/v1/user'],
+  express.urlencoded({ extended: true, limit: '256kb' }),
+);
+
 //body parser
 app.use(
   express.json({
     limit: '50mb',
-    verify: (req: any, _res, buf) => {
+    verify: (req: express.Request & { rawBody?: Buffer }, _res, buf) => {
       // Stripe signature verification in order.controller.ts needs the raw,
       // unparsed body. Keep Nginx's client_max_body_size >= this limit.
-      if (req.originalUrl && req.originalUrl.includes('/webhook')) {
+      if (
+        req.originalUrl &&
+        req.originalUrl.startsWith('/api/v1/orders/webhook')
+      ) {
         req.rawBody = buf;
       }
     },
@@ -105,8 +123,34 @@ app.use(
 );
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
+// Block direct unauthenticated reads of private design/template JSON payloads.
+app.use('/uploads', (req: Request, res: Response, next: NextFunction) => {
+  if (/^\/(user|admin)\/.*\.json$/i.test(req.path)) {
+    res.status(StatusCodes.FORBIDDEN).json({
+      success: false,
+      message: 'Forbidden',
+    });
+    return;
+  }
+  if (/\.(svg|html?|xhtml)$/i.test(req.path)) {
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    res.setHeader('Content-Disposition', 'attachment');
+  }
+  next();
+});
+
 //file retrieve
-app.use('/uploads', express.static('uploads'));
+app.use(
+  '/uploads',
+  express.static(path.join(process.cwd(), 'uploads'), { dotfiles: 'ignore' }),
+);
+// Keep legacy /image/* avatar URLs working if any profile records store /image/...
+app.use(
+  '/image',
+  express.static(path.join(process.cwd(), 'uploads', 'image'), {
+    dotfiles: 'ignore',
+  }),
+);
 
 //router
 app.use('/api/v1', router);
@@ -121,10 +165,7 @@ app.get('/', (req: Request, res: Response) => {
   );
 });
 
-//global error handle
-app.use(globalErrorHandler);
-
-//handle not found route;
+//handle not found route (must precede globalErrorHandler)
 app.use((req: Request, res: Response, _next: NextFunction) => {
   res.status(StatusCodes.NOT_FOUND).json({
     success: false,
@@ -137,5 +178,8 @@ app.use((req: Request, res: Response, _next: NextFunction) => {
     ],
   });
 });
+
+//global error handle
+app.use(globalErrorHandler);
 
 export default app;
