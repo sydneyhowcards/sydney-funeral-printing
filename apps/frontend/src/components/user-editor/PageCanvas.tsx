@@ -499,19 +499,23 @@ export function PageCanvas({
       }
     });
 
-    // Reveal the bleed whenever any movable object crosses the trim line.
-    // Runs after every render so it also catches loads, undo, modal edits and
-    // other programmatic changes that never fire object:* events.
+    // Reveal the bleed while the selected object crosses the trim line.
+    // Runs after every render so it also catches selection changes, modal
+    // edits and other programmatic changes that never fire object:* events.
     const TOLERANCE_PT = 0.5; // ignore objects sitting exactly on the trim line
     let lastInBleed = false;
     const updateObjectInBleed = () => {
       const { bleedPt: b, width: trimW, height: trimH } = trimRef.current;
       let inBleed = false;
       if (b > 0) {
-        for (const obj of canvas.getObjects()) {
+        // Only the current selection counts: the bleed shows while the customer
+        // is working with an object that crosses the trim line, and hides when
+        // it is deselected or moved back inside. Selection changes re-render
+        // the canvas, so this re-runs on select / deselect too.
+        for (const obj of canvas.getActiveObjects()) {
           const anyObj = obj as any;
           // Locked template elements (e.g. full-bleed decorations) are meant to
-          // extend into the bleed and must not keep it permanently visible.
+          // extend into the bleed and must not reveal it.
           if (!obj.visible || anyObj.lockMovementX || obj.selectable === false) continue;
           if (typeof anyObj.id === "string" && anyObj.id.startsWith("bleed-")) continue;
           // calcACoords is in scene (unzoomed) coordinates and always fresh,
