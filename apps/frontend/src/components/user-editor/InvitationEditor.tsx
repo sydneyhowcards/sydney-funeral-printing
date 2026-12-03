@@ -359,7 +359,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const [adminTemplateIsPublic, setAdminTemplateIsPublic] = useState((template as any)?.isPublic ?? true);
   const adminTemplateCategory = initialCategory || template?.category || "Booklets";
 
-  const [showBleedGuides, setShowBleedGuides] = useState(true);
+  // Customers see only the trimmed card by default (bleed still auto-reveals
+  // when an object crosses the trim line); admins authoring templates need it.
+  const [showBleedGuides, setShowBleedGuides] = useState(!!isAdminMode);
 
   // Auto-update price when pages change for Booklets
   useEffect(() => {
@@ -1563,6 +1565,18 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     }
   }, [currentPage, canvasInstances]);
 
+  // Crop rect that trims the bleed off a thumbnail, so thumbnails show the
+  // finished card. Fabric's toDataURL crop is in viewport (zoomed) pixels.
+  const trimCropFor = (p: { width?: number; height?: number }, canvasZoom = 1) => {
+    const bleedPt = (bleed || 0) * (72 / 25.4);
+    return {
+      left: bleedPt * canvasZoom,
+      top: bleedPt * canvasZoom,
+      width: (p.width || 595.3) * canvasZoom,
+      height: (p.height || 841.9) * canvasZoom,
+    };
+  };
+
   // Generate thumbnails for ALL pages from canvasData on initial load
   // This uses an offscreen StaticCanvas so thumbnails appear even for unmounted pages
   useEffect(() => {
@@ -1579,7 +1593,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         const liveCanvas = canvasInstances[p.id];
         if (liveCanvas && !(liveCanvas as any).destroyed) {
           try {
-            thumbs[p.id] = liveCanvas.toDataURL({ format: "png", multiplier: 0.15 });
+            thumbs[p.id] = liveCanvas.toDataURL({ format: "png", multiplier: 0.15, ...trimCropFor(p, liveCanvas.getZoom()) });
             continue;
           } catch { /* fall through to offscreen */ }
         }
@@ -1638,7 +1652,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             });
             staticCanvas.renderAll();
 
-            thumbs[p.id] = staticCanvas.toDataURL({ format: "png", multiplier: 1 });
+            thumbs[p.id] = staticCanvas.toDataURL({ format: "png", multiplier: 1, ...trimCropFor(p) });
             staticCanvas.dispose();
           } catch (err) {
             console.warn(`[Thumbnail] Failed to generate thumbnail for page ${p.id}:`, err);
@@ -1672,7 +1686,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         const pageId = Number(pageIdStr);
         if (canvas && !(canvas as any).destroyed) {
           try {
-            updated[pageId] = canvas.toDataURL({ format: "png", multiplier: 1 });
+            const pageForThumb = pages.find(pp => pp.id === pageId);
+            updated[pageId] = canvas.toDataURL({
+              format: "png",
+              multiplier: 1,
+              ...(pageForThumb ? trimCropFor(pageForThumb, canvas.getZoom()) : {}),
+            });
             hasUpdates = true;
           } catch { /* skip */ }
         }

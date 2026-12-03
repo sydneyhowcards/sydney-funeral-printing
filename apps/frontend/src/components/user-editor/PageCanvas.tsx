@@ -53,10 +53,15 @@ export function PageCanvas({
     type: string;
   } | null>(null);
   
-  const [showBleedGuide, setShowBleedGuide] = useState(false);
-  
+  // True while any movable object extends past the trim line into the bleed.
+  // Forces the bleed area visible even when the guides toggle is off.
+  const [objectInBleed, setObjectInBleed] = useState(false);
+
   const PT_PER_MM = 72 / 25.4;
   const bleedPt = bleedMm * PT_PER_MM;
+  // Fabric listeners are registered once per page, so read live values via refs.
+  const trimRef = useRef({ bleedPt, width: page.width || 595.3, height: page.height || 841.9 });
+  trimRef.current = { bleedPt, width: page.width || 595.3, height: page.height || 841.9 };
 
   // Use refs for callbacks to avoid stale closures in fabric listeners
   const onElementSelectRef = useRef(onElementSelect);
@@ -466,7 +471,6 @@ export function PageCanvas({
     canvas.on("object:moving", (e) => {
       const obj = e.target;
       if (obj) {
-        checkBleedCollision(obj);
         handleObjectSelection(obj, false);
       }
     });
@@ -474,7 +478,6 @@ export function PageCanvas({
     canvas.on("object:scaling", (e) => {
       const obj = e.target;
       if (obj) {
-        checkBleedCollision(obj);
         handleObjectSelection(obj, false);
       }
     });
@@ -482,32 +485,47 @@ export function PageCanvas({
     canvas.on("object:modified", (e) => {
       const obj = e.target;
       if (obj) {
-        checkBleedCollision(obj);
         handleObjectSelection(obj, true);
       }
     });
 
-    const checkBleedCollision = (obj: fabric.Object) => {
-      // Only check bleed collision if bleed is actually set
-      if (bleedPt <= 0) {
-        setShowBleedGuide(false);
-        return;
+    // Reveal the bleed whenever any movable object crosses the trim line.
+    // Runs after every render so it also catches loads, undo, modal edits and
+    // other programmatic changes that never fire object:* events.
+    const TOLERANCE_PT = 0.5; // ignore objects sitting exactly on the trim line
+    let lastInBleed = false;
+    const updateObjectInBleed = () => {
+      const { bleedPt: b, width: trimW, height: trimH } = trimRef.current;
+      let inBleed = false;
+      if (b > 0) {
+        for (const obj of canvas.getObjects()) {
+          const anyObj = obj as any;
+          // Locked template elements (e.g. full-bleed decorations) are meant to
+          // extend into the bleed and must not keep it permanently visible.
+          if (!obj.visible || anyObj.lockMovementX || obj.selectable === false) continue;
+          if (typeof anyObj.id === "string" && anyObj.id.startsWith("bleed-")) continue;
+          // calcACoords is in scene (unzoomed) coordinates and always fresh,
+          // unlike aCoords which can be stale after programmatic set().
+          const { tl, tr, br, bl } = obj.calcACoords();
+          const xs = [tl.x, tr.x, br.x, bl.x];
+          const ys = [tl.y, tr.y, br.y, bl.y];
+          if (
+            Math.min(...xs) < b - TOLERANCE_PT ||
+            Math.min(...ys) < b - TOLERANCE_PT ||
+            Math.max(...xs) > trimW + b + TOLERANCE_PT ||
+            Math.max(...ys) > trimH + b + TOLERANCE_PT
+          ) {
+            inBleed = true;
+            break;
+          }
+        }
       }
-
-      const bound = obj.getBoundingRect();
-      const currentZoom = canvas.getZoom();
-      const trimW = page.width || 595.3;
-      const trimH = page.height || 841.9;
-      
-      // Check if object touches or crosses the trim boundary (centered at bleedPt)
-      const isColliding = 
-        (bound.left / currentZoom) <= bleedPt || 
-        (bound.top / currentZoom) <= bleedPt || 
-        (bound.left + bound.width) / currentZoom >= trimW + bleedPt || 
-        (bound.top + bound.height) / currentZoom >= trimH + bleedPt;
-      
-      setShowBleedGuide(isColliding);
+      if (inBleed !== lastInBleed) {
+        lastInBleed = inBleed;
+        setObjectInBleed(inBleed);
+      }
     };
+    canvas.on("after:render", updateObjectInBleed);
 
     const handleObjectSelection = (obj: fabric.Object, isFinal: boolean = false) => {
       const bound = obj.getBoundingRect();
@@ -1110,14 +1128,31 @@ export function PageCanvas({
     }
   }, [zoom, page.width, page.height, bleedPt]);
 
+  // The bleed strip is shown when the user turns the guides on, or
+  // automatically while any movable object extends into it.
+  const bleedVisible = bleedMm > 0 && (showBleedGuides || objectInBleed);
+  // Hidden: clip the strip away visually. clip-path does not change layout or
+  // the canvas's bounding rect, so Fabric's pointer maths and drags into the
+  // bleed keep working, and revealing it mid-drag causes no jump.
+  const bleedInsetPx = bleedMm > 0 && !bleedVisible ? bleedPt * zoom + 1 : 0;
+
   return (
     <div
-      className="relative transition-all duration-300 ease-out bg-slate-200 p-[1px] shadow-sm rounded-sm"
-      style={{ 
-        width: ((page.width || 595.3) + (bleedPt * 2)) * zoom + 2, 
+      className="relative transition-all duration-300 ease-out"
+      style={{
+        width: ((page.width || 595.3) + (bleedPt * 2)) * zoom + 2,
         height: ((page.height || 841.9) + (bleedPt * 2)) * zoom + 2,
       }}
     >
+      {/* Shadow tracks the visible area (card only, or card + bleed) */}
+      <div
+        className="absolute shadow-sm rounded-sm pointer-events-none transition-[inset] duration-200 ease-out"
+        style={{ inset: bleedInsetPx }}
+      />
+      <div
+        className="absolute inset-0 bg-slate-200 p-[1px] rounded-sm transition-[clip-path] duration-200 ease-out"
+        style={{ clipPath: `inset(${bleedInsetPx}px)` }}
+      >
       {/* Loading Overlay */}
       {canvasLoading && (
         <div className="absolute inset-0 z-[200] bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center rounded-sm">
@@ -1132,7 +1167,7 @@ export function PageCanvas({
       </div>
 
       {/* Bleed/Trim Guide Overlay */}
-      {showBleedGuides && bleedMm > 0 && (
+      {bleedVisible && (
         <div 
           className="absolute inset-0 pointer-events-none z-50 flex flex-col"
         >
@@ -1150,9 +1185,10 @@ export function PageCanvas({
           </div>
         </div>
       )}
+      </div>
 
       {/* Bleed Information Text */}
-      {showBleedGuides && bleedMm > 0 && (
+      {bleedVisible && (
         <div className="absolute -bottom-16 left-0 right-0 flex items-center justify-center gap-3 text-[11px] text-slate-500 leading-tight">
           <div className="relative w-7 h-7 bg-slate-300 shrink-0">
              <div className="absolute top-1/4 left-1/4 right-0 bottom-0 bg-slate-100 border-l border-t border-dashed border-slate-500"></div>
