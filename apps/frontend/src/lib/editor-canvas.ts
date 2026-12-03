@@ -159,6 +159,10 @@ export function captureCanvas(canvas: Canvas) {
       'brightness',
       'contrast',
       'saturation',
+      // Shape styling (see lib/shape-utils.ts)
+      'shapeType',
+      'strokeDash',
+      'cornerRadius',
     ]);
   } finally { config.NUM_FRACTION_DIGITS = precision; }
   if (multi) canvas.setActiveObject(new ActiveSelection(selected, { canvas }));

@@ -42,6 +42,17 @@ import { normalizeCanvasUrls, normalizeUploadUrl } from "@/lib/image-url";
 import { toast } from "react-hot-toast";
 import { preloadDesignFonts } from "@/lib/font-loader";
 import { drawPrintCropMarks } from "@/lib/pdf-helpers";
+import {
+  SHAPE_DEFAULT_COLOR,
+  SHAPE_LABELS,
+  SHAPE_OBJECT_TYPES,
+  applyShapeStyle,
+  createShapeObject,
+  isLineObject,
+  newShapeId,
+  readShapeStyle,
+  type ShapeKind,
+} from "@/lib/shape-utils";
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -87,7 +98,16 @@ import {
   Sparkles,
   Download,
   Edit,
+  Shapes,
+  ChevronDown,
 } from "lucide-react";
+
+const SHAPE_MENU_ITEMS: { kind: ShapeKind; Icon: typeof Square }[] = [
+  { kind: "rect", Icon: Square },
+  { kind: "circle", Icon: Circle },
+  { kind: "triangle", Icon: TriangleIcon },
+  { kind: "line", Icon: Minus },
+];
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -400,7 +420,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const [isImagePickerOpen, setIsImagePickerOpen] = useState(false);
   const [isFontManagerOpen, setIsFontManagerOpen] = useState(false);
   const [replaceImageId, setReplaceImageId] = useState<string | null>(null);
+  // Quick Tools "Shape" dropdown (desktop panel and mobile toolbar)
   const [showShapePicker, setShowShapePicker] = useState(false);
+  // Debounces undo snapshots while dragging sliders in the shape modal.
+  const shapeHistoryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [elementPosition, setElementPosition] = useState<{
     x: number;
     y: number;
@@ -686,7 +709,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
     for (const obj of activeObjects) {
       // In Fabric v7.x, clone() returns a Promise.
-      const cloned = await obj.clone(["id", "data", "selectable", "evented"]);
+      const cloned = await obj.clone(["id", "data", "selectable", "evented", "shapeType", "strokeDash", "cornerRadius"]);
       canvas.discardActiveObject();
 
       cloned.set({
@@ -731,6 +754,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         "customBorderColor",
         "borderWidth",
         "borderColor",
+        "shapeType",
+        "strokeDash",
+        "cornerRadius",
       ]),
     );
 
@@ -1059,72 +1085,68 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     });
   };
 
-  const handleAddShape = (shapeType: "rect" | "circle" | "triangle" | "pentagon") => {
+  // Close the shape picker on any click outside it.
+  useEffect(() => {
+    if (!showShapePicker) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement)?.closest?.("[data-shape-picker]")) setShowShapePicker(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [showShapePicker]);
+
+  const handleAddShape = (kind: ShapeKind) => {
+    setShowShapePicker(false);
     const canvas = canvasInstances[currentPage];
     if (!canvas) return;
 
-    let shape: fabric.FabricObject;
-    const commonProps = {
-      left: 100,
-      top: 100,
-      fill: "#3b82f6",
-      id: `shape-${Date.now()}`,
-    };
+    const page = pages.find((p) => p.id === currentPage);
+    const bleedPt = (bleed || 0) * (72 / 25.4);
+    const trimW = page?.width || 595.3;
+    const trimH = page?.height || 841.9;
+    // ~30mm, but never more than 40% of the card's short side (bookmarks).
+    const size = Math.min(30 * (72 / 25.4), Math.min(trimW, trimH) * 0.4);
 
-    if (shapeType === "rect") {
-      shape = new fabric.Rect({
-        ...commonProps,
-        width: 100,
-        height: 100,
-      });
-    } else if (shapeType === "circle") {
-      shape = new fabric.Circle({
-        ...commonProps,
-        radius: 50,
-      });
-    } else if (shapeType === "pentagon") {
-      // Create a pentagon path
-      const pathData = "M 50 0 L 100 38 L 82 100 L 18 100 L 0 38 Z";
-      shape = new fabric.Path(pathData, {
-        ...commonProps,
-        width: 100,
-        height: 100,
-      });
-    } else {
-      shape = new fabric.Triangle({
-        ...commonProps,
-        width: 100,
-        height: 100,
-      });
-    }
+    const id = newShapeId();
+    const shape = createShapeObject(kind, size, id);
+    // Centre on the trim area (canvas coordinates include the bleed margin).
+    shape.setPositionByOrigin(
+      new fabric.Point(bleedPt + trimW / 2, bleedPt + trimH / 2),
+      "center",
+      "center",
+    );
+    shape.setCoords();
 
     canvas.add(shape);
     canvas.setActiveObject(shape);
-    canvas.renderAll();
+    canvas.requestRenderAll();
 
+    const style = readShapeStyle(shape);
+    // Same coordinate space as object:modified (raw Fabric left/top) and base,
+    // unscaled width/height, matching what a canvas snapshot stores.
     const newShape: ShapeElement = {
-      id: (shape as any).id,
+      id,
       type: "shape",
-      shapeType,
-      left: 100,
-      top: 100,
-      width: 100,
-      height: 100,
-      fill: "#3b82f6",
+      shapeType: kind,
+      left: shape.left,
+      top: shape.top,
+      width: shape.width || size,
+      height: shape.height || 0,
+      scaleX: 1,
+      scaleY: 1,
+      fill: kind === "line" ? "" : SHAPE_DEFAULT_COLOR,
       rotation: 0,
+      ...style,
     };
 
-    const updated = pages.map((p) => {
-      if (p.id === currentPage) {
-        return {
-          ...p,
-          elements: [...(p.elements || []), newShape],
-        };
-      }
-      return p;
+    setPages((prev) => {
+      const updated = prev.map((p) =>
+        p.id === currentPage ? { ...p, elements: [...(p.elements || []), newShape] } : p,
+      );
+      setTimeout(() => saveToHistory(updated), 0);
+      return updated;
     });
-    setPages(updated);
-    saveToHistory(updated);
+    setHasUnsavedChanges(true);
   };
 
   const handleElementColorChange = (color: string) => {
@@ -2265,14 +2287,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             borderWidth,
             borderColor,
           };
-        } else if (
-          type === "rect" ||
-          type === "circle" ||
-          type === "triangle" ||
-          type === "polygon" ||
-          type === "ellipse" ||
-          type === "path"
-        ) {
+        } else if (SHAPE_OBJECT_TYPES.includes(type)) {
           const isPattern = fabricObj.fill instanceof fabric.Pattern;
           let patternSource = "";
           if (isPattern && (fabricObj.fill as fabric.Pattern).source) {
@@ -2286,10 +2301,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             shapeType: type,
             left: fabricObj.left,
             top: fabricObj.top,
-            width: fabricObj.width * (fabricObj.scaleX || 1),
-            height: fabricObj.height * (fabricObj.scaleY || 1),
-            fill: !isPattern ? ((fabricObj.fill as string) || "#cccccc") : "#cccccc",
+            // Displayed size; handleShapeUpdate converts edits back to scale.
+            width: fabricObj.width * Math.abs(fabricObj.scaleX || 1),
+            height: fabricObj.height * Math.abs(fabricObj.scaleY || 1),
+            fill: !isPattern && typeof fabricObj.fill === "string" ? fabricObj.fill : SHAPE_DEFAULT_COLOR,
             rotation: fabricObj.angle,
+            ...readShapeStyle(fabricObj),
             isPattern: isPattern,
             patternSource: patternSource,
             patternZoom: (fabricObj as any).patternZoom || 1,
@@ -2544,39 +2561,73 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           (o: any) => o.id === updatedShape.id || (o.get && o.get("id") === updatedShape.id)
         );
         if (obj) {
+          // Apply geometry directly: the PageCanvas sync skips position/scale
+          // for the active object, and the shape is selected while editing.
+          const geometry: Record<string, number> = {};
+          if (updatedShape.left !== undefined && Math.abs((obj.left || 0) - updatedShape.left) > 0.05) {
+            geometry.left = updatedShape.left;
+          }
+          if (updatedShape.top !== undefined && Math.abs((obj.top || 0) - updatedShape.top) > 0.05) {
+            geometry.top = updatedShape.top;
+          }
+          // The modal edits the displayed size; Fabric stores base size × scale.
+          const baseW = obj.width || 1;
+          const baseH = obj.height || 1;
+          if (updatedShape.width > 0 && Math.abs(baseW * Math.abs(obj.scaleX || 1) - updatedShape.width) > 0.05) {
+            geometry.scaleX = updatedShape.width / baseW;
+          }
+          if (!isLineObject(obj) && updatedShape.height > 0 && Math.abs(baseH * Math.abs(obj.scaleY || 1) - updatedShape.height) > 0.05) {
+            geometry.scaleY = updatedShape.height / baseH;
+          }
+          if (Object.keys(geometry).length) obj.set(geometry);
+
           if (updatedShape.rotation !== undefined && Math.abs((obj.angle || 0) - updatedShape.rotation) > 0.1) {
             const center = obj.getCenterPoint();
             obj.set({ angle: updatedShape.rotation });
             obj.setPositionByOrigin(center, "center", "center");
-            obj.setCoords();
-            currentUpdated.left = obj.left;
-            currentUpdated.top = obj.top;
           }
+
+          applyShapeStyle(obj, updatedShape);
+          if (!updatedShape.isPattern && !isLineObject(obj) && updatedShape.fill) {
+            obj.set({ fill: updatedShape.fill });
+          }
+          obj.setCoords();
           canvas.requestRenderAll();
+
+          currentUpdated.left = obj.left;
+          currentUpdated.top = obj.top;
+          currentUpdated.scaleX = obj.scaleX;
+          currentUpdated.scaleY = obj.scaleY;
         }
-      }
 
-      setPages((prevPages) => {
-        return prevPages.map((p) => {
-          if (p.id === currentPage) {
+        // State stores base size + scale (what a canvas snapshot stores), so a
+        // re-created object is not scaled twice; the modal keeps display size.
+        const stateShape: ShapeElement = obj
+          ? { ...currentUpdated, width: obj.width || currentUpdated.width, height: obj.height || 0 }
+          : currentUpdated;
+
+        setPages((prevPages) => {
+          const updated = prevPages.map((p) => {
+            if (p.id !== currentPage) return p;
             const elements = p.elements || [];
-            const exists = elements.some((e: any) => e.id === currentUpdated.id);
-            const updatedElements = exists
-              ? elements.map((e: any) =>
-                e.id === currentUpdated.id ? { ...currentUpdated } : e,
-              )
-              : [...elements, { ...currentUpdated }];
-
+            const exists = elements.some((e: any) => e.id === stateShape.id);
             return {
               ...p,
-              elements: updatedElements,
+              elements: exists
+                ? elements.map((e: any) => (e.id === stateShape.id ? { ...stateShape } : e))
+                : [...elements, { ...stateShape }],
             };
-          }
-          return p;
+          });
+          // One undo step per burst of edits (e.g. a slider drag), not per tick.
+          if (shapeHistoryTimerRef.current) clearTimeout(shapeHistoryTimerRef.current);
+          shapeHistoryTimerRef.current = setTimeout(() => saveToHistory(updated), 400);
+          return updated;
         });
-      });
+        setHasUnsavedChanges(true);
+      }
       setEditingShape({ ...currentUpdated });
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [currentPage, canvasInstances],
   );
 
@@ -3168,6 +3219,14 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     reorderSelection(canvas, direction);
     commitCanvas(canvas);
   };
+  /** Make the object with this id the canvas's sole active object. */
+  const selectCanvasObjectById = (id: string) => {
+    const canvas = canvasInstances[currentPage];
+    const obj = canvas?.getObjects().find((o: any) => o.id === id);
+    if (!canvas || !obj) return false;
+    if (canvas.getActiveObject() !== obj) canvas.setActiveObject(obj);
+    return true;
+  };
   const handleBringToFront = () => changeLayer('front');
   const handleSendToBack = () => changeLayer('back');
 
@@ -3714,6 +3773,38 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                     Add Photo
                   </button>
 
+                  {/* Shape dropdown — expands inline because the panel clips overflow */}
+                  <div
+                    data-shape-picker
+                    onKeyDown={(e) => { if (e.key === "Escape") setShowShapePicker(false); }}
+                  >
+                    <button
+                      onClick={() => setShowShapePicker((open) => !open)}
+                      aria-expanded={showShapePicker}
+                      aria-haspopup="menu"
+                      className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center gap-2 text-sm text-gray-700"
+                    >
+                      <Shapes className="w-4 h-4 text-gray-500" />
+                      Add Shape
+                      <ChevronDown className={`w-4 h-4 text-gray-400 ml-auto transition-transform ${showShapePicker ? "rotate-180" : ""}`} />
+                    </button>
+                    {showShapePicker && (
+                      <div role="menu" className="mt-1 grid grid-cols-2 gap-1 rounded-md bg-white p-1 border border-gray-200">
+                        {SHAPE_MENU_ITEMS.map(({ kind, Icon }) => (
+                          <button
+                            key={kind}
+                            role="menuitem"
+                            onClick={() => handleAddShape(kind)}
+                            className="h-9 px-2 rounded flex items-center gap-2 text-xs font-medium text-gray-700 hover:bg-blue-50 hover:text-[#1C75BC]"
+                          >
+                            <Icon className="w-4 h-4" />
+                            {SHAPE_LABELS[kind]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   {isAdminMode && (
                     <button
                       onClick={() => setIsFontManagerOpen(true)}
@@ -3840,6 +3931,28 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
 
 
+            {/* Mobile shape picker (pops up above the bottom toolbar) */}
+            {showShapePicker && (
+              <div
+                data-shape-picker
+                role="menu"
+                onKeyDown={(e) => { if (e.key === "Escape") setShowShapePicker(false); }}
+                className="fixed bottom-20 left-3 right-3 z-[210] md:hidden grid grid-cols-4 gap-2 rounded-xl bg-white p-2 shadow-2xl border border-gray-200 no-deselect"
+              >
+                {SHAPE_MENU_ITEMS.map(({ kind, Icon }) => (
+                  <button
+                    key={kind}
+                    role="menuitem"
+                    onClick={() => handleAddShape(kind)}
+                    className="flex flex-col items-center gap-1 py-2 rounded-lg text-gray-700 active:bg-blue-50"
+                  >
+                    <Icon className="w-5 h-5" />
+                    <span className="text-[10px] font-semibold">{SHAPE_LABELS[kind]}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Mobile Bottom Toolbar */}
             <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-xl z-[200] flex md:hidden items-center justify-start overflow-x-auto py-2 px-3 gap-3 no-deselect no-scrollbar">
 
@@ -3859,6 +3972,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               <button onClick={() => setIsImagePickerOpen(true)} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600">
                 <LucideImage className="w-5 h-5" />
                 <span className="text-[9px] font-semibold">Photo</span>
+              </button>
+              <button
+                data-shape-picker
+                onClick={() => setShowShapePicker((open) => !open)}
+                aria-expanded={showShapePicker}
+                className={`flex flex-col items-center gap-0.5 p-1.5 rounded-lg ${showShapePicker ? "text-[#1C75BC] bg-blue-50" : "text-gray-600"}`}
+              >
+                <Shapes className="w-5 h-5" />
+                <span className="text-[9px] font-semibold">Shape</span>
               </button>
               {isAdminMode && (
                 <button onClick={() => setIsFontManagerOpen(true)} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-emerald-700">
@@ -4273,6 +4395,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           onUpdate={handleShapeUpdate}
           onDelete={handleShapeDelete}
           onClose={handleModalClose}
+          onDuplicate={() => {
+            if (!selectCanvasObjectById(editingShape.id)) return;
+            handleModalClose();
+            void handleDuplicate();
+          }}
+          onBringToFront={() => { if (selectCanvasObjectById(editingShape.id)) handleBringToFront(); }}
+          onSendToBack={() => { if (selectCanvasObjectById(editingShape.id)) handleSendToBack(); }}
         />
       )}
     </div>

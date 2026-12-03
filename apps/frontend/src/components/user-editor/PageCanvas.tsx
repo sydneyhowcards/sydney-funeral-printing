@@ -6,6 +6,14 @@ import * as fabric from "fabric";
 import { ensureFontLoaded, preloadDesignFonts } from "@/lib/font-loader";
 import { applyImageBorderRender, applyImageFilters } from "@/lib/editor-canvas";
 import { normalizeCanvasUrls, normalizeUploadUrl } from "@/lib/image-url";
+import {
+  SHAPE_DEFAULT_COLOR,
+  SHAPE_OBJECT_TYPES,
+  applyShapeStyle,
+  configureLineControls,
+  isLineObject,
+  syncCornerRadius,
+} from "@/lib/shape-utils";
 
 interface PageCanvasProps {
   page: any;
@@ -61,7 +69,9 @@ export function PageCanvas({
   const bleedPt = bleedMm * PT_PER_MM;
   // Fabric listeners are registered once per page, so read live values via refs.
   const trimRef = useRef({ bleedPt, width: page.width || 595.3, height: page.height || 841.9 });
-  trimRef.current = { bleedPt, width: page.width || 595.3, height: page.height || 841.9 };
+  useEffect(() => {
+    trimRef.current = { bleedPt, width: page.width || 595.3, height: page.height || 841.9 };
+  }, [bleedPt, page.width, page.height]);
 
   // Use refs for callbacks to avoid stale closures in fabric listeners
   const onElementSelectRef = useRef(onElementSelect);
@@ -123,6 +133,7 @@ export function PageCanvas({
       obj.controls.mtr.withConnection = true;
     }
 
+    configureLineControls(obj);
     obj.setCoords();
   }, []);
 
@@ -146,6 +157,13 @@ export function PageCanvas({
     });
 
     fabricCanvasRef.current = canvas;
+
+    // Objects added from outside PageCanvas (Add Text / Add Shape in the
+    // editor) also get the editor's handle styling and line-specific controls.
+    canvas.on("object:added", (e) => {
+      if (e.target) styleControls(e.target);
+    });
+
     if (onCanvasReady) {
       onCanvasReady(canvas);
     }
@@ -394,12 +412,7 @@ export function PageCanvas({
         objType === "itext" ||
         objType === "textbox" ||
         objType === "image" ||
-        objType === "rect" ||
-        objType === "circle" ||
-        objType === "triangle" ||
-        objType === "polygon" ||
-        objType === "ellipse" ||
-        objType === "path"
+        SHAPE_OBJECT_TYPES.includes(objType)
       ) {
         const bound = obj.getBoundingRect();
         setHoveredObject({
@@ -426,7 +439,7 @@ export function PageCanvas({
           const textChild = children.find((child: any) => {
             const t = (child.type || "").toLowerCase();
             return (
-              t === "text" || t === "itext" || t === "textbox" || t === "image" || t === "rect" || t === "circle" || t === "triangle" || t === "polygon" || t === "ellipse" || t === "path"
+              t === "text" || t === "itext" || t === "textbox" || t === "image" || SHAPE_OBJECT_TYPES.includes(t)
             );
           });
           if (textChild) {
@@ -441,12 +454,7 @@ export function PageCanvas({
         objType !== "itext" &&
         objType !== "textbox" &&
         objType !== "image" &&
-        objType !== "rect" &&
-        objType !== "circle" &&
-        objType !== "triangle" &&
-        objType !== "polygon" &&
-        objType !== "ellipse" &&
-        objType !== "path"
+        !SHAPE_OBJECT_TYPES.includes(objType)
       ) {
         return;
       }
@@ -478,6 +486,8 @@ export function PageCanvas({
     canvas.on("object:scaling", (e) => {
       const obj = e.target;
       if (obj) {
+        // Keep rounded corners circular while stretching a square.
+        syncCornerRadius(obj);
         handleObjectSelection(obj, false);
       }
     });
@@ -901,11 +911,16 @@ export function PageCanvas({
                 console.error("Error loading pattern image:", err);
                 (obj as any).set({ fill: el.fill || "#3b82f6" });
               });
-            } else {
-              (obj as any).set({
-                fill: el.fill || "#3b82f6",
-              });
+            } else if (!isLineObject(obj)) {
+              // Only plain colours here — after a canvas snapshot el.fill may
+              // be a serialised pattern object, which handled above or ignored.
+              if (typeof el.fill === "string" || el.fill === undefined) {
+                (obj as any).set({
+                  fill: el.fill || SHAPE_DEFAULT_COLOR,
+                });
+              }
             }
+            applyShapeStyle(obj, el);
             if (el.rotation !== undefined && Math.abs(((obj as any).angle || 0) - el.rotation) > 0.1) {
               const center = obj.getCenterPoint();
               obj.set({ angle: el.rotation });
@@ -1003,7 +1018,7 @@ export function PageCanvas({
               id: el.id,
               left: (el.left ?? 0) + bleedPt,
               top: (el.top ?? 0) + bleedPt,
-              fill: el.fill || "#3b82f6",
+              fill: typeof el.fill === "string" ? el.fill : SHAPE_DEFAULT_COLOR,
               angle: el.rotation || 0,
               scaleX: el.scaleX || 1,
               scaleY: el.scaleY || 1,
@@ -1027,6 +1042,8 @@ export function PageCanvas({
                 ...commonProps,
                 radius: (el.width || 100) / 2,
               });
+            } else if (el.shapeType === "line") {
+              shape = new fabric.Line([0, 0, el.width || 100, 0], commonProps as any);
             } else {
               shape = new fabric.Triangle({
                 ...commonProps,
@@ -1034,6 +1051,7 @@ export function PageCanvas({
                 height: el.height || 100,
               });
             }
+            applyShapeStyle(shape, el);
             styleControls(shape);
             canvas.add(shape);
             

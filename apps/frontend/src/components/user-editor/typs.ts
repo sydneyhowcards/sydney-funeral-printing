@@ -61,6 +61,16 @@ export interface ShapeElement extends BaseElement {
   patternZoom?: number;
   patternOffsetX?: number;
   patternOffsetY?: number;
+  /** Border colour (shapes) or line colour (lines). */
+  stroke?: string;
+  /** Border / line thickness in points (strokeUniform, never unit-converted). */
+  strokeWidth?: number;
+  strokeDash?: 'solid' | 'dashed' | 'dotted';
+  /** Square corner radius in points. */
+  cornerRadius?: number;
+  opacity?: number;
+  flipX?: boolean;
+  flipY?: boolean;
 }
 
 export type PageElement = TextElement | ImageElement | ShapeElement | any;
