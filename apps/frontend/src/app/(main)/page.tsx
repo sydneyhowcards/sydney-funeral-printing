@@ -710,19 +710,25 @@ export default function Home() {
         </div>
 
         {/* Bottom CTA Buttons */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-6xl mx-auto">
-          <Button 
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+          {[
+            { href: "/using-ai-artwork-specifications", label: "Using AI" },
+            { href: "/artwork-specifications", label: "Artwork Specifications" },
+          ].map(({ href, label }) => (
+            <Button
+              key={href}
+              asChild
+              className="group relative overflow-hidden bg-white hover:bg-white text-[#1C75BC] py-10 text-xl font-black uppercase tracking-wider rounded-3xl border-2 border-[#1C75BC] shadow-2xl shadow-blue-900/10 transition-all duration-500"
+            >
+              <Link href={href}>
+                <span className="relative z-10 transition-colors duration-500 group-hover:text-white">{label}</span>
+                <div className="absolute inset-0 bg-[#1C75BC] translate-y-full group-hover:translate-y-0 transition-transform duration-500 ease-out" />
+              </Link>
+            </Button>
+          ))}
+          <Button
             asChild
-            className="group relative overflow-hidden bg-white hover:bg-white text-[#1C75BC] py-10 text-2xl font-black uppercase tracking-wider rounded-3xl border-2 border-[#1C75BC] shadow-2xl shadow-blue-900/10 transition-all duration-500"
-          >
-            <Link href="/using-ai-artwork-specifications">
-              <span className="relative z-10 transition-colors duration-500 group-hover:text-white">Using AI & Artwork Specifications</span>
-              <div className="absolute inset-0 bg-[#1C75BC] translate-y-full group-hover:translate-y-0 transition-transform duration-500 ease-out" />
-            </Link>
-          </Button>
-          <Button 
-            asChild
-            className="group relative overflow-hidden bg-[#1C75BC] hover:bg-[#155a8f] text-white py-10 text-2xl font-black uppercase tracking-wider rounded-3xl shadow-2xl shadow-blue-900/20 transition-all duration-500 border-2 border-[#1C75BC]"
+            className="group relative overflow-hidden bg-[#1C75BC] hover:bg-[#155a8f] text-white py-10 text-xl font-black uppercase tracking-wider rounded-3xl shadow-2xl shadow-blue-900/20 transition-all duration-500 border-2 border-[#1C75BC]"
           >
             <Link href="/instant-quote">
               <span className="relative z-10 flex flex-col items-center">
