@@ -195,18 +195,18 @@ function PricingContent() {
                 </p>
               )}
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="flex flex-col gap-4">
                 {[
                   { href: "/using-ai-artwork-specifications", label: "Using AI" },
                   { href: "/artwork-specifications", label: "Artwork Specifications" },
                 ].map(({ href, label }) => (
                   <Link key={href} href={href} className="block w-full">
-                    <div className="h-full flex flex-col items-center justify-between bg-gradient-to-br from-[#1C75BC] to-[#155a8f] text-white p-6 text-center rounded-3xl shadow-2xl shadow-blue-900/20 group hover:shadow-blue-500/40 hover:-translate-y-1.5 transition-all cursor-pointer relative overflow-hidden">
-                      <div className="absolute top-0 right-0 p-3 opacity-10">
+                    <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-br from-[#1C75BC] to-[#155a8f] text-white px-6 py-5 rounded-3xl shadow-2xl shadow-blue-900/20 group hover:shadow-blue-500/40 hover:-translate-y-1 transition-all cursor-pointer relative overflow-hidden">
+                      <div className="absolute -top-2 right-24 opacity-10 pointer-events-none">
                         <HelpCircle className="w-16 h-16" />
                       </div>
-                      <h3 className="text-xl font-black mb-4 relative z-10">{label}</h3>
-                      <div className="inline-flex items-center gap-2 bg-white/20 px-5 py-2 rounded-full text-xs font-black uppercase tracking-widest group-hover:bg-white group-hover:text-[#1C75BC] transition-all relative z-10">
+                      <h3 className="text-xl font-black leading-tight relative z-10 min-w-0 break-words">{label}</h3>
+                      <div className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 bg-white/20 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest group-hover:bg-white group-hover:text-[#1C75BC] transition-all relative z-10">
                         Click here <ChevronRight className="w-4 h-4" />
                       </div>
                     </div>
