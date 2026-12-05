@@ -107,7 +107,8 @@ function PricingContent() {
           dimensions: targetCat.specifications?.details || "",
           paper: targetCat.paperDescription ?? "",
           shortDescription: targetCat.description || "",
-          requirements: targetCat.features?.[0] || "Select options to preview price.",
+          // Admin-set highlight only; no hardcoded fallback text.
+          requirements: targetCat.features?.find((f) => f.trim()) || "",
           sideText: targetCat.longDescription || "",
           image: defaultImg,
           subImages,
@@ -178,27 +179,39 @@ function PricingContent() {
                 <div className="h-1 w-12 bg-blue-400/50 rounded-full" />
                 {info.shortDescription && <p className="text-[#1C75BC] whitespace-pre-line pt-3">{info.shortDescription}</p>}
               </div>
-              <div className="space-y-5">
-                <h3 className="text-[#1C75BC] text-xl font-bold flex items-center gap-2">
-                   <div className="w-2 h-2 rounded-full bg-blue-400" /> {info.subTitle}
-                </h3>
-                <p className="text-[#1C75BC]/90 text-lg font-medium leading-relaxed bg-white/30 backdrop-blur-sm p-4 rounded-2xl border border-white/60">
-                  <span className="block mb-1">{info.dimensions}</span>
-                  {info.paper && <span className="text-sm opacity-80">{info.paper}</span>}
-                </p>
-                <div className="flex gap-3">
-                    <FileText className="w-5 h-5 text-[#1C75BC] shrink-0 mt-1 opacity-60" />
-                    <p className="text-[#1C75BC] text-md leading-relaxed">
-                      {info.requirements}
-                    </p>
+              {/* Everything below comes from the category in Admin → Categories;
+                  each block is hidden when its fields are blank. */}
+              {(info.dimensions || info.paper || info.requirements) && (
+                <div className="space-y-5">
+                  {(info.dimensions || info.paper) && (
+                    <>
+                      <h3 className="text-[#1C75BC] text-xl font-bold flex items-center gap-2">
+                         <div className="w-2 h-2 rounded-full bg-blue-400" /> {info.subTitle}
+                      </h3>
+                      <p className="text-[#1C75BC]/90 text-lg font-medium leading-relaxed bg-white/30 backdrop-blur-sm p-4 rounded-2xl border border-white/60">
+                        {info.dimensions && <span className="block mb-1">{info.dimensions}</span>}
+                        {info.paper && <span className="text-sm opacity-80">{info.paper}</span>}
+                      </p>
+                    </>
+                  )}
+                  {info.requirements && (
+                    <div className="flex gap-3">
+                        <FileText className="w-5 h-5 text-[#1C75BC] shrink-0 mt-1 opacity-60" />
+                        <p className="text-[#1C75BC] text-md leading-relaxed">
+                          {info.requirements}
+                        </p>
+                    </div>
+                  )}
                 </div>
-              </div>
+              )}
             </div>
 
             <div className="space-y-10">
-              <p className="text-[#1C75BC] text-[17px] font-semibold italic leading-relaxed text-right md:text-justify opacity-80">
-                {info.sideText}
-              </p>
+              {info.sideText && (
+                <p className="text-[#1C75BC] text-[17px] font-semibold italic leading-relaxed text-right md:text-justify opacity-80 whitespace-pre-line">
+                  {info.sideText}
+                </p>
+              )}
               
               <Link href="/using-ai-artwork-specifications" className="block w-full">
                 <div className="bg-gradient-to-br from-[#1C75BC] to-[#155a8f] text-white p-8 text-center rounded-3xl shadow-2xl shadow-blue-900/20 group hover:shadow-blue-500/40 hover:-translate-y-1.5 transition-all cursor-pointer relative overflow-hidden">
