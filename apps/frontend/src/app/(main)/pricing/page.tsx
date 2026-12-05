@@ -179,29 +179,11 @@ function PricingContent() {
                 <div className="h-1 w-12 bg-blue-400/50 rounded-full" />
                 {info.shortDescription && <p className="text-[#1C75BC] whitespace-pre-line pt-3">{info.shortDescription}</p>}
               </div>
-              {/* Everything below comes from the category in Admin → Categories;
-                  each block is hidden when its fields are blank. */}
-              {(info.dimensions || info.paper || info.requirements) && (
-                <div className="space-y-5">
-                  {(info.dimensions || info.paper) && (
-                    <>
-                      <h3 className="text-[#1C75BC] text-xl font-bold flex items-center gap-2">
-                         <div className="w-2 h-2 rounded-full bg-blue-400" /> {info.subTitle}
-                      </h3>
-                      <p className="text-[#1C75BC]/90 text-lg font-medium leading-relaxed bg-white/30 backdrop-blur-sm p-4 rounded-2xl border border-white/60">
-                        {info.dimensions && <span className="block mb-1">{info.dimensions}</span>}
-                        {info.paper && <span className="text-sm opacity-80">{info.paper}</span>}
-                      </p>
-                    </>
-                  )}
-                  {info.requirements && (
-                    <div className="flex gap-3">
-                        <FileText className="w-5 h-5 text-[#1C75BC] shrink-0 mt-1 opacity-60" />
-                        <p className="text-[#1C75BC] text-md leading-relaxed">
-                          {info.requirements}
-                        </p>
-                    </div>
-                  )}
+              {/* Shown only when the category has a Feature set in Admin → Categories. */}
+              {info.requirements && (
+                <div className="flex gap-3">
+                  <FileText className="w-5 h-5 text-[#1C75BC] shrink-0 mt-1 opacity-60" />
+                  <p className="text-[#1C75BC] text-md leading-relaxed">{info.requirements}</p>
                 </div>
               )}
             </div>
@@ -248,7 +230,7 @@ function PricingContent() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="text-[#DC1928] text-[10px] font-black uppercase tracking-tighter bg-red-50 px-3 py-1.5 rounded-full border border-red-100 shrink-0">
+                  <div className="text-[#1C75BC] text-[10px] font-black uppercase tracking-tighter bg-blue-50 px-3 py-1.5 rounded-full border border-blue-100 shrink-0">
                     Options: {info.options.pages?.join(", ")}
                   </div>
                 </div>
@@ -273,7 +255,7 @@ function PricingContent() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="text-[#DC1928] text-[10px] font-black uppercase tracking-tighter bg-red-50 px-3 py-1.5 rounded-full border border-red-100 shrink-0">
+                <div className="text-[#1C75BC] text-[10px] font-black uppercase tracking-tighter bg-blue-50 px-3 py-1.5 rounded-full border border-blue-100 shrink-0">
                   Options: {info.options.quantities.join(", ")}
                 </div>
               </div>
