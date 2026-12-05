@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowUpRight, Mail, Lock, Clock, Truck, MapPin, Eye, EyeOff, BookOpen, Bookmark, Layers, FileText } from "lucide-react";
+import { ArrowUpRight, Mail, Lock, Clock, MapPin, Eye, EyeOff, BookOpen, Bookmark, Layers, FileText } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { fetchCategories, ID_TO_SLUG } from "@/lib/categories-store";
@@ -402,25 +402,24 @@ export default function Home() {
           </div>
 
           {/* Australia Post Info */}
-          <div className="lg:col-span-3 flex flex-col items-center justify-between text-center bg-white/40 backdrop-blur-sm rounded-3xl border border-white/60 shadow-xl shadow-blue-900/5 py-8 px-6 space-y-4">
-            <div className="space-y-2">
-              <Truck className="text-[#1C75BC] w-9 h-9 opacity-70 mx-auto" />
-              <p className="text-xs text-[#1C75BC] font-bold leading-relaxed">
-                &ldquo;Your job is ready to pick up at Sydney Funeral Printing. Shop hours are Monday to Friday 9:30am to 5pm. You can park out the front between 10am and 3pm other times it is a clearway and you may need to park around the corner&rdquo;
-              </p>
-            </div>
-            <div className="space-y-3 pt-1">
-              <Image
-                src="/home/austrilia-post.png"
-                alt="Australia Post"
-                width={160}
-                height={55}
-                className="w-full max-w-[150px] h-auto object-contain mx-auto"
-              />
-              <div className="text-[#1C75BC] font-extrabold text-xs max-w-[240px] bg-blue-50/70 py-2 px-3 rounded-full border border-blue-100/60 mx-auto">
-                $20 Flat rate for post to Sydney Metro Area
-              </div>
-            </div>
+          <div className="lg:col-span-3 flex flex-col items-center justify-center text-center bg-white/40 backdrop-blur-sm rounded-3xl border border-white/60 shadow-xl shadow-blue-900/5 py-8 px-6 gap-5">
+            <p className="text-[#1C75BC] text-lg font-medium leading-snug">
+              Pick up from Drummoyne
+              <br />
+              or add 3-6 days for
+            </p>
+            <Image
+              src="/home/austrilia-post.png"
+              alt="Australia Post"
+              width={160}
+              height={55}
+              className="w-full max-w-[220px] h-auto object-contain mx-auto"
+            />
+            <p className="text-[#1C75BC] text-lg font-medium leading-snug">
+              $20 Flat rate for post
+              <br />
+              to Sydney Metro Area
+            </p>
           </div>
 
           {/* Login Sidebar */}
