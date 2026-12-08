@@ -558,10 +558,7 @@ function CheckoutContent() {
                     </div>
                     <div className="space-y-1 text-xs text-gray-600 pt-3 border-t border-gray-100">
                       <p className="font-bold text-gray-800">Sydney Metro Area Delivery</p>
-                      <p>Add 3&ndash;6 business days for postal delivery.</p>
-                      <p className="text-gray-500 text-[11px] leading-tight">
-                        We will print and stick the address label on your job upon completion.
-                      </p>
+                      <p>Allow 3-5 days for Australia Post delivery. SFP takes no responsibility for lost or delayed packages.</p>
                     </div>
                   </div>
                 </div>

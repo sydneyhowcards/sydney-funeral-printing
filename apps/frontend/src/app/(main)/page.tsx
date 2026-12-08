@@ -406,7 +406,7 @@ export default function Home() {
             <p className="text-[#1C75BC] text-lg font-medium leading-snug">
               Pick up from Drummoyne
               <br />
-              or add 3-6 days for
+              or add 3-5 days for
             </p>
             <Image
               src="/home/austrilia-post.png"
