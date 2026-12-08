@@ -5,9 +5,11 @@ import { z } from 'zod';
 import {
   DEFAULT_ARTWORK_CONTENT,
   DEFAULT_SITE_NOTICE,
+  DEFAULT_TEXT_SUGGESTIONS,
   ROLE_GROUPS,
   ArtworkContent,
   SiteNoticeContent,
+  TextSuggestionsContent,
 } from '@sfp/shared-types';
 import auth from '../../middlewares/auth';
 import validateRequest from '../../middlewares/validateRequest';
@@ -48,6 +50,21 @@ export const siteNoticeSchema = z.object({
   message: z.string().trim().min(1).max(5000),
   supportEmail: z.string().trim().email().max(200),
   buttonLabel: z.string().trim().min(1).max(100),
+});
+
+export const textSuggestionsSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  introduction: z.string().trim().max(5000),
+  sections: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(300),
+        column: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+        options: z.array(text).min(1).max(30),
+      }),
+    )
+    .min(1)
+    .max(30),
 });
 
 export const WebsiteContentRoutes = Router();
@@ -95,6 +112,32 @@ WebsiteContentRoutes.patch(
     const content: SiteNoticeContent = siteNoticeSchema.parse(req.body);
     await WebsiteContent.findOneAndUpdate(
       { key: 'site-notice' },
+      { $set: { content } },
+      { upsert: true, runValidators: true },
+    );
+    res.json({ success: true, data: content });
+  }),
+);
+
+WebsiteContentRoutes.get(
+  '/text-suggestions',
+  catchAsync(async (_req, res) => {
+    const document = await WebsiteContent.findOne({ key: 'text-suggestions' }).lean();
+    res.set('Cache-Control', 'no-store').json({
+      success: true,
+      data: document?.content || DEFAULT_TEXT_SUGGESTIONS,
+    });
+  }),
+);
+
+WebsiteContentRoutes.patch(
+  '/text-suggestions',
+  auth(...ROLE_GROUPS.administrators),
+  validateRequest(z.object({ body: textSuggestionsSchema })),
+  catchAsync(async (req, res) => {
+    const content: TextSuggestionsContent = textSuggestionsSchema.parse(req.body);
+    await WebsiteContent.findOneAndUpdate(
+      { key: 'text-suggestions' },
       { $set: { content } },
       { upsert: true, runValidators: true },
     );

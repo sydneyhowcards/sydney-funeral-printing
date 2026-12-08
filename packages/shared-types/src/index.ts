@@ -61,3 +61,4 @@ export const canAccessAdminPath = (role: string, pathname: string): boolean => {
 export * from "./artwork-content";
 export * from "./australia";
 export * from "./site-notice";
+export * from "./text-suggestions";

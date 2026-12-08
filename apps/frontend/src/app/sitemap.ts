@@ -10,7 +10,7 @@ const PUBLIC_PATHS = [
   "/pricing?type=bookmarks",
   "/instant-quote",
   "/select-design",
-  "/help-with-text",
+  "/artwork-specifications",
   "/using-ai-artwork-specifications",
 ];
 

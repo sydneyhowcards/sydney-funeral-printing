@@ -5,6 +5,7 @@ import { getArtworkContent, saveArtworkContent } from '@/lib/artwork-content-api
 import { getSiteNotice, saveSiteNotice } from '@/lib/site-notice-api';
 import { uploadMedia } from '@/lib/media-client';
 import { ArtworkGuidance } from '@/components/ArtworkGuidance';
+import { TextSuggestionsEditor } from '@/components/TextSuggestionsEditor';
 import { normalizeUploadUrl } from '@/lib/image-url';
 import { toast } from 'react-hot-toast';
 import { Construction, Eye, Save } from 'lucide-react';
@@ -169,9 +170,9 @@ export default function WebsiteContentPage() {
       </div>
     </div>
 
-    {/* Section 2: Using AI & Artwork Specifications */}
+    {/* Section 2: Using AI page */}
     <div className="space-y-6">
-      <header><h1 className="text-2xl font-bold">Using AI &amp; Artwork Specifications</h1><p className="text-slate-600">Edit the page text and example photos below. Use Preview changes to check the layout, then Save and publish to update the website.</p></header>
+      <header><h1 className="text-2xl font-bold">Using AI page</h1><p className="text-slate-600">Edit the text of the &ldquo;Using AI&rdquo; page (button on the home and pricing pages), and its example photos. Use Preview changes to check the layout, then Save and publish to update the website.</p></header>
       <div className="flex gap-3 flex-wrap"><button disabled={busy} onClick={save} className="bg-[#1C75BC] text-white px-5 py-3 rounded-lg disabled:opacity-50">{busy ? 'Please wait...' : 'Save and publish'}</button><button onClick={() => setPreview(!preview)} className="border px-5 py-3 rounded-lg">{preview ? 'Back to editing' : 'Preview changes'}</button><a href="/using-ai-artwork-specifications" target="_blank" rel="noreferrer" className="underline p-3">View published page</a></div>
       {preview ? <div className="bg-[#E8F1F8]"><ArtworkGuidance content={content} /></div> : <fieldset disabled={busy} className="space-y-8">
         <label className="block font-semibold">Page title<input className={inputClass} value={content.title} onChange={event => setContent({ ...content, title: event.target.value })} /></label>
@@ -190,6 +191,11 @@ export default function WebsiteContentPage() {
         <label className="block font-semibold">Specifications heading<input className={inputClass} value={content.specificationsTitle} onChange={event => setContent({ ...content, specificationsTitle: event.target.value })} /></label>
         <label className="block font-semibold">Artwork specifications<textarea rows={8} className={inputClass} value={content.specifications} onChange={event => setContent({ ...content, specifications: event.target.value })} /></label>
       </fieldset>}
+    </div>
+
+    {/* Section 3: Artwork Specifications page */}
+    <div className="border-t pt-10">
+      <TextSuggestionsEditor />
     </div>
 
     {/* Admin Preview Dialog for the Banner */}
