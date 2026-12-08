@@ -149,6 +149,87 @@ const backgrounds = [
   { id: "rainbow", name: "Rainbow", color: "bg-[#fde2e4]" },
 ];
 
+const PT_PER_MM_THUMB = 72 / 25.4;
+/** Width in px of the thumbnail uploaded when a design is saved. */
+const SAVED_THUMBNAIL_WIDTH = 600;
+
+/** Crop rect (viewport px) that trims the bleed off, so thumbnails show the finished card. */
+function trimCropRect(page: { width?: number; height?: number }, bleedMm: number, zoom = 1) {
+  const bleedPt = (bleedMm || 0) * PT_PER_MM_THUMB;
+  return {
+    left: bleedPt * zoom,
+    top: bleedPt * zoom,
+    width: (page.width || 595.3) * zoom,
+    height: (page.height || 841.9) * zoom,
+  };
+}
+
+/**
+ * Render a page's thumbnail off-screen from its saved canvasData. Used for pages
+ * that aren't mounted in the editor. Returns undefined if the page has no data.
+ */
+async function renderThumbnailFromData(page: Page, bleedMm: number, targetWidth?: number): Promise<string | undefined> {
+  const hasObjects = (page.canvasData?.objects && page.canvasData.objects.length > 0) || (page.elements && page.elements.length > 0);
+  if (!hasObjects || !page.canvasData) {
+    // Blank page: a plain swatch of the background colour.
+    const el = document.createElement("canvas");
+    el.width = 100;
+    el.height = 140;
+    const ctx = el.getContext("2d");
+    if (!ctx) return undefined;
+    ctx.fillStyle = page.backgroundColor || "#ffffff";
+    ctx.fillRect(0, 0, 100, 140);
+    return el.toDataURL("image/png");
+  }
+
+  await preloadDesignFonts([page]);
+  const bleedPt = (bleedMm || 0) * PT_PER_MM_THUMB;
+  const w = (page.width || 595.3) + bleedPt * 2;
+  const h = (page.height || 841.9) + bleedPt * 2;
+  const el = document.createElement("canvas");
+  el.width = w;
+  el.height = h;
+  const staticCanvas = new fabric.StaticCanvas(el, { width: w, height: h });
+  try {
+    await staticCanvas.loadFromJSON({
+      ...page.canvasData,
+      objects: (page.canvasData.objects || []).filter((obj: any) => !obj.id?.startsWith("bleed-")),
+    });
+    staticCanvas.getObjects().forEach((obj: any) => {
+      if (obj.type === "image" || obj.type === "Image" || obj.type === "FabricImage") {
+        applyImageBorderRender(obj);
+        if (obj.filters && obj.filters.length > 0 && typeof obj.applyFilters === "function") obj.applyFilters();
+      }
+    });
+    staticCanvas.renderAll();
+    const multiplier = targetWidth ? targetWidth / (page.width || 595.3) : 1;
+    return staticCanvas.toDataURL({ format: "png", multiplier, ...trimCropRect(page, bleedMm) });
+  } finally {
+    staticCanvas.dispose();
+  }
+}
+
+/**
+ * Draw a fresh thumbnail of `page` at save time — from the live canvas when the
+ * page is mounted (exactly what the user sees), otherwise from its canvasData.
+ * Output width is fixed, so it does not depend on the editor's zoom level.
+ */
+async function renderSaveThumbnail(page: Page | undefined, liveCanvas: fabric.Canvas | undefined, bleedMm: number): Promise<string | undefined> {
+  if (!page) return undefined;
+  if (liveCanvas && !(liveCanvas as any).destroyed) {
+    try {
+      const zoom = liveCanvas.getZoom() || 1;
+      liveCanvas.renderAll();
+      return liveCanvas.toDataURL({
+        format: "png",
+        multiplier: SAVED_THUMBNAIL_WIDTH / ((page.width || 595.3) * zoom),
+        ...trimCropRect(page, bleedMm, zoom),
+      });
+    } catch { /* fall back to the saved data below */ }
+  }
+  return renderThumbnailFromData(page, bleedMm, SAVED_THUMBNAIL_WIDTH);
+}
+
 interface InvitationEditorProps {
   /** Admin-saved template design to initialize from */
   template?: TemplateDesign | null;
@@ -272,7 +353,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       }));
 
       // Generate & Upload Thumbnail for cart item
-      const firstPageThumb = pages.length > 0 ? pageThumbnails[pages[0].id] : undefined;
+      const firstPageThumb = await captureSaveThumbnail(sanitizedPages);
       let uploadedThumbnailUrl = template?.thumbnailUrl || "";
       if (firstPageThumb) {
         try {
@@ -498,6 +579,36 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     return updated;
   }, [pages, canvasInstances, currentCategoryIdentifier, isBookletProduct]);
 
+  /**
+   * Thumbnail for a save: drawn fresh from the first page as it is right now.
+   * The cached `pageThumbnails` entry is only a fallback — it can lag behind the
+   * canvas, which is why saved designs used to keep an outdated thumbnail.
+   */
+  const captureSaveThumbnail = async (syncedPages: Page[]): Promise<string | undefined> => {
+    const first = syncedPages[0];
+    if (!first) return undefined;
+    try {
+      const fresh = await renderSaveThumbnail(first, canvasInstances[first.id], bleed || 0);
+      if (fresh) return fresh;
+    } catch (err) {
+      console.warn("[Thumbnail] Could not render save thumbnail:", err);
+    }
+    return pageThumbnails[first.id];
+  };
+  // Guards the async thumbnail render before onAdminSave sets adminSaving.
+  const [preparingAdminSave, setPreparingAdminSave] = useState(false);
+  const runAdminSave = async (save: (thumb: string | undefined, syncedPages: Page[]) => void, customThumb?: string) => {
+    if (!onAdminSave || adminSaving || preparingAdminSave) return;
+    setPreparingAdminSave(true);
+    try {
+      const syncedPages = syncAllPagesData();
+      const thumb = customThumb || await captureSaveThumbnail(syncedPages);
+      save(thumb, syncedPages);
+    } finally {
+      setPreparingAdminSave(false);
+    }
+  };
+
   // Auto-Save Effect (Removed per request)
   // useEffect(() => {
   //   // auto save logic was here
@@ -518,7 +629,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       }));
 
       // Generate & Upload Thumbnail
-      const firstPageThumb = pages.length > 0 ? pageThumbnails[pages[0].id] : undefined;
+      const firstPageThumb = await captureSaveThumbnail(sanitizedPages);
       let uploadedThumbnailUrl = template?.thumbnailUrl || "";
       if (firstPageThumb) {
         try {
@@ -1587,115 +1698,55 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     }
   }, [currentPage, canvasInstances]);
 
-  // Crop rect that trims the bleed off a thumbnail, so thumbnails show the
-  // finished card. Fabric's toDataURL crop is in viewport (zoomed) pixels.
-  const trimCropFor = (p: { width?: number; height?: number }, canvasZoom = 1) => {
-    const bleedPt = (bleed || 0) * (72 / 25.4);
-    return {
-      left: bleedPt * canvasZoom,
-      top: bleedPt * canvasZoom,
-      width: (p.width || 595.3) * canvasZoom,
-      height: (p.height || 841.9) * canvasZoom,
-    };
-  };
+  const trimCropFor = (p: { width?: number; height?: number }, canvasZoom = 1) => trimCropRect(p, bleed || 0, canvasZoom);
 
-  // Generate thumbnails for ALL pages from canvasData on initial load
-  // This uses an offscreen StaticCanvas so thumbnails appear even for unmounted pages
+  // Latest mounted canvases, read when the async initial pass below finishes.
+  const canvasInstancesRef = useRef(canvasInstances);
+  useEffect(() => { canvasInstancesRef.current = canvasInstances; }, [canvasInstances]);
+
+  // Generate thumbnails for pages that are NOT mounted, from their canvasData,
+  // using an offscreen StaticCanvas so the page strip shows every page. Mounted
+  // pages are skipped: the live-canvas effect below keeps those current, and
+  // this async pass must not overwrite a newer live capture with the original.
   useEffect(() => {
     if (loading || pages.length === 0) return;
     let cancelled = false;
 
     const generateThumbnails = async () => {
       const thumbs: Record<number, string> = {};
-
       for (const p of pages) {
         if (cancelled) break;
-
-        // If we already have a live canvas, use it
-        const liveCanvas = canvasInstances[p.id];
-        if (liveCanvas && !(liveCanvas as any).destroyed) {
-          try {
-            thumbs[p.id] = liveCanvas.toDataURL({ format: "png", multiplier: 0.15, ...trimCropFor(p, liveCanvas.getZoom()) });
-            continue;
-          } catch { /* fall through to offscreen */ }
-        }
-
-        // If page has no elements/objects, instantly create a clean blank thumbnail via 2D canvas
-        const hasObjects = (p.canvasData?.objects && p.canvasData.objects.length > 0) || (p.elements && p.elements.length > 0);
-        if (!hasObjects) {
-          try {
-            const offscreenEl = document.createElement("canvas");
-            offscreenEl.width = 100;
-            offscreenEl.height = 140;
-            const ctx = offscreenEl.getContext("2d");
-            if (ctx) {
-              ctx.fillStyle = p.backgroundColor || "#ffffff";
-              ctx.fillRect(0, 0, 100, 140);
-              thumbs[p.id] = offscreenEl.toDataURL("image/png");
-            }
-          } catch { /* skip */ }
-          continue;
-        }
-
-        // Otherwise, render from canvasData using an offscreen StaticCanvas
-        if (p.canvasData) {
-          try {
-            // Pre-load fonts for this page
-            await preloadDesignFonts([p]);
-
-            if (cancelled) break;
-
-            const bleedPt = (bleed || 0) * (72 / 25.4);
-            const w = (p.width || 595.3) + bleedPt * 2;
-            const h = (p.height || 841.9) + bleedPt * 2;
-
-            // Create an offscreen canvas element
-            const offscreenEl = document.createElement("canvas");
-            offscreenEl.width = w;
-            offscreenEl.height = h;
-            const staticCanvas = new fabric.StaticCanvas(offscreenEl, { width: w, height: h });
-
-            // Filter out bleed guides before loading
-            const cleanData = {
-              ...p.canvasData,
-              objects: (p.canvasData.objects || []).filter(
-                (obj: any) => !obj.id?.startsWith("bleed-")
-              ),
-            };
-
-            await staticCanvas.loadFromJSON(cleanData);
-            staticCanvas.getObjects().forEach((obj: any) => {
-              if (obj.type === "image" || obj.type === "Image" || obj.type === "FabricImage") {
-                applyImageBorderRender(obj);
-                if (obj.filters && obj.filters.length > 0 && typeof obj.applyFilters === 'function') {
-                  obj.applyFilters();
-                }
-              }
-            });
-            staticCanvas.renderAll();
-
-            thumbs[p.id] = staticCanvas.toDataURL({ format: "png", multiplier: 1, ...trimCropFor(p) });
-            staticCanvas.dispose();
-          } catch (err) {
-            console.warn(`[Thumbnail] Failed to generate thumbnail for page ${p.id}:`, err);
-            // Fallback for failed generation
-            const fallbackEl = document.createElement("canvas");
-            fallbackEl.width = 100;
-            fallbackEl.height = 140;
-            const fallbackCanvas = new fabric.StaticCanvas(fallbackEl, { width: 100, height: 140, backgroundColor: p.backgroundColor || "#ffffff" });
-            thumbs[p.id] = fallbackCanvas.toDataURL({ format: "png", multiplier: 1 });
-            fallbackCanvas.dispose();
+        const liveCanvas = canvasInstancesRef.current[p.id];
+        if (liveCanvas && !(liveCanvas as any).destroyed) continue;
+        try {
+          const thumb = await renderThumbnailFromData(p, bleed || 0);
+          if (thumb) thumbs[p.id] = thumb;
+        } catch (err) {
+          console.warn(`[Thumbnail] Failed to generate thumbnail for page ${p.id}:`, err);
+          const fallbackEl = document.createElement("canvas");
+          fallbackEl.width = 100;
+          fallbackEl.height = 140;
+          const ctx = fallbackEl.getContext("2d");
+          if (ctx) {
+            ctx.fillStyle = p.backgroundColor || "#ffffff";
+            ctx.fillRect(0, 0, 100, 140);
+            thumbs[p.id] = fallbackEl.toDataURL("image/png");
           }
         }
       }
-
-      if (!cancelled) {
-        setPageThumbnails(prev => ({ ...prev, ...thumbs }));
+      if (cancelled) return;
+      // A page may have been mounted (and captured live) while this ran.
+      const live = canvasInstancesRef.current;
+      for (const id of Object.keys(thumbs)) {
+        const c = live[Number(id)];
+        if (c && !(c as any).destroyed) delete thumbs[Number(id)];
       }
+      setPageThumbnails(prev => ({ ...prev, ...thumbs }));
     };
 
     generateThumbnails();
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, pages.length]); // Only run on initial load or when pages are added/removed
 
   // Update thumbnails from live canvas instances when they change
@@ -4181,9 +4232,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 onClick={() => {
                   if (isUserDesign) {
                     if (onAdminSave) {
-                      const syncedPages = syncAllPagesData();
-                      const firstPageThumb = syncedPages.length > 0 ? pageThumbnails[syncedPages[0].id] : undefined;
-                      onAdminSave(template?.title || userDesignTitle || "User Design", "", template?.category || "Uncategorized", false, undefined, syncedPages, firstPageThumb);
+                      runAdminSave((thumb, syncedPages) =>
+                        onAdminSave(template?.title || userDesignTitle || "User Design", "", template?.category || "Uncategorized", false, undefined, syncedPages, thumb));
                     } else {
                       handleManualSave();
                     }
@@ -4313,28 +4363,27 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               </div>
 
               <Button
-                disabled={adminSaving}
+                disabled={adminSaving || preparingAdminSave}
                 onClick={() => {
                   if (!adminTemplateTitle.trim()) {
                     toast.error("Please enter a title for the template.");
                     return;
                   }
-                  if (onAdminSave && !adminSaving) {
-                    const syncedPages = syncAllPagesData();
-                    const firstPageThumb = syncedPages.length > 0 ? pageThumbnails[syncedPages[0].id] : undefined;
-                    const finalThumb = adminTemplateCustomThumbnail || firstPageThumb;
-                    onAdminSave(adminTemplateTitle.trim(), adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, finalThumb);
+                  if (onAdminSave) {
+                    runAdminSave((thumb, syncedPages) =>
+                      onAdminSave(adminTemplateTitle.trim(), adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, thumb),
+                      adminTemplateCustomThumbnail);
                   }
                 }}
                 className="w-full bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold h-14 rounded-xl text-lg uppercase tracking-wider shadow-lg hover:shadow-xl transition-all active:scale-95 mt-4"
               >
-                {adminSaving ? "Saving..." : "Save Template Now"}
+                {adminSaving || preparingAdminSave ? "Saving..." : "Save Template Now"}
               </Button>
-              {template?.id && <Button disabled={adminSaving || !adminTemplateTitle.trim()} variant="outline" className="w-full" onClick={() => {
-                if (!onAdminSave || adminSaving) return;
-                const syncedPages = syncAllPagesData();
-                const thumb = adminTemplateCustomThumbnail || (syncedPages.length ? pageThumbnails[syncedPages[0].id] : undefined);
-                onAdminSave(adminTemplateTitle.trim(), adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, thumb, true);
+              {template?.id && <Button disabled={adminSaving || preparingAdminSave || !adminTemplateTitle.trim()} variant="outline" className="w-full" onClick={() => {
+                if (!onAdminSave) return;
+                runAdminSave((thumb, syncedPages) =>
+                  onAdminSave(adminTemplateTitle.trim(), adminTemplateDescription, adminTemplateCategory, adminTemplateIsPublic, undefined, syncedPages, thumb, true),
+                  adminTemplateCustomThumbnail);
               }}>Save as new template</Button>}
             </div>
           </div>
