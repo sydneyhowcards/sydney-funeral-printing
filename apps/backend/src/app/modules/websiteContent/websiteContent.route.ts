@@ -6,6 +6,8 @@ import {
   DEFAULT_ARTWORK_CONTENT,
   DEFAULT_SITE_NOTICE,
   DEFAULT_TEXT_SUGGESTIONS,
+  DEFAULT_POSTAGE_NOTICE,
+  PostageNoticeContent,
   ROLE_GROUPS,
   ArtworkContent,
   SiteNoticeContent,
@@ -65,6 +67,18 @@ export const textSuggestionsSchema = z.object({
     )
     .min(1)
     .max(30),
+});
+
+const label = z.string().trim().min(1).max(100);
+export const postageNoticeSchema = z.object({
+  showAtCheckout: z.boolean(),
+  showOnVisit: z.boolean(),
+  title: z.string().trim().min(1).max(200),
+  checkoutMessage: z.string().trim().min(1).max(5000),
+  visitMessage: z.string().trim().min(1).max(5000),
+  acceptLabel: label,
+  pickupLabel: label,
+  visitButtonLabel: label,
 });
 
 export const WebsiteContentRoutes = Router();
@@ -138,6 +152,32 @@ WebsiteContentRoutes.patch(
     const content: TextSuggestionsContent = textSuggestionsSchema.parse(req.body);
     await WebsiteContent.findOneAndUpdate(
       { key: 'text-suggestions' },
+      { $set: { content } },
+      { upsert: true, runValidators: true },
+    );
+    res.json({ success: true, data: content });
+  }),
+);
+
+WebsiteContentRoutes.get(
+  '/postage-notice',
+  catchAsync(async (_req, res) => {
+    const document = await WebsiteContent.findOne({ key: 'postage-notice' }).lean();
+    res.set('Cache-Control', 'no-store').json({
+      success: true,
+      data: document?.content || DEFAULT_POSTAGE_NOTICE,
+    });
+  }),
+);
+
+WebsiteContentRoutes.patch(
+  '/postage-notice',
+  auth(...ROLE_GROUPS.administrators),
+  validateRequest(z.object({ body: postageNoticeSchema })),
+  catchAsync(async (req, res) => {
+    const content: PostageNoticeContent = postageNoticeSchema.parse(req.body);
+    await WebsiteContent.findOneAndUpdate(
+      { key: 'postage-notice' },
       { $set: { content } },
       { upsert: true, runValidators: true },
     );

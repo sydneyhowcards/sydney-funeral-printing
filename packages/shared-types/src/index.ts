@@ -62,3 +62,4 @@ export * from "./artwork-content";
 export * from "./australia";
 export * from "./site-notice";
 export * from "./text-suggestions";
+export * from "./postage-notice";

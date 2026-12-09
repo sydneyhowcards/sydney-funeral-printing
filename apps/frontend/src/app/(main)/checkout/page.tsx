@@ -15,6 +15,9 @@ import { Input } from "@/components/ui/input";
 import { toast } from "react-hot-toast";
 import NextImage from "next/image";
 import { normalizeUploadUrl } from "@/lib/image-url";
+import { PostageNoticeDialog } from "@/components/PostageNoticeDialog";
+import { getPostageNotice, DEFAULT_POSTAGE_NOTICE } from "@/lib/postage-notice-api";
+import type { PostageNoticeContent } from "@sfp/shared-types";
 
 interface FormErrors {
   firstName?: string;
@@ -71,11 +74,29 @@ function CheckoutContent() {
   const [country, setCountry] = useState("Australia");
   const [deliveryOption, setDeliveryOption] = useState<"pickup" | "post" | null>(null);
 
-  const selectDelivery = (option: "pickup" | "post") => {
+  const applyDelivery = (option: "pickup" | "post") => {
     setDeliveryOption(option);
     if (errors.deliveryOption) {
       setErrors((prev) => ({ ...prev, deliveryOption: undefined }));
     }
+  };
+
+  // "Pick-up or Postage?" notice: choosing Australia Post asks the customer to
+  // accept the postage risk first (text and on/off in Admin → Website Content).
+  const [postageNotice, setPostageNotice] = useState<PostageNoticeContent>(DEFAULT_POSTAGE_NOTICE);
+  const [postageNoticeOpen, setPostageNoticeOpen] = useState(false);
+  useEffect(() => {
+    let active = true;
+    getPostageNotice().then((notice) => { if (active) setPostageNotice(notice); });
+    return () => { active = false; };
+  }, []);
+
+  const selectDelivery = (option: "pickup" | "post") => {
+    if (option === "post" && deliveryOption !== "post" && postageNotice.showAtCheckout) {
+      setPostageNoticeOpen(true);
+      return;
+    }
+    applyDelivery(option);
   };
 
   // Validation errors
@@ -882,6 +903,16 @@ function CheckoutContent() {
           </div>
         </div>
       </div>
+      <PostageNoticeDialog
+        open={postageNoticeOpen}
+        title={postageNotice.title}
+        message={postageNotice.checkoutMessage}
+        onClose={() => setPostageNoticeOpen(false)}
+        primaryLabel={postageNotice.acceptLabel}
+        onPrimary={() => { setPostageNoticeOpen(false); applyDelivery("post"); }}
+        secondaryLabel={postageNotice.pickupLabel}
+        onSecondary={() => { setPostageNoticeOpen(false); applyDelivery("pickup"); }}
+      />
     </div>
   );
 }

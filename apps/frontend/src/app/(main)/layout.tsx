@@ -2,6 +2,7 @@ import { Navbar } from "@/components/navbar";
 import { FloatingActions } from "@/components/FloatingActions";
 import { ProfileCompletionModal } from "@/components/ProfileCompletionModal";
 import { UnderDevelopmentBanner } from "@/components/UnderDevelopmentBanner";
+import { PostageNoticeOnVisit } from "@/components/PostageNoticeOnVisit";
 
 export default function MainLayout({
   children,
@@ -17,6 +18,7 @@ export default function MainLayout({
       </main>
       <FloatingActions />
       <ProfileCompletionModal />
+      <PostageNoticeOnVisit />
     </>
   );
 }

@@ -15,6 +15,8 @@ import { getSiteNotice, DEFAULT_SITE_NOTICE } from "@/lib/site-notice-api";
 import type { SiteNoticeContent } from "@sfp/shared-types";
 
 export const UNDER_DEV_STORAGE_KEY = "sfp-under-dev-banner-dismissed";
+/** Fired on window when the popup is dismissed, so other popups can wait their turn. */
+export const UNDER_DEV_CLOSED_EVENT = "sfp:under-dev-closed";
 
 export function UnderDevelopmentBanner() {
   const pathname = usePathname();
@@ -61,6 +63,7 @@ export function UnderDevelopmentBanner() {
     } catch {}
     setDismissed(true);
     setIsOpen(false);
+    window.dispatchEvent(new Event(UNDER_DEV_CLOSED_EVENT));
   }, []);
 
   const handleReopen = useCallback(() => {

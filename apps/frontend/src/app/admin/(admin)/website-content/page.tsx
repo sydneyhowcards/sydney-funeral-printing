@@ -6,6 +6,7 @@ import { getSiteNotice, saveSiteNotice } from '@/lib/site-notice-api';
 import { uploadMedia } from '@/lib/media-client';
 import { ArtworkGuidance } from '@/components/ArtworkGuidance';
 import { TextSuggestionsEditor } from '@/components/TextSuggestionsEditor';
+import { PostageNoticeEditor } from '@/components/PostageNoticeEditor';
 import { normalizeUploadUrl } from '@/lib/image-url';
 import { toast } from 'react-hot-toast';
 import { Construction, Eye, Save } from 'lucide-react';
@@ -169,6 +170,9 @@ export default function WebsiteContentPage() {
         </div>
       </div>
     </div>
+
+    {/* Pick-up or Postage popup */}
+    <PostageNoticeEditor />
 
     {/* Section 2: Using AI page */}
     <div className="space-y-6">
