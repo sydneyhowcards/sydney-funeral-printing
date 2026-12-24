@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowRight, Mail, Lock, Clock, MapPin, Eye, EyeOff, BookOpen, Bookmark, Layers, FileText } from "lucide-react";
+import { Mail, Lock, Clock, MapPin, Eye, EyeOff, BookOpen, Bookmark, Layers, FileText } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { fetchCategories, ID_TO_SLUG } from "@/lib/categories-store";
@@ -348,9 +348,8 @@ export default function Home() {
                       </div>
                     </div>
                   )}
-                  <div className="absolute bottom-0 left-0 right-0 bg-[#0070c0]/90 backdrop-blur-sm text-white py-3 shadow-inner text-sm font-semibold tracking-wide flex items-center justify-center gap-2">
+                  <div className="absolute bottom-0 left-0 right-0 bg-[#0070c0]/90 backdrop-blur-sm text-white py-3 shadow-inner text-center text-sm font-semibold tracking-wide">
                     {category.title}
-                    <ArrowRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden="true" />
                   </div>
                 </div>
               </Link>
