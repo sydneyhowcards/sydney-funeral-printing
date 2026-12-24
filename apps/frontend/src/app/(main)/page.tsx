@@ -313,7 +313,7 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-[#E8F1F8] pb-24 selection:bg-blue-200 selection:text-blue-900">
-      <div className="container mx-auto px-4 pt-16">
+      <div className="container mx-auto px-4 pt-4">
         {/* Welcome Header */}
         <div className="container mx-auto text-center mb-16 max-w-5xl">
           <h1 className="text-[26px] md:text-[32px] text-[#1C75BC] font-extrabold leading-tight tracking-tight">
@@ -324,7 +324,6 @@ export default function Home() {
               meaningful and personal way
             </span>
           </h1>
-          <div className="h-1.5 w-24 bg-gradient-to-r from-blue-400 to-[#1C75BC] mx-auto mt-8 rounded-full opacity-60" />
         </div>
 
         {/* Product Cards Grid */}
