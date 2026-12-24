@@ -120,12 +120,12 @@ export function UnderDevelopmentBanner() {
     <>
       {/* Subtle top notification strip once dismissed */}
       {dismissed && (
-        <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-center">
+        <div className="bg-amber-500 text-slate-950 px-4 py-px flex justify-center">
           <button
             type="button"
             onClick={handleReopen}
             title="Read the full notice"
-            className="text-sm font-bold hover:underline cursor-pointer"
+            className="text-xs leading-4 font-bold hover:underline cursor-pointer"
           >
             Website Under Development
           </button>
