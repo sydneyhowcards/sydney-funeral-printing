@@ -1,4 +1,3 @@
-import Image from 'next/image';
 import { TextSuggestionsContent } from '@sfp/shared-types';
 
 /** Renders the "Artwork Specifications" page. Shared by the public page and the admin preview. */
@@ -10,7 +9,6 @@ export function TextSuggestions({ content }: { content: TextSuggestionsContent }
   return (
     <article className="mx-auto max-w-6xl px-5 py-10 md:px-10 text-[#1C75BC]">
       <header className="mx-auto max-w-4xl text-center mb-14">
-        <Image src="/logo.png" alt="Sydney Funeral Printing" width={150} height={125} className="mx-auto h-24 w-auto object-contain mb-10" />
         <h1 className="text-4xl md:text-6xl font-black leading-tight mb-6 whitespace-pre-line">{content.title}</h1>
         {content.introduction && (
           <p className="text-base md:text-lg font-medium leading-relaxed max-w-3xl mx-auto whitespace-pre-line">

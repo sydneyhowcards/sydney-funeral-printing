@@ -2,8 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+/** Pages that start with their own title instead of the site logo. */
+const PAGES_WITHOUT_LOGO = ["/artwork-specifications"];
 
 export function Navbar() {
+  const pathname = usePathname();
+  if (pathname && PAGES_WITHOUT_LOGO.includes(pathname)) return null;
+
   return (
     <header className="w-full">
       <nav className="w-full bg-[#E8F1F8] py-2">

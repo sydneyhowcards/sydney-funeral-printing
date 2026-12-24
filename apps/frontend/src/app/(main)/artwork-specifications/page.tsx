@@ -17,10 +17,10 @@ export default function ArtworkSpecificationsPage() {
 
   return (
     <main className="min-h-screen bg-[#E8F1F8] pb-16">
-      <div className="max-w-6xl mx-auto px-5 pt-6">
+      <TextSuggestions content={content} />
+      <div className="max-w-6xl mx-auto px-5 text-center">
         <Link href="/" className="text-[#1C75BC] underline">Back to Home</Link>
       </div>
-      <TextSuggestions content={content} />
     </main>
   );
 }
