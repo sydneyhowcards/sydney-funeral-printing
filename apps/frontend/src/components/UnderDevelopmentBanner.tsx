@@ -120,22 +120,15 @@ export function UnderDevelopmentBanner() {
     <>
       {/* Subtle top notification strip once dismissed */}
       {dismissed && (
-        <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-xs font-semibold shadow-xs flex items-center justify-between gap-3">
-          <div className="container mx-auto flex items-center justify-center gap-2 text-center">
-            <span className="inline-flex items-center gap-1.5 bg-slate-950 text-amber-400 text-[10px] uppercase font-black px-2 py-0.5 rounded-full tracking-wider">
-              <Construction className="w-3 h-3" /> Under Development
-            </span>
-            <span className="truncate">
-              This website is currently under active development.
-            </span>
-            <button
-              type="button"
-              onClick={handleReopen}
-              className="underline hover:text-slate-900 cursor-pointer text-xs ml-1 font-bold whitespace-nowrap"
-            >
-              Read Notice
-            </button>
-          </div>
+        <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-center">
+          <button
+            type="button"
+            onClick={handleReopen}
+            title="Read the full notice"
+            className="text-sm font-bold hover:underline cursor-pointer"
+          >
+            Website Under Development
+          </button>
         </div>
       )}
 
