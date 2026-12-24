@@ -442,8 +442,8 @@ export function PdfUploadModal({
                     {isBooklet
                       ? "Booklets must have a multiple of 4 pages (4, 8, 12, 16...) with page 1 as front cover and last page as back cover."
                       : isFolded
-                      ? "Folded cards require 4 pages (Front, Inside Left, Inside Right, Back) at A5 size with 5mm bleed."
-                      : "Provide a 2-page print-ready PDF (Front & Back) with 5mm bleed and crop marks."}
+                      ? "Folded cards require 4 pages (Front, Inside Left, Inside Right, Back) at A5 size, or 2 spreads (Outside, Inside), with 5mm bleed and crop marks."
+                      : "Provide a print-ready PDF with 1 page if single sided or 2 pages if double sided (Front & Back), with 5mm bleed and crop marks."}
                   </p>
                 </div>
                 <a

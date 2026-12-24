@@ -18,7 +18,7 @@ export function TextSuggestions({ content }: { content: TextSuggestionsContent }
           </p>
         )}
       </header>
-      <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-3 items-start">
+      <div className={`grid gap-10 md:grid-cols-2 items-start ${columns.length > 2 ? "lg:grid-cols-3" : ""}`}>
         {columns.map((column, columnIndex) => (
           <div key={columnIndex} className="space-y-10 min-w-0">
             {column.map((section, sectionIndex) => (
@@ -26,7 +26,7 @@ export function TextSuggestions({ content }: { content: TextSuggestionsContent }
                 <h2 className="text-xl font-bold">{section.title}</h2>
                 {section.options.map((option, optionIndex) => (
                   <div key={optionIndex} className="text-sm md:text-base leading-loose">
-                    <p>Option {optionIndex + 1}:</p>
+                    {section.options.length > 1 && <p>Option {optionIndex + 1}:</p>}
                     <p className="whitespace-pre-line break-words">{option}</p>
                   </div>
                 ))}

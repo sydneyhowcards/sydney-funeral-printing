@@ -67,8 +67,8 @@ export function TextSuggestionsEditor() {
       <header>
         <h1 className="text-2xl font-bold">Artwork Specifications page</h1>
         <p className="text-slate-600">
-          Edit the specifications in the Introduction box; leave a blank line between paragraphs. You can also add
-          extra sections underneath. Use Preview changes to check the layout, then Save and publish.
+          Edit the introduction and the section for each product. Each section sits in one of three columns on desktop
+          (on phones they stack in column order). Use Preview changes to check the layout, then Save and publish.
         </p>
       </header>
 
@@ -98,7 +98,7 @@ export function TextSuggestionsEditor() {
               </label>
               <label className="block font-semibold">
                 Introduction
-                <textarea rows={10} className={inputClass} value={content.introduction} onChange={e => setContent({ ...content, introduction: e.target.value })} />
+                <textarea rows={3} className={inputClass} value={content.introduction} onChange={e => setContent({ ...content, introduction: e.target.value })} />
               </label>
 
               {content.sections.map((section, index) => (
