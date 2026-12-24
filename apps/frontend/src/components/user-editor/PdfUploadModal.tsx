@@ -447,7 +447,7 @@ export function PdfUploadModal({
                   </p>
                 </div>
                 <a
-                  href="/using-ai-artwork-specifications"
+                  href="/artwork-specifications"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center text-xs font-bold text-[#1C75BC] hover:underline whitespace-nowrap"

@@ -65,7 +65,6 @@ export const textSuggestionsSchema = z.object({
         options: z.array(text).min(1).max(30),
       }),
     )
-    .min(1)
     .max(30),
 });
 

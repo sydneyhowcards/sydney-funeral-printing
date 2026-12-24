@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import { TextSuggestionsContent } from '@sfp/shared-types';
 
-/** Renders the "Need help with what to say?" page. Shared by the public page and the admin preview. */
+/** Renders the "Artwork Specifications" page. Shared by the public page and the admin preview. */
 export function TextSuggestions({ content }: { content: TextSuggestionsContent }) {
   const columns = ([1, 2, 3] as const)
     .map(column => content.sections.filter(section => section.column === column))

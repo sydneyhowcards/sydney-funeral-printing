@@ -1,5 +1,5 @@
 /**
- * Content for the public "Artwork Specifications" page ("Need help with what to say?"),
+ * Content for the public "Artwork Specifications" page,
  * stored under WebsiteContent key "text-suggestions" and edited in Admin → Website Content.
  */
 export type TextSuggestionColumn = 1 | 2 | 3;
@@ -12,24 +12,18 @@ export type TextSuggestionSection = {
 export type TextSuggestionsContent = {
   title: string;
   introduction: string;
+  /** Optional extra sections shown under the introduction. */
   sections: TextSuggestionSection[];
 };
 
-const LOREM_LONG =
-  'Lorem ipsum dolor sit amet, consectetuer adipiscing elit. Aenean commodo ligula eget dolor. Aenean massa. Cum sociis natoque penatibus et magnis dis parturient montes, nascetur ridiculus mus. Donec quam felis, ultricies nec, pellentesque eu, pretium quis, sem. Nulla consequat massa quis enim. Donec pede justo, fringilla vel, aliquet nec, vulputate eget, arcu. In enim justo, rhoncus ut, imperdiet a, venenatis vitae, justo. Nullam dictum felis eu pede mollis pretium. Integer tincidunt. Cras dapibus. Vivamus elementum semper nisi. Aenean vulputate eleifend tellus. Aenean leo ligula, porttitor eu, consequat vitae, eleifend ac, enim. Aliquam lorem ante, dapibus in, viverra quis, feugiat a, tellus. Phasellus viverra nulla ut metus varius laoreet. Quisque rutrum. Aenean imperdiet. Etiam ultricies nisi vel augue. Curabitur ullamcorper ultricies nisi. Nam eget dui. Etiam rhoncus. Maecenas tempus, tellus eget condimentum rhoncus, sem quam semper libero, sit amet adipiscing sem neque sed ipsum. Nam quam nunc, blandit vel, luctus pulvinar, hendrerit id, lorem. Maecenas nec odio et ante tincidunt tempus. Donec vitae sapien ut libero venenatis faucibus. Nullam quis ante. Etiam sit amet orci eget eros faucibus tincidunt. Duis leo. Sed fringilla mauris sit amet nibh. Donec sodales sagittis magna. Sed consequat, leo eget bibendum sodales, augue velit cursus nunc,';
-const LOREM_SHORT =
-  'Lorem ipsum dolor sit amet, consectetuer adipiscing elit. Aenean commodo ligula eget dolor. Aenean massa. Cum sociis natoque penatibus et magnis dis parturient montes, nascetur ridiculus mus. Donec quam felis, ultricies nec, pellentesque eu, pretium quis, sem. Memorial Cards';
-const LOREM_THANKS =
-  'Aenean vulputate eleifend tellus. Aenean leo ligula, porttitor eu, consequat vitae, eleifend ac, enim. Aliquam lorem ante, dapibus in, viverra quis, feugiat a, tellus. Phasellus viverra nulla ut metus varius laoreet. Quisque rutrum. Aenean imperdiet. Etiam ultricies nisi vel augue. Curabitur ullamcorper ultricies nisi. Nam eget dui. Etiam rhoncus. Maecenas tempus, tellus eget condimentum rhoncus, sem quam semper libero, sit amet adipiscing sem neque sed ipsum. Nam quam nunc, blandit vel, luctus pulvinar, hendrerit id, lorem. Maecenas nec odio et ante tincidunt tempus. Donec vitae sapien ut libero venenatis faucibus. Nullam quis ante. Etiam sit amet orci eget eros faucibus tincidunt. Duis leo. Sed fringilla mauris sit amet nibh. Donec sodales sagittis magna. Sed consequat, leo eget bibendum sodales, augue velit cursus nunc,';
-
 export const DEFAULT_TEXT_SUGGESTIONS: TextSuggestionsContent = {
-  title: 'Need help with what to say?',
-  introduction:
-    'Feel free to copy and paste from our suggested text options. Want to make it original? Use AI and paste your suggestion into Chat GPT or Perplexity and ask to rewrite.',
-  sections: [
-    { title: 'Order of ceremony', column: 1, options: [LOREM_LONG] },
-    { title: 'Memorial Cards', column: 2, options: [LOREM_SHORT] },
-    { title: 'Bookmarks', column: 2, options: [LOREM_SHORT] },
-    { title: 'Thank you cards', column: 3, options: [LOREM_THANKS, LOREM_THANKS] },
-  ],
+  title: 'Artwork Specifications',
+  introduction: [
+    'If you would like to prepare your own artwork instead of using one of our templates, please upload a print-ready PDF file.',
+    'Cards and Booklets to A5 size (148mm wide x 210mm high) in portrait format with crop marks and 5mm of bleed.',
+    'Pages must be supplied in numerical order with page 1 being the front cover and the last page being the back cover.',
+    'All booklet files must have a multiple of 4 pages to ensure there are no blanks.',
+    'Bookmarks have a trim size of 50x210mm.',
+  ].join('\n\n'),
+  sections: [],
 };

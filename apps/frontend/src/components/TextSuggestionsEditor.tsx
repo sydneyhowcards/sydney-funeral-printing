@@ -65,10 +65,10 @@ export function TextSuggestionsEditor() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold">Artwork Specifications page (&ldquo;Need help with what to say?&rdquo;)</h1>
+        <h1 className="text-2xl font-bold">Artwork Specifications page</h1>
         <p className="text-slate-600">
-          Edit the suggested text options customers can copy. Each section sits in one of three columns on desktop
-          (on phones they stack in column order). Use Preview changes to check the layout, then Save and publish.
+          Edit the specifications in the Introduction box; leave a blank line between paragraphs. You can also add
+          extra sections underneath. Use Preview changes to check the layout, then Save and publish.
         </p>
       </header>
 
@@ -98,7 +98,7 @@ export function TextSuggestionsEditor() {
               </label>
               <label className="block font-semibold">
                 Introduction
-                <textarea rows={3} className={inputClass} value={content.introduction} onChange={e => setContent({ ...content, introduction: e.target.value })} />
+                <textarea rows={10} className={inputClass} value={content.introduction} onChange={e => setContent({ ...content, introduction: e.target.value })} />
               </label>
 
               {content.sections.map((section, index) => (
@@ -129,7 +129,6 @@ export function TextSuggestionsEditor() {
                         type="button"
                         title="Remove section"
                         className="p-2 border rounded-md bg-white text-red-700 disabled:opacity-40"
-                        disabled={content.sections.length === 1}
                         onClick={() => {
                           if (window.confirm(`Remove the "${section.title || 'untitled'}" section and all its options?`)) {
                             setSections(sections => sections.filter((_, i) => i !== index));
