@@ -259,7 +259,7 @@ test('public site notice reads return published notice and cache-control no-stor
   const data = await response.json();
   assert.equal(data.success, true);
   assert.equal(data.data.enabled, true);
-  assert.equal(data.data.title, 'Website Currently Under Development');
+  assert.equal(data.data.title, 'Website Under Development');
   assert.equal(response.headers.get('cache-control'), 'no-store');
 });
 

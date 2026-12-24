@@ -8,9 +8,9 @@ export type SiteNoticeContent = {
 
 export const DEFAULT_SITE_NOTICE: SiteNoticeContent = {
   enabled: true,
-  title: 'Website Currently Under Development',
+  title: 'Website Under Development',
   message:
-    'Welcome to Sydney Funeral Printing. Our new online stationery and printing platform is currently under active development. While you may explore our catalogue and products, please note that features and ordering options are currently being updated and finalised.',
+    'Please return in the new year (2027) or email James (james@sydneyfuneralprinting.com.au) and he will let you know when we are ready to take orders.',
   supportEmail: 'support@sydneyfuneralprinting.com.au',
   buttonLabel: 'I Understand — Continue to Website',
 };

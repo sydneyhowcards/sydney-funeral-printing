@@ -874,9 +874,9 @@ test('UnderDevelopmentBanner is mounted in MainLayout and renders popup notice w
     'utf8',
   );
   assert.ok(bannerFile.includes('sfp-under-dev-banner-dismissed'));
-  assert.ok(bannerFile.includes('Website Currently Under Development'));
   assert.ok(bannerFile.includes('Under Development'));
-  assert.ok(bannerFile.includes('support@sydneyfuneralprinting.com.au'));
+  assert.ok(bannerFile.includes('mailto:${part}'));
+  assert.ok(!bannerFile.includes('Urgent Order'));
 });
 
 test('WebsiteContent admin page provides controls to enable/disable and edit under-development banner', () => {

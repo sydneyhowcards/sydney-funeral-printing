@@ -10,13 +10,54 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Construction, Mail, ArrowRight, Info } from "lucide-react";
+import { Construction, ArrowRight } from "lucide-react";
 import { getSiteNotice, DEFAULT_SITE_NOTICE } from "@/lib/site-notice-api";
 import type { SiteNoticeContent } from "@sfp/shared-types";
 
 export const UNDER_DEV_STORAGE_KEY = "sfp-under-dev-banner-dismissed";
 /** Fired on window when the popup is dismissed, so other popups can wait their turn. */
 export const UNDER_DEV_CLOSED_EVENT = "sfp:under-dev-closed";
+
+const EMAIL_PATTERN = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/;
+
+/** Popup contents, shared with the preview in Admin > Website Content. Emails in the message become links. */
+export function DevelopmentNoticeBody({ notice, onDismiss }: { notice: SiteNoticeContent; onDismiss: () => void }) {
+  return (
+    <>
+      <div className="bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 p-6 flex items-center justify-center">
+        <div className="w-14 h-14 rounded-2xl bg-slate-950 text-amber-400 flex items-center justify-center shadow-md">
+          <Construction className="w-8 h-8" />
+        </div>
+      </div>
+      <div className="p-6 md:p-8 space-y-6">
+        <DialogHeader className="text-center sm:text-center space-y-2">
+          <DialogTitle className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">
+            {notice.title || DEFAULT_SITE_NOTICE.title}
+          </DialogTitle>
+          <DialogDescription className="text-slate-600 text-base leading-relaxed pt-1 whitespace-pre-line break-words">
+            {notice.message.split(EMAIL_PATTERN).map((part, index) =>
+              index % 2 === 1 ? (
+                <a key={index} href={`mailto:${part}`} className="font-bold text-[#1C75BC] underline hover:text-[#155a8f]">
+                  {part}
+                </a>
+              ) : (
+                part
+              ),
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        <Button
+          type="button"
+          onClick={onDismiss}
+          className="w-full bg-[#1C75BC] hover:bg-[#155a8f] text-white py-6 rounded-xl text-base font-bold flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <span>{notice.buttonLabel || DEFAULT_SITE_NOTICE.buttonLabel}</span>
+          <ArrowRight className="w-4 h-4" />
+        </Button>
+      </div>
+    </>
+  );
+}
 
 export function UnderDevelopmentBanner() {
   const pathname = usePathname();
@@ -104,63 +145,7 @@ export function UnderDevelopmentBanner() {
           showCloseButton={true}
           className="sm:max-w-xl p-0 overflow-hidden border-2 border-[#1C75BC]/30 shadow-2xl rounded-2xl bg-white"
         >
-          {/* Top Banner Accent */}
-          <div className="bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 text-slate-950 p-6 flex flex-col items-center justify-center text-center relative overflow-hidden">
-            <div className="absolute -right-8 -top-8 w-28 h-28 bg-white/20 rounded-full blur-xl pointer-events-none" />
-            <div className="w-14 h-14 rounded-2xl bg-slate-950 text-amber-400 flex items-center justify-center mb-3 shadow-md">
-              <Construction className="w-8 h-8" />
-            </div>
-            <span className="inline-block bg-slate-950 text-amber-400 text-[11px] font-black uppercase tracking-widest px-3 py-1 rounded-full mb-1">
-              Important Announcement
-            </span>
-          </div>
-
-          <div className="p-6 md:p-8 space-y-5">
-            <DialogHeader className="text-center sm:text-center space-y-2">
-              <DialogTitle className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">
-                {notice.title || "Website Currently Under Development"}
-              </DialogTitle>
-              <DialogDescription className="text-slate-600 text-sm md:text-base leading-relaxed pt-1">
-                {notice.message}
-              </DialogDescription>
-            </DialogHeader>
-
-            {/* Assistance / Support Callout */}
-            <div className="bg-[#E8F1F8] border border-[#1C75BC]/20 rounded-xl p-4 flex flex-col sm:flex-row items-center sm:items-start gap-3.5 text-center sm:text-left">
-              <div className="w-9 h-9 rounded-full bg-[#1C75BC] text-white flex items-center justify-center shrink-0 shadow-xs">
-                <Mail className="w-5 h-5" />
-              </div>
-              <div className="space-y-0.5 text-xs">
-                <span className="font-bold text-[#1C75BC] block uppercase tracking-wider text-[11px]">
-                  Need Assistance or Have an Urgent Order?
-                </span>
-                <p className="text-slate-600 leading-normal">
-                  Our team is available to assist you directly at{" "}
-                  <a
-                    href={`mailto:${notice.supportEmail || "support@sydneyfuneralprinting.com.au"}`}
-                    className="font-bold text-[#1C75BC] underline hover:text-[#155a8f]"
-                  >
-                    {notice.supportEmail || "support@sydneyfuneralprinting.com.au"}
-                  </a>
-                </p>
-              </div>
-            </div>
-
-            {/* Action Button */}
-            <div className="pt-2 flex flex-col gap-2">
-              <Button
-                type="button"
-                onClick={handleDismiss}
-                className="w-full bg-[#1C75BC] hover:bg-[#155a8f] text-white py-6 rounded-xl text-base font-bold flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20 transition-all cursor-pointer"
-              >
-                <span>{notice.buttonLabel || "I Understand — Continue to Website"}</span>
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-              <p className="text-[11px] text-center text-slate-400">
-                You can dismiss this notice for the remainder of your browsing session.
-              </p>
-            </div>
-          </div>
+          <DevelopmentNoticeBody notice={notice} onDismiss={handleDismiss} />
         </DialogContent>
       </Dialog>
     </>

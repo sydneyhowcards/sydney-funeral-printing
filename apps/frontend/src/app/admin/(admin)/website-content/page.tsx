@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ArtworkContent, ArtworkSection, DEFAULT_ARTWORK_CONTENT, SiteNoticeContent, DEFAULT_SITE_NOTICE } from '@sfp/shared-types';
 import { getArtworkContent, saveArtworkContent } from '@/lib/artwork-content-api';
 import { getSiteNotice, saveSiteNotice } from '@/lib/site-notice-api';
+import { DevelopmentNoticeBody } from '@/components/UnderDevelopmentBanner';
 import { uploadMedia } from '@/lib/media-client';
 import { ArtworkGuidance } from '@/components/ArtworkGuidance';
 import { TextSuggestionsEditor } from '@/components/TextSuggestionsEditor';
@@ -13,9 +14,6 @@ import { Construction, Eye, Save } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
 } from "@/components/ui/dialog";
 
 const inputClass = 'mt-1 w-full rounded-md border bg-white p-3 text-sm text-slate-800';
@@ -118,30 +116,16 @@ export default function WebsiteContentPage() {
           </div>
         </label>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Banner Heading
-            </label>
-            <input
-              className={inputClass}
-              value={notice.title}
-              onChange={(e) => setNotice({ ...notice, title: e.target.value })}
-              placeholder="E.g. Website Currently Under Development"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Support Email
-            </label>
-            <input
-              type="email"
-              className={inputClass}
-              value={notice.supportEmail}
-              onChange={(e) => setNotice({ ...notice, supportEmail: e.target.value })}
-              placeholder="support@sydneyfuneralprinting.com.au"
-            />
-          </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+            Banner Heading
+          </label>
+          <input
+            className={inputClass}
+            value={notice.title}
+            onChange={(e) => setNotice({ ...notice, title: e.target.value })}
+            placeholder="E.g. Website Under Development"
+          />
         </div>
 
         <div>
@@ -205,44 +189,7 @@ export default function WebsiteContentPage() {
     {/* Admin Preview Dialog for the Banner */}
     <Dialog open={previewNoticeModal} onOpenChange={setPreviewNoticeModal}>
       <DialogContent showCloseButton={true} className="sm:max-w-xl p-0 overflow-hidden border-2 border-[#1C75BC]/30 shadow-2xl rounded-2xl bg-white">
-        <div className="bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 text-slate-950 p-6 flex flex-col items-center justify-center text-center relative overflow-hidden">
-          <div className="w-14 h-14 rounded-2xl bg-slate-950 text-amber-400 flex items-center justify-center mb-3 shadow-md">
-            <Construction className="w-8 h-8" />
-          </div>
-          <span className="inline-block bg-slate-950 text-amber-400 text-[11px] font-black uppercase tracking-widest px-3 py-1 rounded-full mb-1">
-            Important Announcement (Preview)
-          </span>
-        </div>
-        <div className="p-6 md:p-8 space-y-5">
-          <DialogHeader className="text-center sm:text-center space-y-2">
-            <DialogTitle className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight leading-snug">
-              {notice.title || "Website Currently Under Development"}
-            </DialogTitle>
-            <DialogDescription className="text-slate-600 text-sm md:text-base leading-relaxed pt-1">
-              {notice.message}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="bg-[#E8F1F8] border border-[#1C75BC]/20 rounded-xl p-4 flex flex-col sm:flex-row items-center sm:items-start gap-3.5 text-center sm:text-left">
-            <div className="space-y-0.5 text-xs">
-              <span className="font-bold text-[#1C75BC] block uppercase tracking-wider text-[11px]">
-                Need Assistance or Have an Urgent Order?
-              </span>
-              <p className="text-slate-600 leading-normal">
-                Our team is available to assist you directly at{" "}
-                <span className="font-bold text-[#1C75BC] underline">
-                  {notice.supportEmail || "support@sydneyfuneralprinting.com.au"}
-                </span>
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPreviewNoticeModal(false)}
-            className="w-full bg-[#1C75BC] hover:bg-[#155a8f] text-white py-4 rounded-xl text-base font-bold transition-all cursor-pointer"
-          >
-            {notice.buttonLabel || "I Understand — Continue to Website"}
-          </button>
-        </div>
+        <DevelopmentNoticeBody notice={notice} onDismiss={() => setPreviewNoticeModal(false)} />
       </DialogContent>
     </Dialog>
   </div>;
