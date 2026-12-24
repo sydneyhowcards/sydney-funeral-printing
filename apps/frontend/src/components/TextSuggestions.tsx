@@ -11,7 +11,7 @@ export function TextSuggestions({ content }: { content: TextSuggestionsContent }
       <header className="mx-auto max-w-4xl text-center mb-14">
         <h1 className="text-4xl md:text-6xl font-black leading-tight mb-6 whitespace-pre-line">{content.title}</h1>
         {content.introduction && (
-          <p className="text-base md:text-lg font-medium leading-relaxed max-w-3xl mx-auto whitespace-pre-line">
+          <p className="text-base md:text-lg font-bold leading-relaxed max-w-3xl mx-auto whitespace-pre-line">
             {content.introduction}
           </p>
         )}
