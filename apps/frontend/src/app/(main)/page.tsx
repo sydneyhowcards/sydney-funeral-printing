@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowUpRight, Mail, Lock, Clock, MapPin, Eye, EyeOff, BookOpen, Bookmark, Layers, FileText } from "lucide-react";
+import { ArrowRight, Mail, Lock, Clock, MapPin, Eye, EyeOff, BookOpen, Bookmark, Layers, FileText } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { fetchCategories, ID_TO_SLUG } from "@/lib/categories-store";
@@ -348,19 +348,12 @@ export default function Home() {
                       </div>
                     </div>
                   )}
-                  <div className="absolute bottom-0 left-0 right-0 bg-[#0070c0]/90 backdrop-blur-sm text-white py-3 shadow-inner text-center text-sm font-semibold tracking-wide">
+                  <div className="absolute bottom-0 left-0 right-0 bg-[#0070c0]/90 backdrop-blur-sm text-white py-3 shadow-inner text-sm font-semibold tracking-wide flex items-center justify-center gap-2">
                     {category.title}
+                    <ArrowRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden="true" />
                   </div>
                 </div>
               </Link>
-              <Button
-                asChild
-                className="mt-6 bg-gradient-to-r from-[#4A86E8] to-[#1C75BC] hover:from-[#3b6dc2] hover:to-[#155a8f] text-white rounded-full px-10 py-6 flex items-center gap-2 font-bold shadow-lg shadow-blue-500/20 transition-all duration-300 transform group-hover:scale-105"
-              >
-                <Link href={category.link}>
-                  Explore <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </Link>
-              </Button>
             </div>
           ))}
         </div>
