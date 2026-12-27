@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { ChevronRight, FileUp } from "lucide-react";
+import { FileUp } from "lucide-react";
 import { previewRatio } from "@/lib/website-editor";
 import { getTemplateIndex } from "@/lib/template-storage";
 import { useEditor } from "@/context/EditorContext";
@@ -133,10 +133,6 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
                 <h3 className="font-black text-slate-800 text-sm group-hover:text-[#1C75BC] transition-colors uppercase leading-tight break-words">
                   {template.title}
                 </h3>
-                <div className="mt-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#1C75BC]">
-                  <span>Use this design</span>
-                  <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                </div>
               </div>
             </button>
           ))}
