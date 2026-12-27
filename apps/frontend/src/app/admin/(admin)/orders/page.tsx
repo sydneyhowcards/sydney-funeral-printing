@@ -34,13 +34,20 @@ import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
 import { normalizeUploadUrl } from "@/lib/image-url";
 import { ArtworkInProgressPanel } from "@/components/admin/ArtworkInProgressPanel";
 
+const ALL_TAB = "All orders";
 const ARTWORK_TAB = "Artwork in progress";
+const PRINT_TAB = "Ready to print";
+
+/** Paid, still active, and with at least one item not yet marked as printed. */
+const isReadyToPrint = (order: { status: string; items?: { printingStatus?: string }[] }) =>
+  ["Pending", "Processing"].includes(order.status) &&
+  (order.items || []).some((item) => item.printingStatus !== "Done");
 
 export default function OrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<any[]>([]);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [statusFilter, setStatusFilter] = useState<string>(ALL_TAB);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [previewingPdf, setPreviewingPdf] = useState<{
     url: string;
@@ -330,7 +337,7 @@ export default function OrdersPage() {
       order.email.toLowerCase().includes(search.toLowerCase()) ||
       order.orderNumber.toLowerCase().includes(search.toLowerCase());
 
-    const matchesStatus = statusFilter === "All" || order.status === statusFilter;
+    const matchesStatus = statusFilter !== PRINT_TAB || isReadyToPrint(order);
 
     return matchesSearch && matchesStatus;
   });
@@ -445,7 +452,7 @@ export default function OrdersPage() {
 
         {/* Status Filter Tabs */}
         <div className="flex gap-1.5 bg-slate-100/80 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
-          {["All", "Pending", "Processing", "Dispatched", "Cancelled", "Refunded", ARTWORK_TAB].map((tab) => (
+          {[ALL_TAB, ARTWORK_TAB, PRINT_TAB].map((tab) => (
             <button
               key={tab}
               onClick={() => setStatusFilter(tab)}
@@ -577,7 +584,7 @@ export default function OrdersPage() {
               ) : (
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center text-slate-400 font-bold text-xs uppercase tracking-wider">
-                    No orders found matching criteria.
+                    {statusFilter === PRINT_TAB && !search ? "Nothing waiting to be printed." : "No orders found matching criteria."}
                   </td>
                 </tr>
               )}
