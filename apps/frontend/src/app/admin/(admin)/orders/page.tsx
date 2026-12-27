@@ -37,6 +37,10 @@ const ALL_TAB = "All orders";
 const ARTWORK_TAB = "Artwork in progress";
 const PRINT_TAB = "Ready to print";
 
+/** Customers type these details, so make sure they can only ever print as plain text. */
+const escapeHtml = (value: unknown) =>
+  String(value ?? "").replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
+
 const ACTION_BUTTON = "p-2 rounded-lg border transition-colors";
 const ACTION_PLAIN = "text-slate-600 bg-white border-slate-200 hover:text-slate-900 hover:bg-slate-100";
 
@@ -106,18 +110,20 @@ export default function OrdersPage() {
     }
   };
 
-  const handlePrintAddressLabel = (order: any) => {
+  const handlePrintLabel = (order: any) => {
     if (typeof window === "undefined") return;
     const printWindow = window.open("", "_blank", "width=600,height=550");
     if (!printWindow) {
-      toast.error("Please allow popups to print address labels");
+      toast.error("Please allow popups to print labels");
       return;
     }
+    const isPost = order.deliveryOption === "post";
+    const address = order.shippingAddress || {};
     const html = `
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Mailing Label - ${order.orderNumber}</title>
+          <title>Label - ${escapeHtml(order.orderNumber)}</title>
           <style>
             @page {
               size: auto;
@@ -215,21 +221,23 @@ export default function OrdersPage() {
         <body>
           <div class="label-box">
             <div class="header">
-              <span class="title">AUSTRALIA POST</span>
-              <span class="badge">SYDNEY METRO</span>
+              <span class="title">${isPost ? "AUSTRALIA POST" : "PICK-UP"}</span>
+              <span class="badge">${isPost ? "SYDNEY METRO" : `JOB ${escapeHtml(order.orderNumber)}`}</span>
             </div>
             <div class="to-section">
-              <div class="to-label">DELIVER TO:</div>
-              <div class="to-name">${order.customerName || ""}</div>
-              <div class="to-address">
-                ${order.shippingAddress?.street || ""}<br/>
-                ${order.shippingAddress?.city || ""}, ${order.shippingAddress?.state || ""} ${order.shippingAddress?.zipCode || ""}<br/>
-                ${order.shippingAddress?.country || "AUSTRALIA"}
-              </div>
-              <div class="to-phone">Ph: ${order.phone || "N/A"}</div>
+              <div class="to-label">${isPost ? "DELIVER TO:" : "CUSTOMER:"}</div>
+              <div class="to-name">${escapeHtml(order.customerName)}</div>
+              ${isPost ? `<div class="to-address">
+                ${escapeHtml(address.street)}<br/>
+                ${escapeHtml(address.city)}, ${escapeHtml(address.state)} ${escapeHtml(address.zipCode)}<br/>
+                ${escapeHtml(address.country || "AUSTRALIA")}
+              </div>` : `<div class="to-address">
+                ${(order.items || []).map((item: any) => `${escapeHtml(item.quantity)} x ${escapeHtml(item.category)}<br/><small>${escapeHtml(item.title)}</small>`).join("<br/>")}
+              </div>`}
+              <div class="to-phone">Ph: ${escapeHtml(order.phone || "N/A")}</div>
             </div>
             <div class="meta">
-              <span><strong>Order:</strong> ${order.orderNumber}</span>
+              <span><strong>Job:</strong> ${escapeHtml(order.orderNumber)}</span>
               <span><strong>Items:</strong> ${(order.items || []).reduce((sum: number, it: any) => sum + (it.quantity || 0), 0)} copies</span>
             </div>
             <div class="from-section">
@@ -557,16 +565,14 @@ export default function OrdersPage() {
                             </button>
                           );
                         })()}
-                        {order.deliveryOption === 'post' && (
-                          <button
-                            onClick={() => handlePrintAddressLabel(order)}
-                            className={`${ACTION_BUTTON} ${ACTION_PLAIN}`}
-                            title="Print address label"
-                            aria-label="Print address label"
-                          >
-                            <IconPrinter className="w-5 h-5" />
-                          </button>
-                        )}
+                        <button
+                          onClick={() => handlePrintLabel(order)}
+                          className={`${ACTION_BUTTON} ${ACTION_PLAIN}`}
+                          title="Print label"
+                          aria-label="Print label"
+                        >
+                          <IconPrinter className="w-5 h-5" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -631,7 +637,7 @@ export default function OrdersPage() {
                   <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Delivery Details</h4>
                   {selectedOrder.deliveryOption === 'post' && (
                     <button
-                      onClick={() => handlePrintAddressLabel(selectedOrder)}
+                      onClick={() => handlePrintLabel(selectedOrder)}
                       className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#1C75BC] hover:bg-[#155a8f] text-white text-[10px] font-bold uppercase rounded-lg transition-all shadow-sm active:scale-95"
                     >
                       <IconPrinter className="w-3.5 h-3.5" />
@@ -709,15 +715,13 @@ export default function OrdersPage() {
             </div>
 
             <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-between items-center gap-3">
-              {selectedOrder.deliveryOption === 'post' ? (
-                <Button
-                  onClick={() => handlePrintAddressLabel(selectedOrder)}
-                  className="bg-[#1C75BC] hover:bg-[#155a8f] text-white text-xs font-bold uppercase tracking-wider rounded-xl py-5 flex items-center gap-2 shadow-sm"
-                >
-                  <IconPrinter className="w-4 h-4" />
-                  <span>Print Address Label</span>
-                </Button>
-              ) : <div />}
+              <Button
+                onClick={() => handlePrintLabel(selectedOrder)}
+                className="bg-[#1C75BC] hover:bg-[#155a8f] text-white text-xs font-bold uppercase tracking-wider rounded-xl py-5 flex items-center gap-2 shadow-sm"
+              >
+                <IconPrinter className="w-4 h-4" />
+                <span>Print Label</span>
+              </Button>
               <Button
                 variant="outline"
                 onClick={() => setSelectedOrder(null)}
