@@ -142,7 +142,7 @@ function PricingContent() {
         <div className="w-full md:w-1/2 group">
           {/* Product Showcase */}
           <div className="space-y-8">
-            <div className="relative aspect-square w-full max-w-[500px] rounded-3xl overflow-hidden bg-white shadow-2xl shadow-blue-900/10 group-hover:shadow-blue-900/20 transition-all duration-500">
+            <div className="relative aspect-[4/3] w-full max-w-[500px] rounded-3xl overflow-hidden bg-white shadow-2xl shadow-blue-900/10 group-hover:shadow-blue-900/20 transition-all duration-500">
               <Image 
                 src={imgError || !displayImage ? "/home/floral-booklet.png" : displayImage} 
                 alt={info.title} 
@@ -161,7 +161,7 @@ function PricingContent() {
                 <div 
                   key={i} 
                   onClick={() => setDisplayImage(imgSrc)}
-                  className={`relative w-24 h-24 border-2 rounded-2xl overflow-hidden cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md ${displayImage === imgSrc ? 'border-[#1C75BC] opacity-100 scale-105' : 'border-transparent hover:border-[#1C75BC] opacity-70 hover:opacity-100'}`}
+                  className={`relative w-24 aspect-[4/3] border-2 rounded-2xl overflow-hidden cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md ${displayImage === imgSrc ? 'border-[#1C75BC] opacity-100 scale-105' : 'border-transparent hover:border-[#1C75BC] opacity-70 hover:opacity-100'}`}
                 >
                   <Image src={imgSrc} alt={`${info.title} thumbnail ${i + 1}`} fill className="object-cover" />
                 </div>
