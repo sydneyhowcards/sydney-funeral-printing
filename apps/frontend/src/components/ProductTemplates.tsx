@@ -103,7 +103,7 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
           <div className="w-10 h-10 border-3 border-[#1C75BC] border-t-transparent rounded-full animate-spin" />
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-6 gap-y-8">
           {templates.map((template) => (
             <button
               type="button"
@@ -112,7 +112,8 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
               className="group relative cursor-pointer transition-all duration-300 flex flex-col hover:-translate-y-1 text-left"
             >
               <div
-                style={{ aspectRatio: previewRatio(template) }}
+                // Bookmarks are so tall and narrow that filling the column would make them enormous.
+                style={previewRatio(template) < 0.5 ? { height: 420 } : { aspectRatio: previewRatio(template) }}
                 className="w-full flex items-center justify-center relative"
               >
                 {template.thumbnailUrl && !imgErrors[template.id] ? (
@@ -120,7 +121,7 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
                     src={normalizeUploadUrl(template.thumbnailUrl)}
                     alt={template.title}
                     fill
-                    sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, (min-width: 640px) 50vw, 100vw"
+                    sizes="(min-width: 1024px) 20vw, (min-width: 768px) 25vw, 50vw"
                     className="object-contain drop-shadow-md transition-all duration-300 group-hover:drop-shadow-xl"
                     onError={() => setImgErrors((prev) => ({ ...prev, [template.id]: true }))}
                   />
@@ -129,7 +130,7 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
                 )}
               </div>
               <div className="pt-4 flex-1 flex flex-col justify-between w-full">
-                <h3 className="font-black text-slate-800 text-base group-hover:text-[#1C75BC] transition-colors uppercase leading-none truncate">
+                <h3 className="font-black text-slate-800 text-sm group-hover:text-[#1C75BC] transition-colors uppercase leading-tight break-words">
                   {template.title}
                 </h3>
                 <div className="mt-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#1C75BC]">
@@ -143,7 +144,7 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
           <button
             type="button"
             onClick={handleBlank}
-            className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border-2 border-dashed border-[#1C75BC]/40 shadow-sm hover:shadow-xl hover:border-[#1C75BC] transition-all duration-300 flex flex-col hover:-translate-y-1 items-center justify-center p-8 text-center"
+            className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border-2 border-dashed border-[#1C75BC]/40 shadow-sm hover:shadow-xl hover:border-[#1C75BC] transition-all duration-300 flex flex-col hover:-translate-y-1 items-center justify-center p-5 text-center"
           >
             <div className="w-16 h-16 rounded-full bg-[#E8F1F8] flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300">
               <svg className="w-8 h-8 text-[#1C75BC]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -159,7 +160,7 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
           <button
             type="button"
             onClick={handleUploadPdf}
-            className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border-2 border-dashed border-red-200/80 hover:border-red-500 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col hover:-translate-y-1 items-center justify-center p-8 text-center"
+            className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border-2 border-dashed border-red-200/80 hover:border-red-500 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col hover:-translate-y-1 items-center justify-center p-5 text-center"
           >
             <div className="absolute top-4 right-4 bg-amber-100 text-amber-800 text-[9px] font-black uppercase px-2.5 py-1 rounded-full border border-amber-200">
               +$30 Fee
