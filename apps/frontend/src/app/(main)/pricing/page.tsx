@@ -4,13 +4,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, Sparkles, HelpCircle, FileText, ChevronRight } from "lucide-react";
+import { ArrowLeft, Sparkles, HelpCircle, FileText, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { useEditor } from "@/context/EditorContext";
 import { normalizeUploadUrl } from "@/lib/image-url";
-import { toast } from "react-hot-toast";
+import { ProductTemplates } from "@/components/ProductTemplates";
 
 interface CategoryInfo {
   id?: string;
@@ -35,7 +34,6 @@ import { fetchCategories, fetchSingleCategory, Category } from "@/lib/categories
 function PricingContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { setQuote } = useEditor();
   const typeParam = (searchParams.get("type") || "booklets");
   
   const [categories, setCategories] = useState<Category[]>([]);
@@ -270,29 +268,7 @@ function PricingContent() {
 
             <div className="space-y-6 pt-4">
               <Button 
-                onClick={() => {
-                  if (price !== null) {
-                    const quoteData = {
-                      category: info.title,
-                      categoryId: info.id,
-                      pages: selection.pages,
-                      qty: selection.qty,
-                      price: `$${price}`
-                    };
-                    setQuote(quoteData);
-
-                    const query = new URLSearchParams({
-                      categoryId: info.id || "",
-                    });
-                    if (selection.pages) query.set("pages", selection.pages);
-                    if (selection.qty) query.set("qty", selection.qty);
-                    query.set("price", `$${price}`);
-                    
-                    router.push(`/select-design?${query.toString()}`);
-                  } else {
-                    toast.error("Please select all options to get a quote.");
-                  }
-                }}
+                onClick={() => document.getElementById("designs")?.scrollIntoView({ behavior: "smooth" })}
                 className="w-full h-16 bg-gradient-to-r from-[#1C75BC] to-[#4A86E8] hover:from-[#155a8f] hover:to-[#3b6dc2] text-white rounded-2xl font-black text-xl uppercase tracking-[0.2em] shadow-xl shadow-blue-500/20 active:scale-95 transition-all"
               >
                 Personalise
@@ -311,6 +287,14 @@ function PricingContent() {
           </div>
         </div>
       </div>
+
+      {info.id && (
+        <ProductTemplates
+          categoryId={info.id}
+          categoryName={info.title}
+          selection={{ pages: selection.pages, qty: selection.qty, price }}
+        />
+      )}
 
       {/* Back Button Header */}
       <div className="fixed top-10 left-10">
