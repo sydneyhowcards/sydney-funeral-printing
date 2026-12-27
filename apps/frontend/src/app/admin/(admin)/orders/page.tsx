@@ -47,7 +47,7 @@ export default function OrdersPage() {
   const [artwork, setArtwork] = useState<ArtworkInProgress | null>(null);
   const [artworkError, setArtworkError] = useState("");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>(ALL_TAB);
+  const [statusFilter, setStatusFilter] = useState<string>(ARTWORK_TAB);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [previewingPdf, setPreviewingPdf] = useState<{
     url: string;
@@ -354,9 +354,9 @@ export default function OrdersPage() {
   });
 
   const tabs = [
-    { name: ALL_TAB, count: orders.length },
     { name: ARTWORK_TAB, count: artwork?.entries.length },
     { name: PRINT_TAB, count: orders.filter(isReadyToPrint).length },
+    { name: ALL_TAB, count: orders.length },
   ];
 
   const formatDate = (dateString: string) => {
