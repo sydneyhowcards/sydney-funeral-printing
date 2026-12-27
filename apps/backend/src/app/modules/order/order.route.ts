@@ -49,6 +49,12 @@ router.get(
   OrderController.getAllOrders,
 );
 
+router.get(
+  '/admin/artwork-in-progress',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  OrderController.getArtworkInProgress,
+);
+
 router.patch(
   '/admin/:id/status',
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),

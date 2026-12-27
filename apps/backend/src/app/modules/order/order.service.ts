@@ -9,7 +9,16 @@ import { CartItem } from '../cart/cart.model';
 import { CartService } from '../cart/cart.service';
 import { UserDesign } from '../userDesign/userDesign.model';
 import { UserDesignService } from '../userDesign/userDesign.service';
+import { User } from '../user/user.model';
+import { USER_ROLES } from '@sfp/shared-types';
 import { Order } from './order.model';
+import {
+  buildArtworkInProgress,
+  ProgressCartItem,
+  ProgressDesign,
+  ProgressOrder,
+  ProgressUser,
+} from './artworkInProgress';
 import { IOrderItem, IShippingAddress } from './order.interface';
 import ApiError from '../../../errors/ApiError';
 import { emailHelper } from '../../../helpers/emailHelper';
@@ -350,6 +359,27 @@ const getAllOrders = () =>
   Order.find({ paymentStatus: { $in: ['Paid', 'Refunded'] } })
     .sort({ createdAt: -1 })
     .limit(500);
+/** Read-only: customers who have signed up or saved artwork but have not ordered it. */
+const getArtworkInProgress = async () => {
+  const [users, designs, cartItems, orders] = await Promise.all([
+    User.find({ role: USER_ROLES.USER, status: { $ne: 'delete' } })
+      .select('name email verified createdAt')
+      .lean<ProgressUser[]>(),
+    // The artwork itself is large and private, so only the details for the list are read.
+    UserDesign.find({ isOrderSnapshot: { $ne: true } })
+      .select(
+        'userId title category pageCount thumbnailUrl isPdfUpload createdAt updatedAt',
+      )
+      .lean<ProgressDesign[]>(),
+    CartItem.find()
+      .select('designId quantity updatedAt')
+      .lean<ProgressCartItem[]>(),
+    Order.find({ paymentStatus: { $in: ['Paid', 'Refunded'] } })
+      .select('userId items.sourceDesignId items.designId')
+      .lean<ProgressOrder[]>(),
+  ]);
+  return buildArtworkInProgress(users, designs, cartItems, orders);
+};
 const updateOrderStatus = async (orderId: string, status: string) => {
   if (!Types.ObjectId.isValid(orderId))
     throw new ApiError(400, 'Invalid order ID');
@@ -468,6 +498,7 @@ export const OrderService = {
   cancelCheckoutSession,
   getMyOrders,
   getAllOrders,
+  getArtworkInProgress,
   updateOrderStatus,
   togglePrintingStatus,
   deleteOrder,

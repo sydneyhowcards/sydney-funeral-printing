@@ -32,6 +32,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
 import { normalizeUploadUrl } from "@/lib/image-url";
+import { ArtworkInProgressPanel } from "@/components/admin/ArtworkInProgressPanel";
+
+const ARTWORK_TAB = "Artwork in progress";
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -442,11 +445,11 @@ export default function OrdersPage() {
 
         {/* Status Filter Tabs */}
         <div className="flex gap-1.5 bg-slate-100/80 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
-          {["All", "Pending", "Processing", "Dispatched", "Cancelled", "Refunded"].map((tab) => (
+          {["All", "Pending", "Processing", "Dispatched", "Cancelled", "Refunded", ARTWORK_TAB].map((tab) => (
             <button
               key={tab}
               onClick={() => setStatusFilter(tab)}
-              className={`px-4 py-1.5 rounded-lg text-[10px] font-bold tracking-wider uppercase transition-all ${
+              className={`px-4 py-1.5 rounded-lg whitespace-nowrap text-[10px] font-bold tracking-wider uppercase transition-all ${
                 statusFilter === tab
                   ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-500 hover:text-slate-800 hover:bg-white/40"
@@ -458,7 +461,10 @@ export default function OrdersPage() {
         </div>
       </div>
 
-      {/* Orders Table Card */}
+      {statusFilter === ARTWORK_TAB ? (
+        <ArtworkInProgressPanel search={search} />
+      ) : (
+      /* Orders Table Card */
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
@@ -579,6 +585,7 @@ export default function OrdersPage() {
           </table>
         </div>
       </div>
+      )}
 
       {/* Order Detail Modal */}
       {selectedOrder && (

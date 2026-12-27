@@ -63,6 +63,39 @@ export const adminGetAllOrders = async () => {
   return json.data;
 };
 
+export interface ArtworkInProgressEntry {
+  id: string;
+  customerName: string;
+  email: string;
+  emailConfirmed: boolean;
+  stage: "signed-up" | "design-saved" | "in-cart";
+  title?: string;
+  category?: string;
+  pageCount?: number;
+  thumbnailUrl?: string;
+  isPdfUpload?: boolean;
+  quantity?: number;
+  startedAt: string;
+  lastWorkedOnAt: string;
+  goneQuiet: boolean;
+}
+
+export interface ArtworkInProgress {
+  summary: { days: number; signedUp: number; savedDesign: number; ordered: number };
+  windowDays: number;
+  quietAfterDays: number;
+  entries: ArtworkInProgressEntry[];
+}
+
+export const adminGetArtworkInProgress = async (): Promise<ArtworkInProgress> => {
+  const res = await fetch(`${API_URL}/orders/admin/artwork-in-progress`, {
+    headers: getHeaders(),
+  });
+  const json = await handleApiResponse(res);
+  if (!json.success) throw new Error(json.message);
+  return json.data;
+};
+
 export const adminUpdateOrderStatus = async (id: string, status: string) => {
   const res = await fetch(`${API_URL}/orders/admin/${id}/status`, {
     method: "PATCH",

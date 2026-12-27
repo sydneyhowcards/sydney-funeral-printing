@@ -89,6 +89,18 @@ const getMyOrders = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const getArtworkInProgress = catchAsync(
+  async (_req: Request, res: Response) => {
+    const result = await OrderService.getArtworkInProgress();
+    sendResponse(res, {
+      statusCode: StatusCodes.OK,
+      success: true,
+      message: 'Artwork in progress retrieved successfully',
+      data: result,
+    });
+  },
+);
+
 const getAllOrders = catchAsync(async (req: Request, res: Response) => {
   const result = await OrderService.getAllOrders();
 
@@ -167,6 +179,7 @@ export const OrderController = {
   handleWebhook,
   getMyOrders,
   getAllOrders,
+  getArtworkInProgress,
   updateOrderStatus,
   togglePrintingStatus,
   deleteOrder,
