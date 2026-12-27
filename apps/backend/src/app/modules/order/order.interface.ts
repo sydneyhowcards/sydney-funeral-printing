@@ -33,7 +33,14 @@ export type IOrder = {
   items: IOrderItem[];
   totalPrice: number;
   paymentStatus: 'Pending' | 'Paid' | 'Failed' | 'Refunded';
-  status: 'Pending' | 'Processing' | 'Dispatched' | 'Cancelled' | 'Refunded';
+  /** Pending: artwork to download. Processing: printing. Ready: labelled, waiting for pick-up or post. */
+  status:
+    | 'Pending'
+    | 'Processing'
+    | 'Ready'
+    | 'Dispatched'
+    | 'Cancelled'
+    | 'Refunded';
   stripeSessionId?: string;
   stripePaymentIntentId?: string;
   stripeRefundId?: string;

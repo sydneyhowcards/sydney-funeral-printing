@@ -55,7 +55,13 @@ export const sessionIdParamSchema = z.object({
 export const updateOrderStatusSchema = z.object({
   params: z.object({ id: objectId }),
   body: z.object({
-    status: z.enum(['Pending', 'Processing', 'Dispatched', 'Cancelled']),
+    status: z.enum([
+      'Pending',
+      'Processing',
+      'Ready',
+      'Dispatched',
+      'Cancelled',
+    ]),
   }),
 });
 

@@ -618,13 +618,13 @@ function ProfileContent() {
                         </td>
                         <td className="py-4 pl-4 text-right">
                           <span className={`px-2 py-1 rounded text-[10px] uppercase font-bold ${
-                            order.status === "Dispatched"
+                            ["Ready", "Dispatched"].includes(order.status)
                               ? "bg-emerald-100 text-emerald-700"
                               : order.status === "Processing"
                               ? "bg-blue-100 text-blue-700"
                               : "bg-gray-100 text-gray-600"
                           }`}>
-                            {order.status}
+                            {order.status === "Ready" ? (order.deliveryOption === "post" ? "Ready to post" : "Ready for pick-up") : order.status}
                           </span>
                         </td>
                       </tr>

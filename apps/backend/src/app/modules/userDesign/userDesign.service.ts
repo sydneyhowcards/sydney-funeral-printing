@@ -231,6 +231,10 @@ const updateUserDesign = async (
         { 'items.designId': id },
         { $unset: { 'items.$.artworkDownloadedAt': 1 } },
       );
+      await Order.updateOne(
+        { 'items.designId': id, status: { $in: ['Processing', 'Ready'] } },
+        { $set: { status: 'Pending' } },
+      );
     }
   }
 

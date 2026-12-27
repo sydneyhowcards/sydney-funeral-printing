@@ -44,10 +44,20 @@ const escapeHtml = (value: unknown) =>
 const ACTION_BUTTON = "p-2 rounded-lg border transition-colors";
 const ACTION_PLAIN = "text-slate-600 bg-white border-slate-200 hover:text-slate-900 hover:bg-slate-100";
 
-/** Paid, still active, and with at least one item not yet marked as printed. */
-const isReadyToPrint = (order: { status: string; items?: { printingStatus?: string }[] }) =>
-  ["Pending", "Processing"].includes(order.status) &&
-  (order.items || []).some((item) => item.printingStatus !== "Done");
+/** Paid and not finished yet: stays on the list until collected, posted or cancelled. */
+const isReadyToPrint = (order: { status: string }) => ["Pending", "Processing", "Ready"].includes(order.status);
+
+/** The stages a job moves through, in the words used in the workshop. */
+const jobStages = (order: { deliveryOption?: string }) => {
+  const isPost = order.deliveryOption === "post";
+  return [
+    { status: "Pending", label: "Ready to download" },
+    { status: "Processing", label: "Printing" },
+    { status: "Ready", label: isPost ? "Ready to post" : "Ready for pick-up" },
+    { status: "Dispatched", label: isPost ? "Posted" : "Collected" },
+    { status: "Cancelled", label: "Cancelled" },
+  ];
+};
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -256,6 +266,10 @@ export default function OrdersPage() {
     `;
     printWindow.document.write(html);
     printWindow.document.close();
+
+    // Artwork downloaded and label printed: the job is packed and waiting.
+    if (order.status === "Processing") handleStatusChange(order._id, "Ready");
+    else if (order.status === "Pending") toast("Label opened. This job stays at Ready to download until its artwork has been downloaded.");
   };
 
   const handleViewDesign = async (order: any, item: any) => {
@@ -389,14 +403,16 @@ export default function OrdersPage() {
     }
   };
 
-  const getStatusBadgeClass = (status: 'Pending' | 'Processing' | 'Dispatched' | 'Cancelled' | 'Refunded') => {
+  const getStatusBadgeClass = (status: 'Pending' | 'Processing' | 'Ready' | 'Dispatched' | 'Cancelled' | 'Refunded') => {
     switch (status) {
       case "Pending":
         return "bg-amber-50 text-amber-700 border border-amber-200 shadow-sm";
       case "Processing":
         return "bg-blue-50 text-blue-700 border border-blue-200 shadow-sm";
-      case "Dispatched":
+      case "Ready":
         return "bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm";
+      case "Dispatched":
+        return "bg-slate-100 text-slate-600 border border-slate-200 shadow-sm";
       case "Cancelled":
         return "bg-rose-50 text-rose-700 border border-rose-200 shadow-sm";
       case "Refunded":
@@ -523,10 +539,9 @@ export default function OrdersPage() {
                             onChange={(e) => handleStatusChange(order._id, e.target.value as any)}
                             className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg border outline-none cursor-pointer uppercase ${getStatusBadgeClass(order.status)}`}
                           >
-                            <option value="Pending">Pending</option>
-                            <option value="Processing">Processing</option>
-                            <option value="Dispatched">Dispatched</option>
-                            <option value="Cancelled">Cancelled</option>
+                            {jobStages(order).map((stage) => (
+                              <option key={stage.status} value={stage.status}>{stage.label}</option>
+                            ))}
                           </select>
                         )}
                       </div>

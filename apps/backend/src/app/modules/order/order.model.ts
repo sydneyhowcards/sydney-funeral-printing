@@ -61,7 +61,14 @@ const orderSchema = new Schema<IOrder>(
     },
     status: {
       type: String,
-      enum: ['Pending', 'Processing', 'Dispatched', 'Cancelled', 'Refunded'],
+      enum: [
+        'Pending',
+        'Processing',
+        'Ready',
+        'Dispatched',
+        'Cancelled',
+        'Refunded',
+      ],
       default: 'Pending',
     },
     stripeSessionId: { type: String, required: false, index: true },

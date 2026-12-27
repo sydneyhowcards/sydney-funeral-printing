@@ -383,7 +383,11 @@ const getArtworkInProgress = async () => {
 const updateOrderStatus = async (orderId: string, status: string) => {
   if (!Types.ObjectId.isValid(orderId))
     throw new ApiError(400, 'Invalid order ID');
-  if (!['Pending', 'Processing', 'Dispatched', 'Cancelled'].includes(status))
+  if (
+    !['Pending', 'Processing', 'Ready', 'Dispatched', 'Cancelled'].includes(
+      status,
+    )
+  )
     throw new ApiError(400, 'Invalid order status');
   const order = await Order.findOneAndUpdate(
     {
@@ -424,6 +428,15 @@ const markArtworkDownloaded = async (orderId: string, designId: string) => {
     { new: true, runValidators: true },
   );
   if (!order) throw new ApiError(404, 'Order item not found');
+  if (order.items.every(item => item.artworkDownloadedAt)) {
+    // Every print file has been downloaded, so the job is now printing.
+    const printing = await Order.findOneAndUpdate(
+      { _id: orderId, paymentStatus: 'Paid', status: 'Pending' },
+      { $set: { status: 'Processing' } },
+      { new: true, runValidators: true },
+    );
+    if (printing) return printing;
+  }
   return order;
 };
 const deleteOrder = async (orderId: string) => {
