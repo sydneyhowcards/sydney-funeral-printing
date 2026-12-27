@@ -5,7 +5,7 @@ import { AuthLayout } from "@/components/auth-layout"
 
 export default function AdminLoginPage() {
   return (
-    <AuthLayout logoOnly>
+    <AuthLayout>
       <Suspense fallback={<div className="py-8 text-center text-sm text-muted-foreground">Loading...</div>}>
         <AdminLoginForm />
       </Suspense>
