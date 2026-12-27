@@ -5,9 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   adminGetAllOrders,
   adminUpdateOrderStatus,
-  adminDeleteOrder,
   adminTogglePrintingStatus,
-  adminRefundOrder,
   adminGetArtworkInProgress,
   adminMarkArtworkDownloaded,
   type ArtworkInProgress
@@ -16,7 +14,6 @@ import { getUserDesign } from "@/lib/user-designs-api";
 import { toast } from "react-hot-toast";
 import {
   IconSearch,
-  IconTrash,
   IconBrush,
   IconEye,
   IconCalendar,
@@ -24,7 +21,6 @@ import {
   IconMail,
   IconPhone,
   IconX,
-  IconReceiptRefund,
   IconPrinter,
   IconDownload,
   IconLoader2
@@ -40,6 +36,9 @@ import { ArtworkInProgressPanel } from "@/components/admin/ArtworkInProgressPane
 const ALL_TAB = "All orders";
 const ARTWORK_TAB = "Artwork in progress";
 const PRINT_TAB = "Ready to print";
+
+const ACTION_BUTTON = "p-2 rounded-lg border transition-colors";
+const ACTION_PLAIN = "text-slate-600 bg-white border-slate-200 hover:text-slate-900 hover:bg-slate-100";
 
 /** Paid, still active, and with at least one item not yet marked as printed. */
 const isReadyToPrint = (order: { status: string; items?: { printingStatus?: string }[] }) =>
@@ -104,38 +103,6 @@ export default function OrdersPage() {
     } catch (err) {
       console.error(err);
       toast.error("Failed to update status");
-    }
-  };
-
-  const handleDelete = async (orderId: string) => {
-    if (confirm("Are you sure you want to delete this order? This cannot be undone.")) {
-      try {
-        await adminDeleteOrder(orderId);
-        refreshOrders();
-        if (selectedOrder?._id === orderId) {
-          setSelectedOrder(null);
-        }
-        toast.success("Order deleted");
-      } catch (err) {
-        console.error(err);
-        toast.error("Failed to delete order");
-      }
-    }
-  };
-
-  const handleRefund = async (orderId: string) => {
-    if (confirm("Are you sure you want to refund this order via Stripe? This action cannot be undone.")) {
-      try {
-        const updatedOrder = await adminRefundOrder(orderId);
-        refreshOrders();
-        if (selectedOrder?._id === orderId) {
-          setSelectedOrder(updatedOrder);
-        }
-        toast.success("Refund submitted. The order updates when Stripe confirms it.");
-      } catch (err: any) {
-        console.error(err);
-        toast.error(err.message || "Failed to refund order");
-      }
     }
   };
 
@@ -354,7 +321,7 @@ export default function OrdersPage() {
       }
     } catch (err) {
       console.error(err);
-      toast.error("The file was saved, but the button could not be turned green. Please try again.");
+      toast.error("The file was saved, but the button could not be turned white. Please try again.");
     } finally {
       setDownloadingOrderId(null);
     }
@@ -496,7 +463,7 @@ export default function OrdersPage() {
                 <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">Product Info</th>
                 <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Price</th>
                 <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</th>
-                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-wider text-slate-400 text-center">Actions</th>
+                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
@@ -557,7 +524,23 @@ export default function OrdersPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center justify-center gap-1">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => handleViewArtwork(order)}
+                          className={`${ACTION_BUTTON} ${ACTION_PLAIN}`}
+                          title="View or change artwork"
+                          aria-label="View or change artwork"
+                        >
+                          <IconEye className="w-5 h-5" />
+                        </button>
+                        <button
+                          onClick={() => setSelectedOrder(order)}
+                          className={`${ACTION_BUTTON} ${ACTION_PLAIN}`}
+                          title="Contact details"
+                          aria-label="Contact details"
+                        >
+                          <IconUser className="w-5 h-5" />
+                        </button>
                         {(() => {
                           const downloaded = order.items?.length > 0 && order.items.every((item: any) => item.artworkDownloadedAt);
                           const label = downloaded ? "Artwork downloaded. Click to download again" : "Artwork ready to download";
@@ -566,7 +549,7 @@ export default function OrdersPage() {
                             <button
                               onClick={() => handleDownloadArtwork(order)}
                               disabled={!!downloadingOrderId}
-                              className={`p-2 text-white rounded-lg transition-colors disabled:opacity-60 ${downloaded ? "bg-green-600 hover:bg-green-700" : "bg-red-600 hover:bg-red-700"}`}
+                              className={`${ACTION_BUTTON} disabled:opacity-60 ${downloaded ? ACTION_PLAIN : "text-white bg-green-600 border-green-600 hover:bg-green-700"}`}
                               title={label}
                               aria-label={label}
                             >
@@ -577,44 +560,13 @@ export default function OrdersPage() {
                         {order.deliveryOption === 'post' && (
                           <button
                             onClick={() => handlePrintAddressLabel(order)}
-                            className="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors"
-                            title="Print Address Label"
+                            className={`${ACTION_BUTTON} ${ACTION_PLAIN}`}
+                            title="Print address label"
+                            aria-label="Print address label"
                           >
-                            <IconPrinter className="w-4 h-4" />
+                            <IconPrinter className="w-5 h-5" />
                           </button>
                         )}
-                        <button
-                          onClick={() => handleViewArtwork(order)}
-                          className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
-                          title="View or change artwork"
-                          aria-label="View or change artwork"
-                        >
-                          <IconEye className="w-5 h-5" />
-                        </button>
-                        <button
-                          onClick={() => setSelectedOrder(order)}
-                          className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
-                          title="Customer details"
-                          aria-label="Customer details"
-                        >
-                          <IconUser className="w-5 h-5" />
-                        </button>
-                        {order.status === 'Pending' && (
-                          <button
-                            onClick={() => handleRefund(order._id)}
-                            className="p-2 text-purple-500 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition-colors"
-                            title="Refund Order"
-                          >
-                            <IconReceiptRefund className="w-4 h-4" />
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleDelete(order._id)}
-                          className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
-                          title="Delete Order"
-                        >
-                          <IconTrash className="w-4 h-4" />
-                        </button>
                       </div>
                     </td>
                   </tr>
