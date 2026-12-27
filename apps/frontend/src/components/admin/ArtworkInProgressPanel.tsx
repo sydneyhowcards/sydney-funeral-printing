@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { adminGetArtworkInProgress, ArtworkInProgress, ArtworkInProgressEntry } from "@/lib/orders-api";
+import type { ArtworkInProgress, ArtworkInProgressEntry } from "@/lib/orders-api";
 import { normalizeUploadUrl } from "@/lib/image-url";
 
 const STAGES: Record<ArtworkInProgressEntry["stage"], { label: string; className: string }> = {
@@ -24,20 +23,7 @@ const formatDate = (value: string) =>
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** Customers who have signed up or saved artwork but not ordered yet. For looking at only. */
-export function ArtworkInProgressPanel({ search }: { search: string }) {
-  const [data, setData] = useState<ArtworkInProgress | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    adminGetArtworkInProgress()
-      .then((result) => active && setData(result))
-      .catch((err) => active && setError(err instanceof Error ? err.message : "Failed to load artwork in progress"));
-    return () => {
-      active = false;
-    };
-  }, []);
-
+export function ArtworkInProgressPanel({ data, error, search }: { data: ArtworkInProgress | null; error: string; search: string }) {
   if (error) return <p role="alert" className="bg-white rounded-2xl p-8 text-sm font-semibold text-rose-700">{error}</p>;
   if (!data) return <p className="bg-white rounded-2xl p-8 text-sm font-semibold text-slate-500">Loading artwork in progress...</p>;
 

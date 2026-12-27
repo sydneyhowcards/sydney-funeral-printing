@@ -7,15 +7,13 @@ import {
   adminUpdateOrderStatus,
   adminDeleteOrder,
   adminTogglePrintingStatus,
-  adminRefundOrder
+  adminRefundOrder,
+  adminGetArtworkInProgress,
+  type ArtworkInProgress
 } from "@/lib/orders-api";
 import { getUserDesign } from "@/lib/user-designs-api";
 import { toast } from "react-hot-toast";
 import {
-  IconShoppingCart,
-  IconHourglass,
-  IconLoader,
-  IconTruck,
   IconSearch,
   IconTrash,
   IconBrush,
@@ -46,6 +44,8 @@ const isReadyToPrint = (order: { status: string; items?: { printingStatus?: stri
 export default function OrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<any[]>([]);
+  const [artwork, setArtwork] = useState<ArtworkInProgress | null>(null);
+  const [artworkError, setArtworkError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>(ALL_TAB);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
@@ -65,6 +65,17 @@ export default function OrdersPage() {
       toast.error(err instanceof Error ? err.message : "Failed to load orders");
     }
   };
+
+  // Loaded with the page so its number shows on the button straight away.
+  useEffect(() => {
+    let active = true;
+    adminGetArtworkInProgress()
+      .then((result) => active && setArtwork(result))
+      .catch((err) => active && setArtworkError(err instanceof Error ? err.message : "Failed to load artwork in progress"));
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Load orders on mount
   useEffect(() => {
@@ -342,11 +353,11 @@ export default function OrdersPage() {
     return matchesSearch && matchesStatus;
   });
 
-  // Calculate statistics
-  const totalCount = orders.length;
-  const pendingCount = orders.filter((o) => o.status === "Pending").length;
-  const processingCount = orders.filter((o) => o.status === "Processing").length;
-  const dispatchedCount = orders.filter((o) => o.status === "Dispatched").length;
+  const tabs = [
+    { name: ALL_TAB, count: orders.length },
+    { name: ARTWORK_TAB, count: artwork?.entries.length },
+    { name: PRINT_TAB, count: orders.filter(isReadyToPrint).length },
+  ];
 
   const formatDate = (dateString: string) => {
     try {
@@ -394,49 +405,6 @@ export default function OrdersPage() {
         </div>
       </div>
 
-      {/* Stats Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
-          <div className="w-12 h-12 bg-slate-50 rounded-xl flex items-center justify-center text-slate-600 border border-slate-100">
-            <IconShoppingCart className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-2xl font-black text-slate-900 leading-none">{totalCount}</div>
-            <div className="text-[11px] font-bold text-slate-400 mt-1 uppercase tracking-wider">Total Orders</div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
-          <div className="w-12 h-12 bg-amber-50 rounded-xl flex items-center justify-center text-amber-600 border border-amber-100">
-            <IconHourglass className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-2xl font-black text-slate-900 leading-none">{pendingCount}</div>
-            <div className="text-[11px] font-bold text-slate-400 mt-1 uppercase tracking-wider">Pending</div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
-          <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 border border-blue-100">
-            <IconLoader className="w-6 h-6 animate-spin" />
-          </div>
-          <div>
-            <div className="text-2xl font-black text-slate-900 leading-none">{processingCount}</div>
-            <div className="text-[11px] font-bold text-slate-400 mt-1 uppercase tracking-wider">Processing</div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
-          <div className="w-12 h-12 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600 border border-emerald-100">
-            <IconTruck className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-2xl font-black text-slate-900 leading-none">{dispatchedCount}</div>
-            <div className="text-[11px] font-bold text-slate-400 mt-1 uppercase tracking-wider">Dispatched</div>
-          </div>
-        </div>
-      </div>
-
       {/* Filter and Search Bar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col md:flex-row gap-4 justify-between items-center">
         {/* Search */}
@@ -452,7 +420,7 @@ export default function OrdersPage() {
 
         {/* Status Filter Tabs */}
         <div className="flex gap-1.5 bg-slate-100/80 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
-          {[ALL_TAB, ARTWORK_TAB, PRINT_TAB].map((tab) => (
+          {tabs.map(({ name: tab, count }) => (
             <button
               key={tab}
               onClick={() => setStatusFilter(tab)}
@@ -463,13 +431,18 @@ export default function OrdersPage() {
               }`}
             >
               {tab}
+              {count !== undefined && (
+                <span className="ml-2 inline-block min-w-5 px-1.5 py-0.5 rounded-full bg-[#1C75BC] text-white text-center tracking-normal">
+                  {count}
+                </span>
+              )}
             </button>
           ))}
         </div>
       </div>
 
       {statusFilter === ARTWORK_TAB ? (
-        <ArtworkInProgressPanel search={search} />
+        <ArtworkInProgressPanel data={artwork} error={artworkError} search={search} />
       ) : (
       /* Orders Table Card */
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
@@ -515,7 +488,7 @@ export default function OrdersPage() {
                       <div className="flex flex-col gap-1 max-h-[100px] overflow-y-auto">
                         {order.items?.map((item: any, idx: number) => (
                           <span key={idx} className="font-bold text-slate-800 text-xs block">
-                            {item.title} <span className="text-[10px] text-slate-400 font-medium">({item.quantity} copies &middot; {item.category}{item.pageCount ? ` &middot; ${item.pageCount} Pages` : ''})</span>
+                            {item.title} <span className="text-[10px] text-slate-400 font-medium">({item.quantity} copies &middot; {item.category}{item.pageCount ? ` · ${item.pageCount} Pages` : ''})</span>
                           </span>
                         ))}
                       </div>
@@ -687,7 +660,7 @@ export default function OrdersPage() {
                       <div className="flex flex-col">
                         <span className="font-bold text-slate-900 text-xs">{item.title}</span>
                         <span className="text-[10px] font-semibold text-slate-400 mt-0.5">
-                          {item.quantity} copies &middot; {item.category}{item.pageCount ? ` &middot; ${item.pageCount} Pages` : ''} &middot; (${(item.price * item.quantity).toFixed(2)})
+                          {item.quantity} copies &middot; {item.category}{item.pageCount ? ` · ${item.pageCount} Pages` : ''} &middot; (${(item.price * item.quantity).toFixed(2)})
                         </span>
                         <div className="flex items-center gap-1.5 mt-2">
                           <span className="text-[9px] font-bold uppercase text-slate-400">Print Status:</span>
