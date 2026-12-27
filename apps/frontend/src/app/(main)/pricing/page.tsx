@@ -23,7 +23,7 @@ interface CategoryInfo {
 }
 
 const ACTION_BUTTON =
-  "flex flex-1 items-center justify-center rounded-2xl bg-[#1C75BC] px-4 py-4 text-center font-bold leading-snug text-white shadow-md transition-colors hover:bg-[#155a8f]";
+  "flex flex-1 items-center justify-center rounded-xl bg-[#1C75BC] px-3 py-3 text-center text-sm font-bold leading-snug text-white shadow-md transition-colors hover:bg-[#155a8f]";
 
 /** Stand-ins that keep three small photos on show until a product has its own (Admin > Categories > Additional Images). */
 const STAND_IN_PHOTOS = ["/home/floral-booklet.png", "/home/folded-memorial.png"];
@@ -129,16 +129,16 @@ function PricingContent() {
 
         <div className="flex flex-col justify-between gap-6 text-[#1C75BC]">
           <div className="space-y-6">
-            <h1 className="text-3xl lg:text-4xl font-black leading-tight tracking-tight">{info.title}</h1>
-            {info.intro && <p className="text-lg italic leading-relaxed">{info.intro}</p>}
+            <h1 className="text-3xl lg:text-5xl font-black leading-tight tracking-tight">{info.title}</h1>
+            {info.intro && <p className="text-lg lg:text-[22px] italic leading-relaxed">{info.intro}</p>}
             {info.details.length > 0 && (
-              <ul className="space-y-0.5 border-t border-[#1C75BC]/20 pt-4 leading-relaxed text-slate-600">
+              <ul className="space-y-0.5 border-t border-[#1C75BC]/20 pt-5 leading-relaxed text-slate-600 lg:text-lg xl:space-y-1.5 xl:text-xl">
                 {info.details.map((line) => <li key={line}>{line}</li>)}
               </ul>
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-4">
+          <div className="flex flex-col sm:flex-row gap-3">
             {hasAiGuide(info.title) && (
               <Link href="/using-ai-artwork-specifications" className={ACTION_BUTTON}>Use AI instead of templates</Link>
             )}
