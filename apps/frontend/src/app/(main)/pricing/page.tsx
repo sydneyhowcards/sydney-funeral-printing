@@ -4,13 +4,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { normalizeUploadUrl } from "@/lib/image-url";
 import { ProductTemplates } from "@/components/ProductTemplates";
+import { InstantQuoteDialog } from "@/components/InstantQuoteDialog";
+import { PdfUploadModal } from "@/components/user-editor/PdfUploadModal";
 
 import { fetchCategories, fetchSingleCategory, Category } from "@/lib/categories-store";
-import { startingPrice, type PriceTable } from "@/lib/product-price";
 
 interface CategoryInfo {
   id: string;
@@ -18,8 +19,11 @@ interface CategoryInfo {
   intro: string;
   details: string[];
   images: string[];
-  startingPrice: ReturnType<typeof startingPrice>;
+  pageOptions: string[];
 }
+
+const ACTION_BUTTON =
+  "flex flex-1 items-center justify-center rounded-2xl bg-[#1C75BC] px-4 py-4 text-center font-bold leading-snug text-white shadow-md transition-colors hover:bg-[#155a8f]";
 
 /** The Using AI guide covers flat cards and bookmarks only. */
 const hasAiGuide = (title: string) => !/booklet|fold/i.test(title);
@@ -32,6 +36,7 @@ function PricingContent() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [info, setInfo] = useState<CategoryInfo | null>(null);
   const [displayImage, setDisplayImage] = useState("");
+  const [openPopup, setOpenPopup] = useState<"quote" | "upload" | null>(null);
   const [brokenImages, setBrokenImages] = useState<string[]>([]);
 
   useEffect(() => {
@@ -53,7 +58,6 @@ function PricingContent() {
         const fullCat = await fetchSingleCategory(cat.id);
         const targetCat = fullCat || cat;
 
-        const pricing = targetCat.pricing as unknown as { prices?: PriceTable } | undefined;
         const images = [...new Set([targetCat.image, ...(targetCat.images || [])].filter(Boolean).map((img) => normalizeUploadUrl(img)))];
 
         setInfo({
@@ -62,7 +66,7 @@ function PricingContent() {
           intro: targetCat.longDescription || "",
           details: (targetCat.description || "").split("\n").map((line) => line.trim()).filter(Boolean),
           images,
-          startingPrice: startingPrice(pricing?.prices),
+          pageOptions: (targetCat.fields?.find((f) => f.key === "pages" || f.key === "page")?.values || []).map(String),
         });
         setDisplayImage(images[0] || "");
         setBrokenImages([]);
@@ -121,7 +125,7 @@ function PricingContent() {
         <div className="flex flex-col justify-between gap-6 text-[#1C75BC]">
           <div className="space-y-6">
             <h1 className="text-3xl lg:text-4xl font-black leading-tight tracking-tight">{info.title}</h1>
-            {info.intro && <p className="text-lg leading-relaxed">{info.intro}</p>}
+            {info.intro && <p className="text-lg italic leading-relaxed">{info.intro}</p>}
             {info.details.length > 0 && (
               <ul className="space-y-0.5 border-t border-[#1C75BC]/20 pt-4 leading-relaxed text-slate-600">
                 {info.details.map((line) => <li key={line}>{line}</li>)}
@@ -129,29 +133,30 @@ function PricingContent() {
             )}
           </div>
 
-          <div className="space-y-5">
-            {info.startingPrice && (
-              <p className="text-lg">
-                <strong className="text-2xl font-black">From ${info.startingPrice.price}</strong> for {info.startingPrice.quantity}, including GST
-              </p>
+          <div className="flex flex-col sm:flex-row gap-4">
+            {hasAiGuide(info.title) && (
+              <Link href="/using-ai-artwork-specifications" className={ACTION_BUTTON}>Use AI instead of templates</Link>
             )}
-            <div className="flex flex-col sm:flex-row gap-4">
-              {[
-                ...(hasAiGuide(info.title) ? [{ href: "/using-ai-artwork-specifications", label: "Using AI" }] : []),
-                { href: "/artwork-specifications", label: "Artwork Specifications" },
-              ].map(({ href, label }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="flex flex-1 items-center justify-between gap-2 rounded-2xl bg-[#1C75BC] px-5 py-4 font-bold text-white shadow-md transition-colors hover:bg-[#155a8f]"
-                >
-                  {label} <ChevronRight className="w-5 h-5 shrink-0" />
-                </Link>
-              ))}
-            </div>
+            <button type="button" onClick={() => setOpenPopup("upload")} className={ACTION_BUTTON}>Upload your own artwork</button>
+            <button type="button" onClick={() => setOpenPopup("quote")} className={ACTION_BUTTON}>Instant quote</button>
           </div>
         </div>
       </div>
+
+      {openPopup === "quote" && (
+        <InstantQuoteDialog
+          categoryId={info.id}
+          productName={info.title}
+          pageOptions={info.pageOptions}
+          onClose={() => setOpenPopup(null)}
+        />
+      )}
+      <PdfUploadModal
+        isOpen={openPopup === "upload"}
+        onClose={() => setOpenPopup(null)}
+        categoryId={info.id}
+        categoryName={info.title}
+      />
 
       <ProductTemplates categoryId={info.id} categoryName={info.title} />
 
