@@ -110,11 +110,11 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
               type="button"
               key={template.id}
               onClick={() => handleSelect(template.id)}
-              className="group relative bg-white cursor-pointer rounded-3xl overflow-hidden border border-slate-100 shadow-md hover:shadow-xl hover:border-[#1C75BC] transition-all duration-300 flex flex-col hover:-translate-y-1 text-left"
+              className="group relative cursor-pointer transition-all duration-300 flex flex-col hover:-translate-y-1 text-left"
             >
               <div
                 style={{ aspectRatio: previewRatio(template) }}
-                className="w-full bg-slate-50 border-b flex items-center justify-center relative overflow-hidden"
+                className="w-full flex items-center justify-center relative"
               >
                 {template.thumbnailUrl && !imgErrors[template.id] ? (
                   <Image
@@ -122,18 +122,18 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
                     alt={template.title}
                     fill
                     sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, (min-width: 640px) 50vw, 100vw"
-                    className="object-contain p-3"
+                    className="object-contain drop-shadow-md transition-all duration-300 group-hover:drop-shadow-xl"
                     onError={() => setImgErrors((prev) => ({ ...prev, [template.id]: true }))}
                   />
                 ) : (
                   <div className="text-slate-400 font-bold uppercase tracking-widest text-xs">No Preview</div>
                 )}
               </div>
-              <div className="p-5 flex-1 flex flex-col justify-between w-full">
+              <div className="pt-4 flex-1 flex flex-col justify-between w-full">
                 <h3 className="font-black text-slate-800 text-base group-hover:text-[#1C75BC] transition-colors uppercase leading-none truncate">
                   {template.title}
                 </h3>
-                <div className="border-t border-slate-50 mt-4 pt-3 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#1C75BC]">
+                <div className="mt-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#1C75BC]">
                   <span>Use this design</span>
                   <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                 </div>
