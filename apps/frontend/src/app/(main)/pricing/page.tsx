@@ -25,6 +25,10 @@ interface CategoryInfo {
 const ACTION_BUTTON =
   "flex flex-1 items-center justify-center rounded-2xl bg-[#1C75BC] px-4 py-4 text-center font-bold leading-snug text-white shadow-md transition-colors hover:bg-[#155a8f]";
 
+/** Stand-ins that keep three small photos on show until a product has its own (Admin > Categories > Additional Images). */
+const STAND_IN_PHOTOS = ["/home/floral-booklet.png", "/home/folded-memorial.png"];
+const SMALL_PHOTO_COUNT = 3;
+
 /** The Using AI guide covers flat cards and bookmarks only. */
 const hasAiGuide = (title: string) => !/booklet|fold/i.test(title);
 
@@ -75,8 +79,10 @@ function PricingContent() {
     }
   }, [categories, typeParam]);
 
-  const images = info?.images.filter((img) => !brokenImages.includes(img)) || [];
-  const mainImage = images.includes(displayImage) ? displayImage : images[0] || "/home/floral-booklet.png";
+  const ownImages = info?.images.filter((img) => !brokenImages.includes(img)) || [];
+  const images =
+    ownImages.length >= SMALL_PHOTO_COUNT ? ownImages : [...ownImages, ...STAND_IN_PHOTOS].slice(0, SMALL_PHOTO_COUNT);
+  const mainImage = images.includes(displayImage) ? displayImage : images[0];
   const hideImage = (img: string) => setBrokenImages((current) => [...current, img]);
 
   if (!info) {
@@ -89,8 +95,8 @@ function PricingContent() {
 
   return (
     <div className="container mx-auto max-w-7xl px-4 py-12 selection:bg-blue-200">
-      {/* Photo and details: two equal halves that finish level with each other */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-16 mb-20">
+      {/* Photos and details, side by side and finishing level with each other */}
+      <div className="grid grid-cols-1 md:grid-cols-[5fr_7fr] gap-10 lg:gap-16 mb-20">
         <div className="space-y-4">
           <div className="relative aspect-[4/3] w-full rounded-3xl overflow-hidden bg-white shadow-xl shadow-blue-900/10">
             <Image
@@ -99,23 +105,22 @@ function PricingContent() {
               alt={info.title}
               fill
               priority
-              sizes="(min-width: 1280px) 600px, (min-width: 768px) 50vw, 100vw"
+              sizes="(min-width: 1280px) 500px, (min-width: 768px) 42vw, 100vw"
               className="object-cover"
               onError={() => hideImage(mainImage)}
             />
           </div>
-          {/* Extra photos added in Admin, if there are any */}
           {images.length > 1 && (
-            <div className="flex flex-wrap gap-4">
+            <div className="grid grid-cols-3 gap-4">
               {images.map((img, i) => (
                 <button
                   type="button"
                   key={img}
                   onClick={() => setDisplayImage(img)}
                   aria-label={`Show photo ${i + 1} of ${info.title}`}
-                  className={`relative w-24 aspect-[4/3] border-2 rounded-2xl overflow-hidden transition-all ${mainImage === img ? "border-[#1C75BC]" : "border-transparent opacity-70 hover:opacity-100 hover:border-[#1C75BC]"}`}
+                  className={`relative w-full aspect-[4/3] rounded-2xl overflow-hidden transition-all ${mainImage === img ? "ring-2 ring-[#1C75BC]" : "opacity-70 hover:opacity-100 hover:ring-2 hover:ring-[#1C75BC]"}`}
                 >
-                  <Image src={img} alt="" fill sizes="96px" className="object-cover" onError={() => hideImage(img)} />
+                  <Image src={img} alt="" fill sizes="(min-width: 768px) 160px, 33vw" className="object-cover" onError={() => hideImage(img)} />
                 </button>
               ))}
             </div>
