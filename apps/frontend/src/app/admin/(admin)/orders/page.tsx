@@ -407,6 +407,28 @@ export default function OrdersPage() {
 
       {/* Filter and Search Bar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col md:flex-row gap-4 justify-between items-center">
+        {/* Tabs */}
+        <div className="flex gap-1.5 bg-slate-100/80 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
+          {tabs.map(({ name: tab, count }) => (
+            <button
+              key={tab}
+              onClick={() => setStatusFilter(tab)}
+              className={`px-5 py-2.5 rounded-lg whitespace-nowrap text-[13px] font-bold tracking-wide uppercase transition-all ${
+                statusFilter === tab
+                  ? "bg-white text-slate-950 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800 hover:bg-white/40"
+              }`}
+            >
+              {tab}
+              {count !== undefined && (
+                <span className="ml-2 inline-block min-w-6 px-2 py-0.5 rounded-full bg-[#1C75BC] text-white text-center tracking-normal">
+                  {count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
         {/* Search */}
         <div className="relative w-full md:w-80">
           <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
@@ -416,28 +438,6 @@ export default function OrdersPage() {
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9 bg-slate-50/50 border-slate-200 focus-visible:ring-[#1C75BC] rounded-xl text-xs font-semibold"
           />
-        </div>
-
-        {/* Status Filter Tabs */}
-        <div className="flex gap-1.5 bg-slate-100/80 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
-          {tabs.map(({ name: tab, count }) => (
-            <button
-              key={tab}
-              onClick={() => setStatusFilter(tab)}
-              className={`px-4 py-1.5 rounded-lg whitespace-nowrap text-[10px] font-bold tracking-wider uppercase transition-all ${
-                statusFilter === tab
-                  ? "bg-white text-slate-950 shadow-sm"
-                  : "text-slate-500 hover:text-slate-800 hover:bg-white/40"
-              }`}
-            >
-              {tab}
-              {count !== undefined && (
-                <span className="ml-2 inline-block min-w-5 px-1.5 py-0.5 rounded-full bg-[#1C75BC] text-white text-center tracking-normal">
-                  {count}
-                </span>
-              )}
-            </button>
-          ))}
         </div>
       </div>
 
