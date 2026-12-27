@@ -64,6 +64,7 @@ const { Category } = require('../src/app/modules/category/category.model');
 const { Pricing } = require('../src/app/modules/category/pricing.model');
 const { OrderService } = require('../src/app/modules/order/order.service');
 const { Order } = require('../src/app/modules/order/order.model');
+const { JobCounter } = require('../src/app/modules/order/jobNumber');
 const stripeHelper = require('../src/helpers/stripeHelper');
 const { priceInCents } = require('../src/helpers/pricingHelper');
 const {
@@ -1246,9 +1247,37 @@ test('verifyCheckoutSession sends order confirmation email only once across raci
   }));
   const sendEmail = t.mock.method(emailHelper, 'sendEmail', async () => {});
 
+  const issue = t.mock.method(JobCounter, 'findOneAndUpdate', async () => ({
+    issued: 1,
+  }));
+  const rename = t.mock.method(Order, 'updateOne', async () => ({}));
+
   await OrderService.verifyCheckoutSession('cs_race', userId);
   await OrderService.verifyCheckoutSession('cs_race', userId);
   assert.equal(sendEmail.mock.callCount(), 1);
+  // One payment uses exactly one job number, and the email shows it.
+  assert.equal(issue.mock.callCount(), 1);
+  assert.deepEqual(rename.mock.calls[0].arguments[1], {
+    $set: { orderNumber: 'SFP1001' },
+  });
+  assert.match(
+    JSON.stringify(sendEmail.mock.calls[0].arguments[0]),
+    /SFP1001/,
+  );
+
+  // If numbering fails, the payment still counts and the email still goes out.
+  paid = false;
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(JobCounter, 'findOneAndUpdate', async () => {
+    throw new Error('numbering down');
+  });
+  const result = await OrderService.verifyCheckoutSession('cs_race', userId);
+  assert.equal(result.paymentStatus, 'Paid');
+  assert.equal(sendEmail.mock.callCount(), 2);
+  assert.match(
+    JSON.stringify(sendEmail.mock.calls[1].arguments[0]),
+    /SFP-RACE-1/,
+  );
 });
 
 test('MediaRoutes rejects SVG uploads with HTTP 400', async t => {

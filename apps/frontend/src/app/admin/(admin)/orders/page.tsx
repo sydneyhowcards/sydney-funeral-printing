@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
 import { normalizeUploadUrl } from "@/lib/image-url";
 import { downloadDesignPdf } from "@/lib/download-design-pdf";
+import { byJobNumber, printFileNames } from "@/lib/job-files";
 import { ArtworkInProgressPanel } from "@/components/admin/ArtworkInProgressPanel";
 
 const ALL_TAB = "All orders";
@@ -80,7 +81,7 @@ export default function OrdersPage() {
   const refreshOrders = async () => {
     try {
       const data = await adminGetAllOrders();
-      setOrders(data || []);
+      setOrders((data || []).sort(byJobNumber));
     } catch (err) {
       console.error("Failed to load orders", err);
       toast.error(err instanceof Error ? err.message : "Failed to load orders");
@@ -326,12 +327,12 @@ export default function OrdersPage() {
   const handleDownloadArtwork = async (order: any) => {
     if (downloadingOrderId) return;
     setDownloadingOrderId(order._id);
+    const fileNames = printFileNames(order.orderNumber, order.items);
     const waiting = order.items.filter((item: any) => !item.artworkDownloadedAt);
     try {
       for (const item of waiting.length ? waiting : order.items) {
         try {
-          const name = `${order.orderNumber} - ${item.title} - ${item.quantity} copies`.replace(/[\\/:*?"<>|]+/g, " ");
-          await downloadDesignPdf(await getUserDesign(item.designId), name);
+          await downloadDesignPdf(await getUserDesign(item.designId), fileNames[order.items.indexOf(item)]);
         } catch (err) {
           console.error("Failed to download artwork", err);
           toast.error(`Could not download ${item.title}. ${err instanceof Error ? err.message : ""}`, { duration: 8000 });

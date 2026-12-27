@@ -896,3 +896,22 @@ test('WebsiteContent admin page provides controls to enable/disable and edit und
   assert.ok(adminPage.includes('notice.enabled'));
   assert.ok(adminPage.includes('saveSiteNotice'));
 });
+
+test('print files are named by job number, product code and quantity', () => {
+  const { printFileNames, byJobNumber } = require('../src/lib/job-files');
+  assert.deepEqual(
+    printFileNames('SFP1001', [
+      { category: 'Bookmarks', quantity: 200, pageCount: 2 },
+      { category: 'Memorial Cards (Flat)', quantity: 100, pageCount: 2 },
+      { category: 'Memorial Cards (Folded)', quantity: 100, pageCount: 4 },
+      { category: 'Booklets', quantity: 100, pageCount: 12 },
+      { category: 'Memorial Cards (Flat)', quantity: 100, pageCount: 2 },
+    ]),
+    ['SFP1001-BM-200', 'SFP1001-C-100-A', 'SFP1001-FC-100', 'SFP1001-B12P-100', 'SFP1001-C-100-B'],
+  );
+  const at = '2026-12-27T00:00:00Z';
+  assert.deepEqual(
+    ['SFP999', 'SFP-old', 'SFP1002', 'SFP10000'].map((orderNumber) => ({ orderNumber, createdAt: at })).sort(byJobNumber).map((o) => o.orderNumber),
+    ['SFP10000', 'SFP1002', 'SFP999', 'SFP-old'],
+  );
+});

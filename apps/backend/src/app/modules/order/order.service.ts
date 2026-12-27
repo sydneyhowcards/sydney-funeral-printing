@@ -12,6 +12,7 @@ import { UserDesignService } from '../userDesign/userDesign.service';
 import { User } from '../user/user.model';
 import { USER_ROLES } from '@sfp/shared-types';
 import { Order } from './order.model';
+import { nextJobNumber } from './jobNumber';
 import {
   buildArtworkInProgress,
   ProgressCartItem,
@@ -131,6 +132,7 @@ const createCheckoutSession = async (
   const isPost = deliveryOption === 'post';
   const order = await Order.create({
     userId,
+    // Temporary: the real job number is given once the customer has paid.
     orderNumber: `SFP-${randomUUID()}`,
     customerName,
     email,
@@ -220,6 +222,17 @@ const markPaid = async (
     },
     { new: true },
   );
+  let jobNumber = order.orderNumber;
+  if (newlyPaid) {
+    // The payment is already recorded, so a numbering problem can never lose a paid order.
+    try {
+      const next = await nextJobNumber();
+      await Order.updateOne({ _id: order._id }, { $set: { orderNumber: next } });
+      jobNumber = next;
+    } catch (err) {
+      console.error('[order] Failed to give a job number:', err);
+    }
+  }
   // Only DB-owned cart references for this customer can be removed. Repeating a webhook is harmless.
   if (order.cartItemIds?.length)
     await CartItem.deleteMany({
@@ -231,7 +244,7 @@ const markPaid = async (
     try {
       await emailHelper.sendEmail(
         emailTemplate.orderConfirmation({
-          orderNumber: order.orderNumber,
+          orderNumber: jobNumber,
           customerName: order.customerName,
           email: order.email,
           items: (order.items || []).map(item => ({
