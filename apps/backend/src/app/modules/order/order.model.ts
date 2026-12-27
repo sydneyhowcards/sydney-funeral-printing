@@ -30,6 +30,7 @@ const OrderItemSchema = new Schema<IOrderItem>(
       enum: ['Pending', 'Done'],
       default: 'Pending',
     },
+    artworkDownloadedAt: { type: Date, required: false },
   },
   { _id: false },
 );

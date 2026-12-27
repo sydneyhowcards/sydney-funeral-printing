@@ -852,7 +852,10 @@ test('InvitationEditor integrates ghosting back across double-click, selection, 
   assert.ok(editorFile.includes('ghosting: existingEl?.ghosting ?? 100'));
 
   // staticCanvas calls applyFilters for thumbnails and PDF export
-  assert.ok(editorFile.includes('if (obj.filters && obj.filters.length > 0 && typeof obj.applyFilters === \'function\')'));
+  const appliesFilters = /if \(obj\.filters && obj\.filters\.length > 0 && typeof obj\.applyFilters === ["']function["']\)/;
+  assert.match(editorFile, appliesFilters);
+  assert.ok(editorFile.includes('buildPrintPdf('));
+  assert.match(fs.readFileSync(path.join(__dirname, '../src/lib/print-pdf.ts'), 'utf8'), appliesFilters);
 });
 
 test('UnderDevelopmentBanner is mounted in MainLayout and renders popup notice with dismissal key', () => {

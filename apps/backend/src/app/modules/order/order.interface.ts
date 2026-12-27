@@ -9,6 +9,8 @@ export type IOrderItem = {
   price: number;
   pageCount?: number;
   printingStatus: 'Pending' | 'Done';
+  /** When the print file was last downloaded; cleared if the artwork is changed afterwards. */
+  artworkDownloadedAt?: Date;
 };
 
 export type IShippingAddress = {

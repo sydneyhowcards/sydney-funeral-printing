@@ -415,6 +415,17 @@ const togglePrintingStatus = async (
   if (!order) throw new ApiError(404, 'Order item not found');
   return order;
 };
+const markArtworkDownloaded = async (orderId: string, designId: string) => {
+  if (!Types.ObjectId.isValid(orderId) || !Types.ObjectId.isValid(designId))
+    throw new ApiError(400, 'Invalid order or design ID');
+  const order = await Order.findOneAndUpdate(
+    { _id: orderId, paymentStatus: 'Paid', 'items.designId': designId },
+    { $set: { 'items.$.artworkDownloadedAt': new Date() } },
+    { new: true, runValidators: true },
+  );
+  if (!order) throw new ApiError(404, 'Order item not found');
+  return order;
+};
 const deleteOrder = async (orderId: string) => {
   if (!Types.ObjectId.isValid(orderId))
     throw new ApiError(400, 'Invalid order ID');
@@ -501,6 +512,7 @@ export const OrderService = {
   getArtworkInProgress,
   updateOrderStatus,
   togglePrintingStatus,
+  markArtworkDownloaded,
   deleteOrder,
   refundOrder,
 };

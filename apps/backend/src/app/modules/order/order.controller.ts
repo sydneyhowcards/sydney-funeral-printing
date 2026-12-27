@@ -143,6 +143,19 @@ const togglePrintingStatus = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const markArtworkDownloaded = catchAsync(
+  async (req: Request, res: Response) => {
+    const { orderId, designId } = req.params;
+    const result = await OrderService.markArtworkDownloaded(orderId, designId);
+    sendResponse(res, {
+      statusCode: StatusCodes.OK,
+      success: true,
+      message: 'Artwork marked as downloaded',
+      data: result,
+    });
+  },
+);
+
 const deleteOrder = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
   const result = await OrderService.deleteOrder(id);
@@ -182,6 +195,7 @@ export const OrderController = {
   getArtworkInProgress,
   updateOrderStatus,
   togglePrintingStatus,
+  markArtworkDownloaded,
   deleteOrder,
   refundOrder,
 };

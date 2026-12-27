@@ -1,5 +1,6 @@
 import validateRequest from '../../middlewares/validateRequest';
 import {
+  artworkDownloadedSchema,
   checkoutSchema,
   orderIdParamSchema,
   sessionIdParamSchema,
@@ -67,6 +68,13 @@ router.patch(
   auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
   validateRequest(togglePrintingStatusSchema),
   OrderController.togglePrintingStatus,
+);
+
+router.patch(
+  '/admin/:orderId/item/:designId/artwork-downloaded',
+  auth(USER_ROLES.SUPER_ADMIN, USER_ROLES.ADMIN),
+  validateRequest(artworkDownloadedSchema),
+  OrderController.markArtworkDownloaded,
 );
 
 router.delete(

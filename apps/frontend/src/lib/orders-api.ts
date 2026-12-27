@@ -143,3 +143,13 @@ export const cancelStripeSession = async (sessionId: string) => {
   const json = await handleApiResponse(res);
   if (!json.success) throw new Error(json.message);
 };
+
+export const adminMarkArtworkDownloaded = async (orderId: string, designId: string) => {
+  const res = await fetch(`${API_URL}/orders/admin/${orderId}/item/${designId}/artwork-downloaded`, {
+    method: "PATCH",
+    headers: getHeaders(),
+  });
+  const json = await handleApiResponse(res);
+  if (!json.success) throw new Error(json.message);
+  return json.data;
+};

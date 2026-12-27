@@ -225,6 +225,13 @@ const updateUserDesign = async (
     parsed.cloudJsonUrl = cloudUrl;
     parsed.pageCount = parsed.pages.length;
     parsed.pages = [];
+    // Any print file already downloaded is now out of date, so ask for it again.
+    if (design.isOrderSnapshot) {
+      await Order.updateOne(
+        { 'items.designId': id },
+        { $unset: { 'items.$.artworkDownloadedAt': 1 } },
+      );
+    }
   }
 
   const result = await UserDesign.findByIdAndUpdate(

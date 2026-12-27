@@ -41,7 +41,7 @@ import { clearAuthSession } from "@/lib/auth-token";
 import { normalizeCanvasUrls, normalizeUploadUrl } from "@/lib/image-url";
 import { toast } from "react-hot-toast";
 import { preloadDesignFonts } from "@/lib/font-loader";
-import { drawPrintCropMarks } from "@/lib/pdf-helpers";
+import { buildPrintPdf } from "@/lib/print-pdf";
 import {
   SHAPE_DEFAULT_COLOR,
   SHAPE_LABELS,
@@ -2839,162 +2839,53 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const page = pages.find((p) => p.id === currentPage);
 
+  /** The page as it is on screen now, without guides, selection or zoom. */
+  const livePageImage = (p: Page) => {
+    const activeCanvas = canvasInstances[p.id];
+    if (!activeCanvas) return undefined;
+    const prevZoom = activeCanvas.getZoom() || 1;
+    const prevW = activeCanvas.getWidth();
+    const prevH = activeCanvas.getHeight();
+    const bleedPt = (bleed || 0) * (72 / 25.4);
+    const unzoomedW = (p.width || 595.3) + bleedPt * 2;
+    const unzoomedH = (p.height || 841.9) + bleedPt * 2;
+
+    // Temporarily hide bleed guides, clear selection, and normalize zoom to 1
+    const bleedGuides = activeCanvas.getObjects().filter(o => (o as any).id?.startsWith('bleed-'));
+    bleedGuides.forEach(o => o.set('visible', false));
+
+    const activeObject = activeCanvas.getActiveObject();
+    activeCanvas.discardActiveObject();
+    try {
+      if (prevZoom !== 1) {
+        activeCanvas.setZoom(1);
+        activeCanvas.setDimensions({ width: unzoomedW, height: unzoomedH });
+      }
+      activeCanvas.requestRenderAll();
+
+      // Export full unzoomed page (trim + bleed)
+      return activeCanvas.toDataURL({
+        format: "png",
+        multiplier: 4,
+      });
+    } finally {
+      if (prevZoom !== 1) {
+        activeCanvas.setZoom(prevZoom);
+        activeCanvas.setDimensions({ width: prevW, height: prevH });
+      }
+      bleedGuides.forEach(o => o.set('visible', true));
+      if (activeObject) {
+        activeCanvas.setActiveObject(activeObject);
+      }
+      activeCanvas.requestRenderAll();
+    }
+  };
+
   const downloadPDF = async () => {
     if (pages.length === 0) return;
 
     try {
-      const { jsPDF } = await import("jspdf");
-
-      const firstPage = pages[0];
-      const ptToMm = 25.4 / 72;
-      const bleedMm = bleed || 0;
-
-      const trimWidthMm = (firstPage.width || 595.3) * ptToMm;
-      const trimHeightMm = (firstPage.height || 841.9) * ptToMm;
-      const pdfWidth = trimWidthMm + (bleedMm * 2);
-      const pdfHeight = trimHeightMm + (bleedMm * 2);
-
-      const doc = new jsPDF({
-        orientation: pdfWidth > pdfHeight ? "landscape" : "portrait",
-        unit: "mm",
-        format: [pdfWidth, pdfHeight],
-      });
-
-      for (let i = 0; i < pages.length; i++) {
-        const p = pages[i];
-        if (i > 0) {
-          const pTrimWidthMm = p.width * ptToMm;
-          const pTrimHeightMm = p.height * ptToMm;
-          const pPdfWidth = pTrimWidthMm + (bleedMm * 2);
-          const pPdfHeight = pTrimHeightMm + (bleedMm * 2);
-
-          doc.addPage(
-            [pPdfWidth, pPdfHeight],
-            pPdfWidth > pPdfHeight ? "landscape" : "portrait",
-          );
-        }
-
-        const activeCanvas = canvasInstances[p.id];
-        let imgData = "";
-
-        if (activeCanvas) {
-          const prevZoom = activeCanvas.getZoom() || 1;
-          const prevW = activeCanvas.getWidth();
-          const prevH = activeCanvas.getHeight();
-          const bleedPt = (bleed || 0) * (72 / 25.4);
-          const unzoomedW = (p.width || 595.3) + bleedPt * 2;
-          const unzoomedH = (p.height || 841.9) + bleedPt * 2;
-
-          // Temporarily hide bleed guides, clear selection, and normalize zoom to 1
-          const bleedGuides = activeCanvas.getObjects().filter(o => (o as any).id?.startsWith('bleed-'));
-          bleedGuides.forEach(o => o.set('visible', false));
-
-          const activeObject = activeCanvas.getActiveObject();
-          activeCanvas.discardActiveObject();
-          try {
-            if (prevZoom !== 1) {
-              activeCanvas.setZoom(1);
-              activeCanvas.setDimensions({ width: unzoomedW, height: unzoomedH });
-            }
-            activeCanvas.requestRenderAll();
-
-            // Export full unzoomed page (trim + bleed)
-            imgData = activeCanvas.toDataURL({
-              format: "png",
-              multiplier: 4,
-            });
-          } finally {
-            if (prevZoom !== 1) {
-              activeCanvas.setZoom(prevZoom);
-              activeCanvas.setDimensions({ width: prevW, height: prevH });
-            }
-            bleedGuides.forEach(o => o.set('visible', true));
-            if (activeObject) {
-              activeCanvas.setActiveObject(activeObject);
-            }
-            activeCanvas.requestRenderAll();
-          }
-        } else if (p.canvasData) {
-          // Render unmounted page offscreen with fonts, normalized media URLs, and background image
-          await preloadDesignFonts([p]);
-          const tempCanvasEl = document.createElement("canvas");
-          const ptPerMm = 72 / 25.4;
-          const bleedPt = bleedMm * ptPerMm;
-          const fullW = (p.width || 595.3) + bleedPt * 2;
-          const fullH = (p.height || 841.9) + bleedPt * 2;
-
-          tempCanvasEl.width = fullW * 2;
-          tempCanvasEl.height = fullH * 2;
-
-          const staticCanvas = new fabric.StaticCanvas(tempCanvasEl, {
-            width: fullW,
-            height: fullH,
-            backgroundColor: p.backgroundColor || p.canvasData?.background || "#ffffff",
-          });
-
-          await staticCanvas.loadFromJSON(normalizeCanvasUrls(p.canvasData));
-          if (p.backgroundImage) {
-            const bgUrl = normalizeUploadUrl(p.backgroundImage);
-            if (bgUrl) {
-              try {
-                const bgImg = await fabric.util.loadImage(bgUrl, { crossOrigin: "anonymous" });
-                const scale = Math.max(fullW / (bgImg.width || 1), fullH / (bgImg.height || 1));
-                staticCanvas.backgroundImage = new fabric.FabricImage(bgImg, {
-                  scaleX: scale,
-                  scaleY: scale,
-                  originX: "center",
-                  originY: "center",
-                  left: fullW / 2,
-                  top: fullH / 2,
-                });
-              } catch (bgErr) {
-                console.warn("[downloadPDF] Failed to load page background image:", bgErr);
-              }
-            }
-          }
-          staticCanvas.getObjects().forEach((obj: any) => {
-            if (obj.type === "image" || obj.type === "Image" || obj.type === "FabricImage") {
-              applyImageBorderRender(obj);
-              if (obj.filters && obj.filters.length > 0 && typeof obj.applyFilters === 'function') {
-                obj.applyFilters();
-              }
-            }
-          });
-
-          // Remove bleed guides from static canvas
-          const bleedGuides = staticCanvas.getObjects().filter(o => (o as any).id?.startsWith('bleed-'));
-          bleedGuides.forEach(o => staticCanvas.remove(o));
-
-          staticCanvas.renderAll();
-          imgData = staticCanvas.toDataURL({
-            format: "png",
-            multiplier: 4,
-          });
-          staticCanvas.dispose();
-        }
-
-        if (imgData) {
-          const ptToMm = 25.4 / 72;
-          const pTrimWidthMm = p.width * ptToMm;
-          const pTrimHeightMm = p.height * ptToMm;
-          const pFullWidthMm = pTrimWidthMm + (bleedMm * 2);
-          const pFullHeightMm = pTrimHeightMm + (bleedMm * 2);
-
-          // Draw the full image (trim + bleed) onto the PDF, taking up the whole page
-          doc.addImage(
-            imgData,
-            "PNG",
-            0,
-            0,
-            pFullWidthMm,
-            pFullHeightMm,
-          );
-
-          // Add Crop Marks at Trim Corners (Fine black line over wider white backing)
-          drawPrintCropMarks(doc, pFullWidthMm, pFullHeightMm, bleedMm);
-        }
-      }
-
+      const doc = await buildPrintPdf(pages, bleed || 0, { livePageImage: (p) => livePageImage(p as Page) });
       doc.save(`preview-${Date.now()}.pdf`);
     } catch (error) {
       console.error("Error generating PDF:", error);

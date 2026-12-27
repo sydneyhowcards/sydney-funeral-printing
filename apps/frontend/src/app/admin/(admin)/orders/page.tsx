@@ -9,6 +9,7 @@ import {
   adminTogglePrintingStatus,
   adminRefundOrder,
   adminGetArtworkInProgress,
+  adminMarkArtworkDownloaded,
   type ArtworkInProgress
 } from "@/lib/orders-api";
 import { getUserDesign } from "@/lib/user-designs-api";
@@ -24,12 +25,16 @@ import {
   IconPhone,
   IconX,
   IconReceiptRefund,
-  IconPrinter
+  IconPrinter,
+  IconDownload,
+  IconLoader2
 } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { PdfPreviewModal } from "@/components/ui/PdfPreviewModal";
 import { normalizeUploadUrl } from "@/lib/image-url";
+import { downloadDesignPdf } from "@/lib/download-design-pdf";
 import { ArtworkInProgressPanel } from "@/components/admin/ArtworkInProgressPanel";
 
 const ALL_TAB = "All orders";
@@ -55,6 +60,9 @@ export default function OrdersPage() {
     category?: string;
     pageCount?: number;
   } | null>(null);
+
+  const [downloadingOrderId, setDownloadingOrderId] = useState<string | null>(null);
+  const [choosingArtwork, setChoosingArtwork] = useState<any | null>(null);
 
   const refreshOrders = async () => {
     try {
@@ -320,6 +328,38 @@ export default function OrdersPage() {
     }
   };
 
+  const handleViewArtwork = (order: any) => {
+    if (order.items?.length === 1) handleViewDesign(order, order.items[0]);
+    else setChoosingArtwork(order);
+  };
+
+  /** Saves a print PDF for each design not downloaded yet, or all of them again if none are left. */
+  const handleDownloadArtwork = async (order: any) => {
+    if (downloadingOrderId) return;
+    setDownloadingOrderId(order._id);
+    const waiting = order.items.filter((item: any) => !item.artworkDownloadedAt);
+    try {
+      for (const item of waiting.length ? waiting : order.items) {
+        try {
+          const name = `${order.orderNumber} - ${item.title} - ${item.quantity} copies`.replace(/[\\/:*?"<>|]+/g, " ");
+          await downloadDesignPdf(await getUserDesign(item.designId), name);
+        } catch (err) {
+          console.error("Failed to download artwork", err);
+          toast.error(`Could not download ${item.title}. ${err instanceof Error ? err.message : ""}`, { duration: 8000 });
+          continue;
+        }
+        const updated = await adminMarkArtworkDownloaded(order._id, item.designId);
+        setOrders((current) => current.map((o) => (o._id === updated._id ? updated : o)));
+        toast.success(`${item.title} downloaded`);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("The file was saved, but the button could not be turned green. Please try again.");
+    } finally {
+      setDownloadingOrderId(null);
+    }
+  };
+
   const handleTogglePrintingStatus = async (orderId: string, designId: string, currentStatus: string) => {
     try {
       const nextStatus = currentStatus === "Done" ? "Pending" : "Done";
@@ -450,7 +490,7 @@ export default function OrdersPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/75 border-b border-slate-100">
-                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">Order No</th>
+                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">Job No</th>
                 <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">Date Placed</th>
                 <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">Customer</th>
                 <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-wider text-slate-400">Product Info</th>
@@ -463,7 +503,7 @@ export default function OrdersPage() {
               {filteredOrders.length > 0 ? (
                 filteredOrders.map((order) => (
                   <tr key={order._id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-6 py-4 font-black text-slate-800 text-xs">
+                    <td className="px-6 py-4 font-black text-slate-800 text-xs whitespace-nowrap">
                       {order.orderNumber}
                     </td>
                     <td className="px-6 py-4 text-xs font-semibold text-slate-500">
@@ -517,7 +557,23 @@ export default function OrdersPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center justify-center gap-2">
+                      <div className="flex items-center justify-center gap-1">
+                        {(() => {
+                          const downloaded = order.items?.length > 0 && order.items.every((item: any) => item.artworkDownloadedAt);
+                          const label = downloaded ? "Artwork downloaded. Click to download again" : "Artwork ready to download";
+                          const Icon = downloadingOrderId === order._id ? IconLoader2 : IconDownload;
+                          return (
+                            <button
+                              onClick={() => handleDownloadArtwork(order)}
+                              disabled={!!downloadingOrderId}
+                              className={`p-2 text-white rounded-lg transition-colors disabled:opacity-60 ${downloaded ? "bg-green-600 hover:bg-green-700" : "bg-red-600 hover:bg-red-700"}`}
+                              title={label}
+                              aria-label={label}
+                            >
+                              <Icon className={`w-5 h-5 ${downloadingOrderId === order._id ? "animate-spin" : ""}`} />
+                            </button>
+                          );
+                        })()}
                         {order.deliveryOption === 'post' && (
                           <button
                             onClick={() => handlePrintAddressLabel(order)}
@@ -528,11 +584,20 @@ export default function OrdersPage() {
                           </button>
                         )}
                         <button
+                          onClick={() => handleViewArtwork(order)}
+                          className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
+                          title="View or change artwork"
+                          aria-label="View or change artwork"
+                        >
+                          <IconEye className="w-5 h-5" />
+                        </button>
+                        <button
                           onClick={() => setSelectedOrder(order)}
                           className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
-                          title="View Order Details"
+                          title="Customer details"
+                          aria-label="Customer details"
                         >
-                          <IconEye className="w-4 h-4" />
+                          <IconUser className="w-5 h-5" />
                         </button>
                         {order.status === 'Pending' && (
                           <button
@@ -574,7 +639,7 @@ export default function OrdersPage() {
             <div className="p-6 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-black text-slate-900 uppercase">
-                  Order Details: {selectedOrder.orderNumber}
+                  Job Details: {selectedOrder.orderNumber}
                 </h3>
                 <p className="text-slate-400 text-[10px] font-bold uppercase tracking-wider mt-1">
                   Placed on {formatDate(selectedOrder.createdAt || selectedOrder.date)}
@@ -712,6 +777,32 @@ export default function OrdersPage() {
           </div>
         </div>
       )}
+
+      {/* Which design to open, for jobs with more than one */}
+      <Dialog open={!!choosingArtwork} onOpenChange={(open) => !open && setChoosingArtwork(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Which artwork would you like to see?</DialogTitle>
+            <DialogDescription>Job {choosingArtwork?.orderNumber}, {choosingArtwork?.customerName}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {choosingArtwork?.items?.map((item: any) => (
+              <button
+                key={item.designId}
+                onClick={() => {
+                  const order = choosingArtwork;
+                  setChoosingArtwork(null);
+                  handleViewDesign(order, item);
+                }}
+                className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-[#1C75BC] hover:bg-blue-50 transition-colors"
+              >
+                <span className="block text-sm font-bold text-slate-900">{item.title}</span>
+                <span className="block text-xs text-slate-500">{item.quantity} copies, {item.category}</span>
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* PDF Artwork Preview & Download Modal */}
       <PdfPreviewModal

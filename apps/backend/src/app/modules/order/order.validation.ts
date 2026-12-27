@@ -68,3 +68,10 @@ export const togglePrintingStatusSchema = z.object({
     printingStatus: z.enum(['Pending', 'Done']),
   }),
 });
+
+export const artworkDownloadedSchema = z.object({
+  params: z.object({
+    orderId: objectId,
+    designId: objectId,
+  }),
+});
