@@ -229,16 +229,25 @@ function EditorContent() {
   );
 }
 
+/**
+ * Anyone can design from a template or a blank page; they sign up inside the editor to save or order.
+ * Reopening a saved design belongs to a customer, so that still needs them to be logged in.
+ */
+function EditorGate({ children }: { children: React.ReactNode }) {
+  const isSavedDesign = !!useSearchParams().get("userDesignId");
+  return isSavedDesign ? <RequireCustomerAuth>{children}</RequireCustomerAuth> : <>{children}</>;
+}
+
 export default function EditorPage() {
   return (
-    <RequireCustomerAuth>
       <Suspense fallback={
         <div className="min-h-screen flex items-center justify-center bg-[#E8F1F8]">
           <div className="w-10 h-10 border-3 border-[#1C75BC] border-t-transparent rounded-full animate-spin" />
         </div>
       }>
-        <EditorContent />
+        <EditorGate>
+          <EditorContent />
+        </EditorGate>
       </Suspense>
-    </RequireCustomerAuth>
   );
 }

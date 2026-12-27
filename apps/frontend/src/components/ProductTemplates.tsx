@@ -14,9 +14,9 @@ import { normalizeUploadUrl } from "@/lib/image-url";
  * "Choose a design" section shown directly on a product page (/pricing?type=…), so a customer
  * reaches a template in two clicks from the home page: product picture → template.
  *
- * Quantity is not required here: the template page (/select-design/[id]) has its own
- * quantity + price selector. If the customer already picked a quantity on the product page,
- * it is carried across.
+ * Quantity is not required here: a template opens straight in the editor, which asks for the
+ * quantity when they order. If the customer already picked one on the product page, it is
+ * carried across.
  *
  * Every entry point first writes a fresh quote for THIS product. The quote persists in
  * sessionStorage, so without this a customer who earlier priced another product (e.g. booklets)
@@ -67,14 +67,13 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
 
   const handleSelect = (templateId: string) => {
     startFreshQuote();
-    const query = new URLSearchParams();
+    const query = new URLSearchParams({ designId: templateId });
     if (selection.pages) query.set("pages", selection.pages);
     if (hasPrice) {
       query.set("qty", selection.qty);
       query.set("price", `$${selection.price}`);
     }
-    const qs = query.toString();
-    router.push(`/select-design/${templateId}${qs ? `?${qs}` : ""}`);
+    router.push(`/editor?${query.toString()}`);
   };
 
   const handleBlank = () => {
@@ -95,7 +94,7 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
           Choose a design
         </h2>
         <p className="text-slate-500 text-sm font-medium mt-3">
-          Pick a design to start with. You can change the words and photos, and choose your quantity, on the next page.
+          Pick a design and start straight away. You can change the words and photos, and choose your quantity at the end.
         </p>
       </div>
 

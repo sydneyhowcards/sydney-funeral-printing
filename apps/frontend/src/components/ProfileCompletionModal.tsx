@@ -69,6 +69,8 @@ export function ProfileCompletionModal() {
       !customerUser ||
       customerUser.role !== "USER" ||
       pathname === "/profile" ||
+      // Don't interrupt someone designing; it shows on the next page they visit instead.
+      pathname === "/editor" ||
       pathname?.startsWith("/admin") ||
       pathname === "/login" ||
       pathname === "/register" ||

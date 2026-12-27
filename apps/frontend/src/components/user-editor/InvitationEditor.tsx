@@ -128,6 +128,9 @@ import { ImageElement, TextElement, ShapeElement, Page } from "./typs";
 import { PageCanvas } from "./PageCanvas";
 import { TextEditModal } from "./TextEditModal";
 import { ImageGalleryModal } from "./ImageGalleryModal";
+import { QuantityDialog } from "./QuantityDialog";
+import { SaveProjectDialog } from "./SaveProjectDialog";
+import { useProductPrice } from "@/lib/product-price";
 import { ShapeEditModal } from "./ShapeEditModal";
 import { FontLibraryModal } from "./FontLibraryModal";
 
@@ -229,6 +232,12 @@ async function renderSaveThumbnail(page: Page | undefined, liveCanvas: fabric.Ca
   }
   return renderThumbnailFromData(page, bleedMm, SAVED_THUMBNAIL_WIDTH);
 }
+
+/** How long a visitor can design before being asked whether they would like to save. */
+const SAVE_PROMPT_DELAY_MS = 60_000;
+
+/** What a visitor was doing when asked to sign up, so it can carry on afterwards. */
+type SignUpReason = "prompt" | "save" | "photo" | "cart" | "buy";
 
 interface InvitationEditorProps {
   /** Admin-saved template design to initialize from */
@@ -341,7 +350,84 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const [sessionDesignId] = useState(() => "session-" + Math.random().toString(36).substring(2, 11));
 
-  const handleAddToCart = async (isBuyNow = false) => {
+  // Visitors can design without an account; saving, photos and ordering ask them to sign up in a
+  // popup, so the design underneath is never lost.
+  const [signUpReason, setSignUpReason] = useState<SignUpReason | null>(null);
+  const [afterSignUp, setAfterSignUp] = useState<SignUpReason | null>(null);
+  const [orderAwaitingQty, setOrderAwaitingQty] = useState<"cart" | "buy" | null>(null);
+  const savePromptShownRef = useRef(false);
+
+  useEffect(() => {
+    if (isAdminMode || user || loading || savePromptShownRef.current) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const startTimer = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        savePromptShownRef.current = true;
+        setSignUpReason((current) => current ?? "prompt");
+      }, SAVE_PROMPT_DELAY_MS);
+    };
+    window.addEventListener("pointerdown", startTimer);
+    window.addEventListener("keydown", startTimer);
+    return () => {
+      window.removeEventListener("pointerdown", startTimer);
+      window.removeEventListener("keydown", startTimer);
+      if (timer) clearTimeout(timer);
+    };
+  }, [isAdminMode, user, loading]);
+
+  const productPrice = useProductPrice(
+    categoryConfig?.id || template?.categoryId || quote?.categoryId || initialCategoryId || undefined,
+    pages.length,
+    !isAdminMode,
+  );
+
+  const chooseQuantity = (qty: string) => {
+    const price = productPrice.priceFor(qty);
+    setQuote((previous) => ({
+      ...(previous || {
+        category: template?.category || initialCategory || "",
+        categoryId: template?.categoryId || initialCategoryId,
+        pages: String(pages.length),
+      }),
+      qty,
+      price: price === null ? "" : `$${price.toFixed(2)}`,
+    }));
+  };
+
+  const startOrder = (order: "cart" | "buy") => {
+    if (!user) setSignUpReason(order);
+    else if (!quote?.qty) setOrderAwaitingQty(order);
+    else void handleAddToCart(order === "buy");
+  };
+
+  const openPhotoPicker = () => {
+    if (!isAdminMode && !user) setSignUpReason("photo");
+    else setIsImagePickerOpen(true);
+  };
+
+  const handleSaveClick = () => {
+    if (!isAdminMode && !user) setSignUpReason("save");
+    else void handleManualSave();
+  };
+
+  // Runs once the new sign-in has reached this component, then picks up where they left off.
+  useEffect(() => {
+    if (!user || !afterSignUp) return;
+    const reason = afterSignUp;
+    setAfterSignUp(null);
+    void (async () => {
+      if (reason === "cart" || reason === "buy") {
+        startOrder(reason);
+        return;
+      }
+      await handleManualSave({ stay: true });
+      if (reason === "photo") setIsImagePickerOpen(true);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, afterSignUp]);
+
+  const handleAddToCart = async (isBuyNow = false, qty = quote?.qty) => {
     if (!user) return;
     try {
       const updatedPages = syncAllPagesData();
@@ -410,9 +496,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       }
 
       if (designResult?.data?._id) {
-        const selectedQty = quote?.qty ? parseInt(quote.qty) : 100;
-        const rawPriceStr = quote?.price ? quote.price.replace(/[^0-9.]/g, "") : "0";
-        const selectedPrice = parseFloat(rawPriceStr) || 0;
+        const selectedQty = parseInt(qty || "", 10);
+        if (!selectedQty) throw new Error("Please choose a quantity first.");
+        // Display only: the server always works out the real price itself.
+        const selectedPrice = productPrice.priceFor(String(selectedQty)) ?? 0;
         const unitPrice = selectedQty > 0 ? selectedPrice / selectedQty : selectedPrice;
 
         await addToCart({
@@ -614,7 +701,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   //   // auto save logic was here
   // }, [pages, selectedBackground, bleed, unit, user, isAdminMode, loading]);
 
-  const handleManualSave = async () => {
+  /** `stay` keeps the customer in the editor after saving, instead of going to My Designs. */
+  const handleManualSave = async ({ stay = false }: { stay?: boolean } = {}) => {
     if (isAdminMode && !isUserDesign) { setCurrentStep(3); return; }
     setSaveStatus("Saving...");
 
@@ -696,7 +784,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           setActiveDesignId(result.data._id);
           setActiveIsUserDesign(true);
         }
-        toast.success("Design saved successfully!");
+        toast.success(stay ? "Your project is saved. You can keep designing." : "Design saved successfully!");
+        if (stay) {
+          setHasUnsavedChanges(false);
+          setSaveStatus("Save");
+          return;
+        }
         router.push("/my-designs");
         return; // exit early since we are redirecting
       }
@@ -709,6 +802,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       } else {
         toast.error(e.message || "Failed to save design");
       }
+      setSaveStatus("Save");
+      return;
     }
     setSaveStatus("Saved");
     setTimeout(() => {
@@ -2022,7 +2117,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         // Initialize quote if it's missing (e.g. loaded directly from URL)
         if (!quote && setQuote) {
           const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
-          const defaultQty = urlParams?.get("qty") || "100";
+          const defaultQty = urlParams?.get("qty") || "";
           let initialPrice = 0;
           const pagesStr = finalPages.length.toString();
 
@@ -3200,7 +3295,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   };
 
   const handleAddImage = () => {
-    setIsImagePickerOpen(true);
+    openPhotoPicker();
   };
 
   const handleAlign = (
@@ -3517,7 +3612,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
             {/* Save Button / Status Indicator */}
             <button
-              onClick={handleManualSave}
+              onClick={handleSaveClick}
               disabled={saveStatus === "Saving..."}
               className="hidden sm:flex items-center gap-2 pl-2 sm:pl-4 border-l border-slate-200 hover:opacity-80 transition-opacity"
             >
@@ -3817,7 +3912,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   </button>
 
                   <button
-                    onClick={() => setIsImagePickerOpen(true)}
+                    onClick={openPhotoPicker}
                     className="w-full h-10 px-3 rounded-md border border-gray-200 bg-white hover:bg-gray-50 flex items-center gap-2 text-sm text-gray-700"
                   >
                     <LucideImage className="w-4 h-4 text-gray-500" />
@@ -4020,7 +4115,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 <Type className="w-5 h-5" />
                 <span className="text-[9px] font-semibold">Text</span>
               </button>
-              <button onClick={() => setIsImagePickerOpen(true)} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600">
+              <button onClick={openPhotoPicker} className="flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-gray-600">
                 <LucideImage className="w-5 h-5" />
                 <span className="text-[9px] font-semibold">Photo</span>
               </button>
@@ -4158,47 +4253,22 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       <span className="text-gray-500">Quantity:</span>
                       <select
                         className="bg-white border border-slate-200 text-slate-800 text-sm rounded-lg focus:ring-[#1C75BC] focus:border-[#1C75BC] block px-2 py-1 font-bold"
-                        value={quote?.qty || "100"}
-                        onChange={(e) => {
-                          const newQty = e.target.value;
-                          if (quote && setQuote) {
-                            // Find category data to get correct pricing
-                             const catData = getCategoryData(quote.categoryId, quote.category);
-                            let newPrice = 0;
-
-                            if (catData && catData.pricing?.prices) {
-                              if (((catData as any).id === "cat-001" || (catData as any).id === "cat-174" || (catData as any).slug === "booklets") && quote.pages) {
-                                // Booklets logic
-                                const pagePrices = (catData.pricing.prices as Record<string, Record<string, number>>)[quote.pages];
-                                if (pagePrices) newPrice = pagePrices[newQty] || 0;
-                              } else {
-                                // Other products
-                                newPrice = (catData.pricing.prices as Record<string, number>)[newQty] || 0;
-                              }
-                            }
-
-                            // Fallback if price calculation fails
-                            if (newPrice === 0) {
-                              const currentPrice = parseFloat(quote.price.replace(/[^\\d.]/g, '')) || 0;
-                              const currentQty = parseInt(quote.qty) || 100;
-                              const unitPrice = currentPrice / currentQty;
-                              newPrice = (unitPrice * parseInt(newQty));
-                            }
-
-                            setQuote({ ...quote, qty: newQty, price: `$${newPrice.toFixed(2)}` });
-                          }
-                        }}
+                        value={quote?.qty || ""}
+                        onChange={(e) => chooseQuantity(e.target.value)}
                       >
-                        <option value="50">50 copies</option>
-                        <option value="100">100 copies</option>
-                        <option value="200">200 copies</option>
-                        <option value="500">500 copies</option>
-                        <option value="1000">1000 copies</option>
+                        <option value="" disabled>Choose</option>
+                        {productPrice.quantities.map((value) => (
+                          <option key={value} value={value}>{value} copies</option>
+                        ))}
                       </select>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-gray-500">Total Price:</span>
-                      <span className="font-bold text-emerald-600">{quote?.price || "$268.00"}</span>
+                      <span className="font-bold text-emerald-600">{(() => {
+                        if (!quote?.qty) return "Choose a quantity";
+                        const price = productPrice.priceFor(quote.qty);
+                        return price === null ? "Shown in your cart" : `$${price.toFixed(2)}`;
+                      })()}</span>
                     </div>
                   </div>
                 </div>
@@ -4245,10 +4315,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               >
                 {isUserDesign ? "Save Order Design" : "Continue to Save Template"}
               </Button>
-            ) : user ? (
+            ) : (
               <div className="flex gap-4">
                 <Button
-                  onClick={handleManualSave}
+                  onClick={handleSaveClick}
                   disabled={saveStatus === "Saving..."}
                   variant="outline"
                   className="border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
@@ -4256,26 +4326,16 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   {saveStatus === "Saving..." ? "Saving..." : saveStatus === "Saved" ? "Saved!" : "Save Design"}
                 </Button>
                 <Button
-                  onClick={() => handleAddToCart(false)}
+                  onClick={() => startOrder("cart")}
                   className="bg-white border-2 border-[#1C75BC] text-[#1C75BC] hover:bg-[#ebf3f9] font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
                 >
                   Add to Cart
                 </Button>
                 <Button
-                  onClick={() => handleAddToCart(true)}
+                  onClick={() => startOrder("buy")}
                   className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
                 >
                   Buy Now
-                </Button>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-2">
-                <p className="text-sm text-slate-500 font-medium">Log in to save designs and checkout.</p>
-                <Button
-                  onClick={() => router.push(buildLoginRedirectUrl(getCurrentBrowserUrl()))}
-                  className="bg-[#1C75BC] hover:bg-[#15609c] text-white font-bold px-10 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all"
-                >
-                  Login to Continue
                 </Button>
               </div>
             )}
@@ -4403,6 +4463,36 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         />
       )}
 
+      {signUpReason && (
+        <SaveProjectDialog
+          startAt={signUpReason === "prompt" ? "prompt" : "signup"}
+          onClose={() => {
+            setSignUpReason(null);
+            setReplaceImageId(null);
+          }}
+          onSignedIn={() => {
+            setAfterSignUp(signUpReason);
+            setSignUpReason(null);
+          }}
+        />
+      )}
+
+      {orderAwaitingQty && (
+        <QuantityDialog
+          open
+          quantities={productPrice.quantities}
+          priceFor={productPrice.priceFor}
+          confirmLabel={orderAwaitingQty === "buy" ? "Continue to checkout" : "Add to cart"}
+          onClose={() => setOrderAwaitingQty(null)}
+          onConfirm={(qty) => {
+            const isBuyNow = orderAwaitingQty === "buy";
+            setOrderAwaitingQty(null);
+            chooseQuantity(qty);
+            void handleAddToCart(isBuyNow, qty);
+          }}
+        />
+      )}
+
       {isAdminMode && (
         <FontLibraryModal
           isOpen={isFontManagerOpen}
@@ -4432,7 +4522,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           onRequestReplace={() => {
             setReplaceImageId(editingImage.id);
             setEditingImage(null);
-            setIsImagePickerOpen(true);
+            openPhotoPicker();
           }}
         />
       )}

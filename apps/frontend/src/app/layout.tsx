@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { EditorProvider } from "@/context/EditorContext";
 import { AuthProvider } from "@/context/AuthContext";
 import "./globals.css";
+import { Toaster } from "react-hot-toast";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://sydneyfuneralprinting.com.au";
 
@@ -37,6 +38,7 @@ export default function RootLayout({
             {children}
           </EditorProvider>
         </AuthProvider>
+        <Toaster position="top-center" toastOptions={{ duration: 4000 }} />
       </body>
     </html>
   );
