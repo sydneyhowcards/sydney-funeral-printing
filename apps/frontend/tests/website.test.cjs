@@ -915,3 +915,11 @@ test('print files are named by job number, product code and quantity', () => {
     ['SFP10000', 'SFP1002', 'SFP999', 'SFP-old'],
   );
 });
+
+test('starting price is the lowest price for the smallest quantity', () => {
+  const { startingPrice } = require('../src/lib/product-price');
+  assert.deepEqual(startingPrice({ 50: 95, 100: 116 }), { quantity: '50', price: 95 });
+  assert.deepEqual(startingPrice({ 8: { 50: 160, 100: 215 }, 4: { 50: 132, 100: 161 } }), { quantity: '50', price: 132 });
+  assert.deepEqual(startingPrice({ 50: { 8: 160, 4: 132 } }), { quantity: '50', price: 132 });
+  assert.equal(startingPrice({}), null);
+});

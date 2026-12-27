@@ -14,9 +14,8 @@ import { normalizeUploadUrl } from "@/lib/image-url";
  * "Choose a design" section shown directly on a product page (/pricing?type=…), so a customer
  * reaches a template in two clicks from the home page: product picture → template.
  *
- * Quantity is not required here: a template opens straight in the editor, which asks for the
- * quantity when they order. If the customer already picked one on the product page, it is
- * carried across.
+ * Quantity is not asked here: a template opens straight in the editor, which asks for the
+ * quantity when they order.
  *
  * Every entry point first writes a fresh quote for THIS product. The quote persists in
  * sessionStorage, so without this a customer who earlier priced another product (e.g. booklets)
@@ -25,13 +24,11 @@ import { normalizeUploadUrl } from "@/lib/image-url";
 interface ProductTemplatesProps {
   categoryId: string;
   categoryName: string;
-  /** Quantity / pages / price already chosen in the product page's quote box, if any. */
-  selection: { pages: string; qty: string; price: number | null };
 }
 
 type TemplateSummary = Awaited<ReturnType<typeof getTemplateIndex>>[number];
 
-export function ProductTemplates({ categoryId, categoryName, selection }: ProductTemplatesProps) {
+export function ProductTemplates({ categoryId, categoryName }: ProductTemplatesProps) {
   const router = useRouter();
   const { setQuote, resetEditor } = useEditor();
   // Templates are stored with the category they were loaded for, so switching product shows the
@@ -53,27 +50,13 @@ export function ProductTemplates({ categoryId, categoryName, selection }: Produc
   const loading = loaded?.categoryId !== categoryId;
   const templates = loading ? [] : loaded.templates;
 
-  const hasPrice = selection.qty && selection.price !== null && selection.price > 0;
-
   const startFreshQuote = () => {
-    setQuote({
-      category: categoryName,
-      categoryId,
-      pages: selection.pages,
-      qty: hasPrice ? selection.qty : "",
-      price: hasPrice ? `$${selection.price}` : "",
-    });
+    setQuote({ category: categoryName, categoryId, pages: "", qty: "", price: "" });
   };
 
   const handleSelect = (templateId: string) => {
     startFreshQuote();
-    const query = new URLSearchParams({ designId: templateId });
-    if (selection.pages) query.set("pages", selection.pages);
-    if (hasPrice) {
-      query.set("qty", selection.qty);
-      query.set("price", `$${selection.price}`);
-    }
-    router.push(`/editor?${query.toString()}`);
+    router.push(`/editor?designId=${encodeURIComponent(templateId)}`);
   };
 
   const handleBlank = () => {

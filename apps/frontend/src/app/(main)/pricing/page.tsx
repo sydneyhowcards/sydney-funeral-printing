@@ -2,34 +2,27 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, useEffect, useMemo, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { ArrowLeft, Sparkles, HelpCircle, FileText, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
 import { normalizeUploadUrl } from "@/lib/image-url";
 import { ProductTemplates } from "@/components/ProductTemplates";
 
+import { fetchCategories, fetchSingleCategory, Category } from "@/lib/categories-store";
+import { startingPrice, type PriceTable } from "@/lib/product-price";
+
 interface CategoryInfo {
-  id?: string;
+  id: string;
   title: string;
-  subTitle: string;
-  dimensions: string;
-  paper: string;
-  requirements: string;
-  sideText: string;
-  shortDescription?: string;
-  image: string;
-  subImages: string[];
-  options: {
-    pages?: string[];
-    quantities: string[];
-  };
-  pricing: any;
+  intro: string;
+  details: string[];
+  images: string[];
+  startingPrice: ReturnType<typeof startingPrice>;
 }
 
-import { fetchCategories, fetchSingleCategory, Category } from "@/lib/categories-store";
+/** The Using AI guide covers flat cards and bookmarks only. */
+const hasAiGuide = (title: string) => !/booklet|fold/i.test(title);
 
 function PricingContent() {
   const searchParams = useSearchParams();
@@ -38,32 +31,8 @@ function PricingContent() {
   
   const [categories, setCategories] = useState<Category[]>([]);
   const [info, setInfo] = useState<CategoryInfo | null>(null);
-  const [selection, setSelection] = useState({
-    pages: "",
-    qty: ""
-  });
   const [displayImage, setDisplayImage] = useState("");
-  const [imgError, setImgError] = useState(false);
-
-  const isBooklet = info ? (info.id === "cat-001" || info.id === "cat-174" || info.title.toLowerCase().includes("booklet")) : false;
-
-  const price = useMemo(() => {
-    if (!info) return null;
-    if (selection.qty && (!isBooklet || selection.pages)) {
-      if (isBooklet) {
-        const outerPages = info.pricing[selection.pages];
-        const outerQty = info.pricing[selection.qty];
-        if (outerPages && typeof outerPages === "object") {
-          return Number(outerPages[selection.qty]) || 0;
-        } else if (outerQty && typeof outerQty === "object") {
-          return Number(outerQty[selection.pages]) || 0;
-        }
-      } else {
-        return Number(info.pricing[selection.qty]) || 0;
-      }
-    }
-    return null;
-  }, [selection, isBooklet, info]);
+  const [brokenImages, setBrokenImages] = useState<string[]>([]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -84,46 +53,27 @@ function PricingContent() {
         const fullCat = await fetchSingleCategory(cat.id);
         const targetCat = fullCat || cat;
 
-        const pageField = targetCat.fields?.find(f => f.key === "pages" || f.key === "page");
-        const qtyField = targetCat.fields?.find(f => f.key === "quantity" || f.key === "qty");
+        const pricing = targetCat.pricing as unknown as { prices?: PriceTable } | undefined;
+        const images = [...new Set([targetCat.image, ...(targetCat.images || [])].filter(Boolean).map((img) => normalizeUploadUrl(img)))];
 
-        const subImages = targetCat.images && targetCat.images.length > 0 
-          ? [targetCat.image, ...targetCat.images].filter(Boolean).map((img) => normalizeUploadUrl(img)) as string[]
-          : [targetCat.image, "/home/floral-booklet.png", "/home/folded-memorial.png"].filter(Boolean).map((img) => normalizeUploadUrl(img)) as string[];
-
-        const defaultImg = normalizeUploadUrl(targetCat.image) || subImages[0] || "";
-
-        // Resolve pricing matrix from the populated 'pricing' subdocument
-        const categoryPricing = targetCat.pricing && typeof targetCat.pricing === 'object'
-          ? (targetCat.pricing as any).prices || {}
-          : {};
-
-        const categoryInfo: CategoryInfo = {
+        setInfo({
           id: targetCat.id,
           title: targetCat.name,
-          subTitle: targetCat.specifications?.title || "Product Size",
-          dimensions: targetCat.specifications?.details || "",
-          paper: targetCat.paperDescription ?? "",
-          shortDescription: targetCat.description || "",
-          // Admin-set highlight only; no hardcoded fallback text.
-          requirements: targetCat.features?.find((f) => f.trim()) || "",
-          sideText: targetCat.longDescription || "",
-          image: defaultImg,
-          subImages,
-          options: {
-            pages: pageField ? pageField.values : undefined,
-            quantities: qtyField ? qtyField.values : ["50", "100", "200", "500", "1000"]
-          },
-          pricing: categoryPricing
-        };
-
-        setInfo(categoryInfo);
-        setDisplayImage(defaultImg);
-        setSelection({ pages: "", qty: "" });
+          intro: targetCat.longDescription || "",
+          details: (targetCat.description || "").split("\n").map((line) => line.trim()).filter(Boolean),
+          images,
+          startingPrice: startingPrice(pricing?.prices),
+        });
+        setDisplayImage(images[0] || "");
+        setBrokenImages([]);
       };
       loadSingle();
     }
   }, [categories, typeParam]);
+
+  const images = info?.images.filter((img) => !brokenImages.includes(img)) || [];
+  const mainImage = images.includes(displayImage) ? displayImage : images[0] || "/home/floral-booklet.png";
+  const hideImage = (img: string) => setBrokenImages((current) => [...current, img]);
 
   if (!info) {
     return (
@@ -135,166 +85,75 @@ function PricingContent() {
 
   return (
     <div className="container mx-auto max-w-7xl px-4 py-12 selection:bg-blue-200">
-      {/* Main Content Area */}
-      <div className="flex flex-col md:flex-row justify-between items-start mb-16 gap-12">
-        <div className="w-full md:w-1/2 group">
-          {/* Product Showcase */}
-          <div className="space-y-8">
-            <div className="relative aspect-[4/3] w-full max-w-[500px] rounded-3xl overflow-hidden bg-white shadow-2xl shadow-blue-900/10 group-hover:shadow-blue-900/20 transition-all duration-500">
-              <Image 
-                src={imgError || !displayImage ? "/home/floral-booklet.png" : displayImage} 
-                alt={info.title} 
-                fill 
-                className="object-cover" 
-                onError={() => setImgError(true)}
-              />
-              <div className="absolute bottom-0 left-0 right-0 bg-[#1C75BC]/90 backdrop-blur-md text-white py-4 text-center text-xl font-black tracking-tight">
-                {info.title}
-              </div>
-            </div>
-            
-            {/* Thumbnails */}
-            <div className="flex gap-4">
-              {info.subImages.map((imgSrc, i) => (
-                <div 
-                  key={i} 
-                  onClick={() => setDisplayImage(imgSrc)}
-                  className={`relative w-24 aspect-[4/3] border-2 rounded-2xl overflow-hidden cursor-pointer transition-all duration-300 shadow-sm hover:shadow-md ${displayImage === imgSrc ? 'border-[#1C75BC] opacity-100 scale-105' : 'border-transparent hover:border-[#1C75BC] opacity-70 hover:opacity-100'}`}
+      {/* Photo and details: two equal halves that finish level with each other */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-16 mb-20">
+        <div className="space-y-4">
+          <div className="relative aspect-[4/3] w-full rounded-3xl overflow-hidden bg-white shadow-xl shadow-blue-900/10">
+            <Image
+              key={mainImage}
+              src={mainImage}
+              alt={info.title}
+              fill
+              priority
+              sizes="(min-width: 1280px) 600px, (min-width: 768px) 50vw, 100vw"
+              className="object-cover"
+              onError={() => hideImage(mainImage)}
+            />
+          </div>
+          {/* Extra photos added in Admin, if there are any */}
+          {images.length > 1 && (
+            <div className="flex flex-wrap gap-4">
+              {images.map((img, i) => (
+                <button
+                  type="button"
+                  key={img}
+                  onClick={() => setDisplayImage(img)}
+                  aria-label={`Show photo ${i + 1} of ${info.title}`}
+                  className={`relative w-24 aspect-[4/3] border-2 rounded-2xl overflow-hidden transition-all ${mainImage === img ? "border-[#1C75BC]" : "border-transparent opacity-70 hover:opacity-100 hover:border-[#1C75BC]"}`}
                 >
-                  <Image src={imgSrc} alt={`${info.title} thumbnail ${i + 1}`} fill className="object-cover" />
-                </div>
+                  <Image src={img} alt="" fill sizes="96px" className="object-cover" onError={() => hideImage(img)} />
+                </button>
               ))}
             </div>
-          </div>
+          )}
         </div>
 
-        <div className="w-full md:w-1/2 space-y-12 md:pt-12">
-          {/* Product Details Columns */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-            <div className="space-y-6">
-              <div className="space-y-1">
-                <h2 className="text-[#1C75BC] text-2xl font-black leading-tight tracking-tight uppercase">{info.title}</h2>
-                <div className="h-1 w-12 bg-blue-400/50 rounded-full" />
-                {info.shortDescription && <p className="text-[#1C75BC] whitespace-pre-line pt-3">{info.shortDescription}</p>}
-              </div>
-              {/* Shown only when the category has a Feature set in Admin → Categories. */}
-              {info.requirements && (
-                <div className="flex gap-3">
-                  <FileText className="w-5 h-5 text-[#1C75BC] shrink-0 mt-1 opacity-60" />
-                  <p className="text-[#1C75BC] text-md leading-relaxed">{info.requirements}</p>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-10">
-              {info.sideText && (
-                <p className="text-[#1C75BC] text-[17px] font-semibold italic leading-relaxed text-right md:text-justify opacity-80 whitespace-pre-line">
-                  {info.sideText}
-                </p>
-              )}
-              
-              <div className="flex flex-col gap-4">
-                {[
-                  { href: "/using-ai-artwork-specifications", label: "Using AI" },
-                  { href: "/artwork-specifications", label: "Artwork Specifications" },
-                ].map(({ href, label }) => (
-                  <Link key={href} href={href} className="block w-full">
-                    <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-br from-[#1C75BC] to-[#155a8f] text-white px-6 py-5 rounded-3xl shadow-2xl shadow-blue-900/20 group hover:shadow-blue-500/40 hover:-translate-y-1 transition-all cursor-pointer relative overflow-hidden">
-                      <div className="absolute -top-2 right-24 opacity-10 pointer-events-none">
-                        <HelpCircle className="w-16 h-16" />
-                      </div>
-                      <h3 className="text-xl font-black leading-tight relative z-10 min-w-0 break-words">{label}</h3>
-                      <div className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 bg-white/20 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest group-hover:bg-white group-hover:text-[#1C75BC] transition-all relative z-10">
-                        Click here <ChevronRight className="w-4 h-4" />
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
+        <div className="flex flex-col justify-between gap-6 text-[#1C75BC]">
+          <div className="space-y-6">
+            <h1 className="text-3xl lg:text-4xl font-black leading-tight tracking-tight">{info.title}</h1>
+            {info.intro && <p className="text-lg leading-relaxed">{info.intro}</p>}
+            {info.details.length > 0 && (
+              <ul className="space-y-0.5 border-t border-[#1C75BC]/20 pt-4 leading-relaxed text-slate-600">
+                {info.details.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            )}
           </div>
 
-          {/* Selection Controls */}
-          <div className="space-y-10 max-w-xl bg-white/40 backdrop-blur-md p-8 rounded-[40px] border border-white/60 shadow-xl shadow-blue-900/5">
-            {isBooklet && (
-              <div className="flex flex-col gap-3">
-                <Label className="text-[#1C75BC] text-sm font-black uppercase tracking-widest ml-1">Number of pages</Label>
-                <div className="flex items-center gap-6">
-                  <div className="flex-1">
-                    <Select
-                      value={selection.pages}
-                      onValueChange={(v) => setSelection(prev => ({...prev, pages: v}))}
-                    >
-                      <SelectTrigger className="w-full h-14 border-blue-100 bg-white shadow-sm rounded-2xl focus:ring-4 focus:ring-blue-100 text-[#1C75BC] font-bold text-lg transition-all">
-                        <SelectValue placeholder="Select pages" />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-2xl border-blue-100 shadow-2xl">
-                        {info.options.pages?.map(p => (
-                          <SelectItem key={p} value={p} className="rounded-xl my-1">{p} Pages</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="text-[#1C75BC] text-[10px] font-black uppercase tracking-tighter bg-blue-50 px-3 py-1.5 rounded-full border border-blue-100 shrink-0">
-                    Options: {info.options.pages?.join(", ")}
-                  </div>
-                </div>
-              </div>
+          <div className="space-y-5">
+            {info.startingPrice && (
+              <p className="text-lg">
+                <strong className="text-2xl font-black">From ${info.startingPrice.price}</strong> for {info.startingPrice.quantity}, including GST
+              </p>
             )}
-
-            <div className="flex flex-col gap-3">
-              <Label className="text-[#1C75BC] text-sm font-black uppercase tracking-widest ml-1">Quantity Required</Label>
-              <div className="flex items-center gap-6">
-                <div className="flex-1">
-                  <Select
-                    value={selection.qty}
-                    onValueChange={(v) => setSelection(prev => ({...prev, qty: v}))}
-                  >
-                    <SelectTrigger className="w-full h-14 border-blue-100 bg-white shadow-sm rounded-2xl focus:ring-4 focus:ring-blue-100 text-[#1C75BC] font-bold text-lg transition-all">
-                      <SelectValue placeholder="Select units" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-2xl border-blue-100 shadow-2xl">
-                      {info.options.quantities.map(q => (
-                        <SelectItem key={q} value={q} className="rounded-xl my-1">{q} Units</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="text-[#1C75BC] text-[10px] font-black uppercase tracking-tighter bg-blue-50 px-3 py-1.5 rounded-full border border-blue-100 shrink-0">
-                  Options: {info.options.quantities.join(", ")}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-6 pt-4">
-              <Button 
-                onClick={() => document.getElementById("designs")?.scrollIntoView({ behavior: "smooth" })}
-                className="w-full h-16 bg-gradient-to-r from-[#1C75BC] to-[#4A86E8] hover:from-[#155a8f] hover:to-[#3b6dc2] text-white rounded-2xl font-black text-xl uppercase tracking-[0.2em] shadow-xl shadow-blue-500/20 active:scale-95 transition-all"
-              >
-                Personalise
-              </Button>
-              
-              {price !== null && (
-                <div className="p-8 bg-gradient-to-br from-white to-blue-50/50 rounded-3xl border-2 border-blue-100 text-[#1C75BC] text-center shadow-2xl shadow-blue-900/10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                  <div className="text-sm font-black uppercase tracking-[0.3em] opacity-40 mb-2">Instant Quote</div>
-                  <div className="text-5xl font-black tracking-tighter mb-1">
-                    ${price}
-                  </div>
-                  <div className="text-xs font-bold uppercase tracking-widest opacity-60">(INCL GST)</div>
-                </div>
-              )}
+            <div className="flex flex-col sm:flex-row gap-4">
+              {[
+                ...(hasAiGuide(info.title) ? [{ href: "/using-ai-artwork-specifications", label: "Using AI" }] : []),
+                { href: "/artwork-specifications", label: "Artwork Specifications" },
+              ].map(({ href, label }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="flex flex-1 items-center justify-between gap-2 rounded-2xl bg-[#1C75BC] px-5 py-4 font-bold text-white shadow-md transition-colors hover:bg-[#155a8f]"
+                >
+                  {label} <ChevronRight className="w-5 h-5 shrink-0" />
+                </Link>
+              ))}
             </div>
           </div>
         </div>
       </div>
 
-      {info.id && (
-        <ProductTemplates
-          categoryId={info.id}
-          categoryName={info.title}
-          selection={{ pages: selection.pages, qty: selection.qty, price }}
-        />
-      )}
+      <ProductTemplates categoryId={info.id} categoryName={info.title} />
 
       {/* Back Button Header */}
       <div className="fixed top-10 left-10">
