@@ -1,12 +1,19 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 
 const BUTTON =
   "flex items-center justify-center rounded-xl border-2 border-[#1C75BC] px-6 py-4 text-lg font-bold transition-colors";
-const FOOTER_LINK = "text-white/80 underline-offset-4 transition-colors hover:text-white hover:underline";
+const FOOTER_LINK = "text-white underline-offset-4 hover:underline";
+const DELIVERY_COLUMN =
+  "text-balance border-t border-white/20 pt-6 text-center font-light leading-relaxed xl:text-lg xl:leading-relaxed lg:flex lg:min-h-full lg:flex-col lg:justify-center lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8";
+// The product picture's own background, top to bottom, so the blend carries on either side of it.
+const PICTURE_BLEND = `linear-gradient(${[
+  "#E8F1F8", "#E5EFF7", "#DCEAF3", "#CEE2EE", "#BFD9E9", "#B0D1E4", "#A2C8DF",
+  "#93C0D9", "#85B7D4", "#79AECD", "#6EA5C4", "#649BBC", "#5A92B4", "#4F88AB",
+  "#467EA1", "#3C7294", "#346686", "#2B5977", "#224D69", "#1B425C", "#163B54",
+].join(", ")})`;
 const CONTACT_EMAIL = "james@sydneyfuneralprinting.com.au";
 
 const PRODUCT_LINKS = [
@@ -51,80 +58,90 @@ export function HomeLowerSection() {
             <Link href="/using-ai-artwork-specifications" className={`${BUTTON} text-[#1C75BC] hover:bg-[#1C75BC] hover:text-white`}>Use AI instead</Link>
           </div>
         </div>
-        {/* The picture starts as the page's #E8F1F8 and ends as the panel's #163B54, so neither join shows. */}
-        <Link href="/templates" aria-label="Browse templates" className="mt-6 block bg-[#163B54]">
-          <Image
-            src="/home/product-range.jpg"
-            alt="Memorial cards, folded cards, booklets and bookmarks arranged around an open booklet"
-            width={2880}
-            height={1340}
-            sizes="100vw"
-            className="block h-auto w-full"
-          />
+        {/* The blend starts as the page's #E8F1F8 and ends as the panel's #163B54, so neither join shows. */}
+        <Link href="/templates" aria-label="Browse templates" className="mt-6 block overflow-hidden" style={{ backgroundImage: PICTURE_BLEND }}>
+          <div className="container mx-auto md:px-4">
+            {/* Wider than its column so the products, not the picture's empty edges, line up with the four photos above. */}
+            {/* Ready-made sizes, not next/image: the live server's on-demand resizer hung on this picture. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/home/product-range-1920.webp"
+              srcSet={[828, 1200, 1920, 2880].map((w) => `/home/product-range-${w}.webp ${w}w`).join(", ")}
+              sizes="(min-width: 1536px) 1745px, 100vw"
+              alt="Memorial cards, folded cards, booklets and bookmarks arranged around an open booklet"
+              width={2880}
+              height={1340}
+              loading="lazy"
+              className="block h-auto w-full md:-ml-[8.4%] md:w-[116%] md:max-w-none"
+            />
+          </div>
         </Link>
       </section>
 
-      <footer className="bg-[#163B54] text-white">
+      <footer className="flow-root bg-[#163B54] text-white">
         {/* Pulled up over the empty dark strip at the bottom of the picture. */}
-        <section className="container relative mx-auto -mt-[4vw] grid grid-cols-1 gap-8 px-4 pb-12 md:grid-cols-2 lg:grid-cols-[1.15fr_1.1fr_1.1fr] lg:gap-12 lg:pb-16">
-          <div className="text-center md:col-span-2 lg:col-span-1 lg:text-left">
-            <h2 className="text-[56px] font-light leading-none tracking-tight lg:text-[56px] xl:text-[80px]">
-              <span className="block text-[1.28em] font-extrabold leading-[0.9]">48-hour</span> turnaround*
+        <section className="container relative mx-auto -mt-[3.5vw] 2xl:-mt-20 grid max-w-[1300px] grid-cols-1 gap-7 px-4 pb-12 md:grid-cols-2 lg:grid-cols-[auto_1fr_1fr] lg:items-center lg:gap-8">
+          <div className="text-center md:col-span-2 lg:col-span-1">
+            <h2 className="text-[60px] font-light leading-none tracking-tight lg:text-[60px] xl:text-[84px]">
+              <span className="block text-[1.2em] font-extrabold leading-[0.9]">48-hour</span> turnaround*
             </h2>
-            <p className="mx-auto mt-5 max-w-sm text-sm leading-relaxed text-white/80 lg:mx-0">
-              *Larger orders might take a little longer. Please email{" "}
-              <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-white underline underline-offset-2">{CONTACT_EMAIL}</a>{" "}
-              for accurate turnaround times.
+            <p className="mt-4 text-balance text-xs leading-relaxed text-white/90 lg:max-w-[320px] xl:text-[11.5px] xl:max-w-none xl:whitespace-nowrap">
+              *Larger orders may take longer. Please email{" "}
+              <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-white underline underline-offset-2">{CONTACT_EMAIL}</a>
             </p>
           </div>
-          <div className="border-t border-white/20 pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
-            <h3 className="text-2xl font-bold">Pick up from Drummoyne</h3>
-            <p className="mt-2 text-lg leading-relaxed text-white/90">Monday to Friday, 9:30am to 5pm.</p>
-            <p className="mt-1 leading-relaxed text-white/75">
-              Park out front between 10am and 3pm, or around the corner at clearway times. An Uber or taxi can collect
-              for you.
+          <div className={DELIVERY_COLUMN}>
+            <p>
+              <strong className="font-extrabold">Pick up from Drummoyne</strong>{" "}
+              <span className="whitespace-nowrap">176 Victoria Road,</span> Drummoyne 2047. Monday to Friday, 9:30am to
+              5pm. Park out front between 10am and 3pm, or around the corner at clearway times. An Uber or taxi can
+              collect for you.
             </p>
           </div>
-          <div className="border-t border-white/20 pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
-            <h3 className="text-2xl font-bold">Posted by Australia Post</h3>
-            <p className="mt-2 text-lg leading-relaxed text-white/90">$20 flat rate to the Sydney metro area.</p>
-            <p className="mt-1 leading-relaxed text-white/75">Please allow an extra 3 to 5 days.</p>
+          <div className={DELIVERY_COLUMN}>
+            <p>
+              <strong className="font-extrabold">Posted by Australia Post</strong> We strongly recommend pick up in
+              person, but if you have time we can post to you. $20 flat rate to the Sydney metro area. Please allow an
+              extra 3 to 5 days.
+            </p>
           </div>
         </section>
 
-        <div className="container mx-auto grid grid-cols-1 gap-10 px-4 pt-4 pb-12 sm:grid-cols-2 lg:grid-cols-[2fr_1.2fr_1.2fr_1fr] lg:pb-16">
-          <div>
-            <p className="text-3xl tracking-tight">
-              <span className="font-light">Sydney Funeral</span> <span className="font-extrabold">Printing</span>
-            </p>
-            <p className="mt-4 leading-relaxed text-white/80">Need a hand? We are happy to help.</p>
-            <a href={`mailto:${CONTACT_EMAIL}`} className="mt-1 inline-block break-all font-semibold underline-offset-4 hover:underline">
-              {CONTACT_EMAIL}
-            </a>
+        <div className="bg-black">
+          <div className="container mx-auto grid grid-cols-1 gap-10 px-4 py-12 sm:grid-cols-2 lg:grid-cols-[2fr_1.2fr_1.2fr_1fr] lg:pb-16">
+            <div>
+              <p className="text-3xl tracking-tight">
+                <span className="font-light">Sydney Funeral</span> <span className="font-extrabold">Printing</span>
+              </p>
+              <p className="mt-4 leading-relaxed text-white">Need a hand? We are happy to help.</p>
+              <a href={`mailto:${CONTACT_EMAIL}`} className="mt-1 inline-block break-all font-semibold underline-offset-4 hover:underline">
+                {CONTACT_EMAIL}
+              </a>
+            </div>
+            <FooterColumn title="Our printing">
+              {PRODUCT_LINKS.map(({ href, label }) => (
+                <li key={href}><Link href={href} className={FOOTER_LINK}>{label}</Link></li>
+              ))}
+            </FooterColumn>
+            <FooterColumn title="Planning your order">
+              {HELP_LINKS.map(({ href, label }) => (
+                <li key={href}><Link href={href} className={FOOTER_LINK}>{label}</Link></li>
+              ))}
+            </FooterColumn>
+            <FooterColumn title="Your account">
+              {user ? (
+                <>
+                  <li><Link href="/my-designs" className={FOOTER_LINK}>My designs</Link></li>
+                  <li><button type="button" onClick={() => logout()} className={`cursor-pointer ${FOOTER_LINK}`}>Log out</button></li>
+                </>
+              ) : (
+                <>
+                  <li><Link href="/login" className={FOOTER_LINK}>Log in</Link></li>
+                  <li><Link href="/register" className={FOOTER_LINK}>Create an account</Link></li>
+                </>
+              )}
+            </FooterColumn>
           </div>
-          <FooterColumn title="Our printing">
-            {PRODUCT_LINKS.map(({ href, label }) => (
-              <li key={href}><Link href={href} className={FOOTER_LINK}>{label}</Link></li>
-            ))}
-          </FooterColumn>
-          <FooterColumn title="Planning your order">
-            {HELP_LINKS.map(({ href, label }) => (
-              <li key={href}><Link href={href} className={FOOTER_LINK}>{label}</Link></li>
-            ))}
-          </FooterColumn>
-          <FooterColumn title="Your account">
-            {user ? (
-              <>
-                <li><Link href="/my-designs" className={FOOTER_LINK}>My designs</Link></li>
-                <li><button type="button" onClick={() => logout()} className={`cursor-pointer ${FOOTER_LINK}`}>Log out</button></li>
-              </>
-            ) : (
-              <>
-                <li><Link href="/login" className={FOOTER_LINK}>Log in</Link></li>
-                <li><Link href="/register" className={FOOTER_LINK}>Create an account</Link></li>
-              </>
-            )}
-          </FooterColumn>
         </div>
       </footer>
     </>
