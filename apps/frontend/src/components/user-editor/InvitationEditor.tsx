@@ -113,7 +113,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import * as fabric from "fabric";
-import { pageLabel } from "@/lib/website-editor";
+import { pageLabel, pagesInView } from "@/lib/website-editor";
 import {
   captureCanvas,
   reorderSelection,
@@ -331,6 +331,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       setPages((prev) => prev.map((p) => (p.id === currentPage ? { ...p, canvasData: json } : p)));
     }
     setCurrentPage(newId);
+  };
+
+  /** Clicking the other page of an open pair makes it the one the tools work on. */
+  const activatePage = (id: number) => {
+    if (id === currentPage) return;
+    const previous = canvasInstances[currentPage];
+    if (previous && !(previous as any).destroyed) {
+      previous.discardActiveObject();
+      previous.requestRenderAll();
+    }
+    setSelectedElement(null);
+    setElementPosition(null);
+    handlePageChange(id);
   };
 
   const [activeDesignId, setActiveDesignId] = useState<string | undefined>(designId);
@@ -828,6 +841,24 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       typeof window !== "undefined" ? window.innerWidth / 2 + 405 : 1100,
       typeof window !== "undefined" ? window.innerHeight / 2 - 200 : 120,
     );
+
+  const [viewportWidth, setViewportWidth] = useState(
+    typeof window !== "undefined" ? document.documentElement.clientWidth : 1280,
+  );
+  useEffect(() => {
+    const onResize = () => setViewportWidth(document.documentElement.clientWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const [editArea, setEditArea] = useState({ left: 0, width: viewportWidth });
+  const editAreaRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const measure = () => setEditArea({ left: node.getBoundingClientRect().left, width: node.clientWidth });
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   const handleCopy = () => {
     const canvas = canvasInstances[currentPage];
@@ -1781,16 +1812,17 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   }, [currentPage, canvasInstances, editingText, editingImage, editingShape]);
 
   // When switching pages, force the newly-visible canvas to recalculate and re-render
+  // (every mounted one, because folded cards and booklets show two pages at once)
   useEffect(() => {
-    const canvas = canvasInstances[currentPage];
-    if (canvas && !(canvas as any).destroyed) {
-      // Small delay to let the DOM update visibility first
-      const timer = setTimeout(() => {
+    // Small delay to let the DOM update visibility first
+    const timer = setTimeout(() => {
+      Object.values(canvasInstances).forEach((canvas) => {
+        if ((canvas as any).destroyed) return;
         canvas.calcOffset();
         canvas.requestRenderAll();
-      }, 50);
-      return () => clearTimeout(timer);
-    }
+      });
+    }, 50);
+    return () => clearTimeout(timer);
   }, [currentPage, canvasInstances]);
 
   const trimCropFor = (p: { width?: number; height?: number }, canvasZoom = 1) => trimCropRect(p, bleed || 0, canvasZoom);
@@ -2363,8 +2395,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     ) => {
       if (!elementId || elementId === "") return;
 
-      // Find in state first (to preserve ID and basic type if possible)
-      let element = pages
+      // Find in state first (to preserve ID and basic type if possible), looking at the
+      // current page first because ids can repeat from one page to the next.
+      let element = [...pages]
+        .sort((a, b) => Number(b.id === currentPage) - Number(a.id === currentPage))
         .map((p) => p.elements || [])
         .flat()
         .find((e: any) => e.id === elementId);
@@ -2474,7 +2508,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         }
       }
     },
-    [pages],
+    [pages, currentPage],
   );
 
   const handleTextSave = useCallback(
@@ -2839,6 +2873,41 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const page = pages.find((p) => p.id === currentPage);
 
+  // ── Open pairs (folded cards and booklets) ──
+  // Pages 2-3, 4-5… are edited side by side as they will be seen. Each keeps its own canvas, so
+  // saving, pricing and the print PDF still deal in single pages. Phones are too narrow for two.
+  const currentPageIndex = Math.max(0, pages.findIndex((p) => p.id === currentPage));
+  const pageCategory = currentCategoryIdentifier || isBookletProduct;
+  const inViewWith = (index: number) =>
+    viewportWidth >= 768 ? pagesInView(index, pages.length, pageCategory) : [index];
+  const visibleIndexes = inViewWith(currentPageIndex);
+  const isSpread = visibleIndexes.length === 2;
+  const nextPageIndex = visibleIndexes[visibleIndexes.length - 1] + 1;
+  const previousPageIndex = inViewWith(Math.max(0, visibleIndexes[0] - 1))[0] < visibleIndexes[0]
+    ? inViewWith(visibleIndexes[0] - 1)[0]
+    : -1;
+
+  // Two pages need more room, so the tools start a little further right, and the pair is moved
+  // left and then shrunk only as far as it must be to stay clear of them. Measured from the
+  // editing area, not the window, because admin has a side menu.
+  const hasSpreads = pages.length > 2 && pagesInView(1, pages.length, pageCategory).length === 2;
+  const toolsShift = hasSpreads ? 45 + editArea.left / 2 : 0;
+  const keepToolsOnScreen = (x: number) => (hasSpreads ? Math.min(x + toolsShift, viewportWidth - 228) : x);
+  const toolsLeft = keepToolsOnScreen(sideToolsPos.x);
+  // Where the tools sit until they are dragged (348: useDraggable keeps them this far from the edge)
+  const roomRight = keepToolsOnScreen(Math.min(viewportWidth / 2 + 405, viewportWidth - 348)) - 12;
+  const spreadTrimWidth = isSpread
+    ? visibleIndexes.reduce((sum, i) => sum + (pages[i].width || 595.3), 0) + 2 * (bleed || 0) * PT_PER_MM_THUMB
+    : 0;
+  const viewZoom = isSpread ? zoom * Math.min(1, (roomRight - editArea.left - 48) / spreadTrimWidth) : zoom;
+  const spreadShift = isSpread
+    ? Math.max(0, editArea.left + editArea.width / 2 + (spreadTrimWidth * viewZoom) / 2 - roomRight)
+    : 0;
+  const trimInset = (bleed || 0) * PT_PER_MM_THUMB * viewZoom + 1;
+
+  // "Fold" sits just above the card, or above the bleed when that is showing
+  const foldTop = showBleedGuides && bleed > 0 ? -20 : trimInset - 22;
+
   /** The page as it is on screen now, without guides, selection or zoom. */
   const livePageImage = (p: Page) => {
     const activeCanvas = canvasInstances[p.id];
@@ -2901,9 +2970,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     }
 
     if (currentStep === 2) {
-      const currentIndex = pages.findIndex((p) => p.id === currentPage);
-      if (currentIndex < pages.length - 1) {
-        handlePageChange(pages[currentIndex + 1].id);
+      if (nextPageIndex < pages.length) {
+        handlePageChange(pages[nextPageIndex].id);
         return;
       }
       setIsReviewMode(true);
@@ -2917,9 +2985,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const handleBack = () => {
     if (currentStep === 2) {
-      const currentIndex = pages.findIndex((p) => p.id === currentPage);
-      if (currentIndex > 0) {
-        handlePageChange(pages[currentIndex - 1].id);
+      if (previousPageIndex >= 0) {
+        handlePageChange(pages[previousPageIndex].id);
         return;
       }
       
@@ -3379,8 +3446,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     }
   };
 
-  const currentPageIndex = Math.max(0, pages.findIndex((p) => p.id === currentPage));
-
   return (
     <div className="min-h-screen w-full max-w-full min-w-0 flex flex-col bg-[#E8F1F8] overflow-x-hidden">
       {/* Stepper Header */}
@@ -3391,8 +3456,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           <div className="w-[120px] sm:w-[170px] flex-shrink-0 flex items-center">
             {currentStep === 2 && !isReviewMode && (
               <Button
-                disabled={currentPageIndex <= 0}
-                onClick={() => handlePageChange(pages[currentPageIndex - 1].id)}
+                disabled={previousPageIndex < 0}
+                onClick={() => handlePageChange(pages[previousPageIndex].id)}
                 variant="outline"
                 className="border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
                 title="Previous Page"
@@ -3482,9 +3547,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           {/* RIGHT AREA: Next / Review button for Editor + Save Status */}
           <div className="w-[120px] sm:w-[250px] flex-shrink-0 flex items-center justify-end gap-2 sm:gap-4">
             {currentStep === 2 && !isReviewMode && (
-              currentPageIndex < pages.length - 1 ? (
+              nextPageIndex < pages.length ? (
                 <Button
-                  onClick={() => handlePageChange(pages[currentPageIndex + 1].id)}
+                  onClick={() => handlePageChange(pages[nextPageIndex].id)}
                   className="bg-[#1C75BC] hover:bg-[#15609c] text-white flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider"
                   title="Next Page"
                   aria-label="Next Page"
@@ -3608,11 +3673,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               {pages.map((p, index) => {
                 const thumbSrc = pageThumbnails[p.id];
                 const isPageCompleted = (p.elements?.length || 0) > 0;
+                const isInView = visibleIndexes.includes(index);
+                const pairIndexes = inViewWith(index);
+                const isRightOfPair = pairIndexes.length === 2 && pairIndexes[1] === index;
 
                 return (
                   <div
                     key={p.id}
-                    className="text-center flex-shrink-0 group relative"
+                    // The two halves of an open pair sit together, like the card itself
+                    className={`text-center flex-shrink-0 group relative ${isRightOfPair ? "-ml-3.5" : ""}`}
                   >
                     <div className="absolute -top-2 left-0 right-0 flex justify-between px-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
                       <button
@@ -3648,7 +3717,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
                     <button
                       onClick={() => handlePageChange(p.id)}
-                      className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${currentPage === p.id
+                      className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${isInView
                           ? "border-blue-500 ring-2 ring-blue-500/20"
                           : "border-gray-200 hover:border-blue-300"
                         }`}
@@ -3678,7 +3747,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       )}
                     </button>
                     <div
-                      className={`mt-1 text-[10px] font-medium ${currentPage === p.id ? "text-blue-500" : "text-gray-400"
+                      className={`mt-1 text-[10px] font-medium ${isInView ? "text-blue-500" : "text-gray-400"
                         }`}
                     >
                       {pageLabel(index, pages.length, currentCategoryIdentifier || isBookletProduct)}
@@ -3719,17 +3788,23 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           </div>
 
           {/* Main Editor Area */}
-          <div className="flex-1 flex flex-col items-center justify-start px-4 pb-4 pt-2 md:px-12 md:pb-12 md:pt-4 overflow-auto custom-scrollbar relative">
+          <div ref={editAreaRef} className="flex-1 flex flex-col items-center justify-start px-4 pb-4 pt-2 md:px-12 md:pb-12 md:pt-4 overflow-auto custom-scrollbar relative">
 
 
-            <div ref={containerRef} className="relative flex items-center">
-              <div>
-                {pages.map((p) => {
+            <div
+              ref={containerRef}
+              className="relative flex items-center pt-5"
+              // "safe": when zoomed wider than the screen, the left edge can still be scrolled to
+              style={isSpread ? { alignSelf: "safe center", marginRight: spreadShift * 2 } : undefined}
+            >
+              <div className="flex items-start">
+                {pages.map((p, index) => {
                   const isMounted = mountedPages.has(p.id);
-                  const isCurrent = currentPage === p.id;
+                  const isVisible = visibleIndexes.includes(index);
+                  const foldSide = !isSpread || !isVisible ? undefined : index === visibleIndexes[0] ? "right" : "left";
 
-                  // Mount a page the first time it becomes current
-                  if (isCurrent && !isMounted) {
+                  // Mount a page the first time it comes into view
+                  if (isVisible && !isMounted) {
                     // Use a microtask to avoid setState during render
                     queueMicrotask(() => {
                       setMountedPages(prev => {
@@ -3742,18 +3817,22 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   }
 
                   // Don't render canvas until the page has been mounted
-                  if (!isCurrent && !isMounted) return null;
+                  if (!isVisible && !isMounted) return null;
 
                   return (
                     <div
                       key={p.id}
+                      data-page={index + 1}
+                      onPointerDownCapture={() => activatePage(p.id)}
                       style={{
                         // Use visibility instead of display:none so Fabric canvas can measure properly
-                        visibility: isCurrent ? "visible" : "hidden",
-                        position: isCurrent ? "relative" : "absolute",
-                        pointerEvents: isCurrent ? "auto" : "none",
+                        visibility: isVisible ? "visible" : "hidden",
+                        position: isVisible ? "relative" : "absolute",
+                        pointerEvents: isVisible ? "auto" : "none",
                         top: 0,
                         left: 0,
+                        // Bring the two trim edges together at the fold
+                        marginLeft: foldSide === "left" ? -2 * trimInset : undefined,
                       }}
                     >
                       <PageCanvas
@@ -3764,10 +3843,39 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                         onCanvasReady={(canvas) =>
                           handleCanvasReady(p.id, canvas)
                         }
-                        zoom={zoom}
+                        zoom={viewZoom}
                         bleedMm={bleed}
                         showBleedGuides={showBleedGuides}
+                        foldSide={foldSide}
                       />
+                      {/* Which of the two pages the tools are working on */}
+                      {isSpread && currentPage === p.id && (
+                        <div
+                          className="pointer-events-none absolute z-[60] ring-2 ring-[#1C75BC]/60"
+                          style={{
+                            left: trimInset,
+                            top: trimInset,
+                            width: (p.width || 595.3) * viewZoom,
+                            height: (p.height || 841.9) * viewZoom,
+                          }}
+                        />
+                      )}
+                      {/* Drawn over the page, never on it, so it cannot reach the PDF */}
+                      {foldSide === "left" && (
+                        <div
+                          className="pointer-events-none absolute z-[70] flex -translate-x-1/2 flex-col items-center"
+                          style={{ left: trimInset, top: foldTop, height: trimInset - foldTop + (p.height || 841.9) * viewZoom + 8 }}
+                        >
+                          <span className="text-[11px] font-bold leading-[18px] text-[#1C75BC]">Fold</span>
+                          <span className="w-px flex-1 bg-[#1C75BC] shadow-[0_0_0_0.5px_rgba(255,255,255,0.7)]" />
+                        </div>
+                      )}
+                      <p
+                        className={`text-center text-sm ${currentPage === p.id ? "font-bold text-[#1C75BC]" : "font-medium text-slate-500"}`}
+                      >
+                        {pageLabel(index, pages.length, pageCategory)}
+                        {foldSide && ` (${foldSide === "right" ? "left" : "right"}-hand side)`}
+                      </p>
                     </div>
                   );
                 })}
@@ -3777,7 +3885,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               <div
                 className="fixed flex flex-col bg-white shadow-2xl rounded-xl overflow-hidden border border-gray-200 z-[200] hidden md:flex no-deselect"
                 style={{
-                  left: `${sideToolsPos.x}px`,
+                  left: `${toolsLeft}px`,
                   top: `${sideToolsPos.y}px`,
                   width: "220px",
                 }}

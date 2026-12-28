@@ -38,6 +38,18 @@ export function pageLabel(
   if (count === 1) return 'Front';
   return `Page ${index + 1}`;
 }
+/**
+ * The pages seen together when the finished piece is held open, as indexes into `pages`.
+ * Folded cards and booklets open to pages 2-3, 4-5 and so on; the covers, and every page of any
+ * other product, are seen on their own. Display only: pages are still stored and printed singly.
+ */
+export function pagesInView(index: number, count: number, category?: string | boolean): number[] {
+  const cat = typeof category === 'string' ? category : '';
+  const opens = category === true || /booklet|fold/i.test(cat) || ['cat-001', 'cat-174', 'cat-002', 'cat-916'].includes(cat);
+  if (!opens || index <= 0 || index >= count - 1) return [index];
+  const left = index % 2 === 1 ? index : index - 1;
+  return left + 1 < count - 1 ? [left, left + 1] : [left];
+}
 export function textPreviewColor(color: string) {
   return /^(#fff(?:fff)?|white|rgba?\(\s*255[ ,]+255[ ,]+255(?:[ ,/]+1)?\s*\))$/i.test(color.trim()) ? '#64748b' : color;
 }

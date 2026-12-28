@@ -33,6 +33,8 @@ interface PageCanvasProps {
   /** Bleed value in mm. 0 = no bleed. Defaults to 0. */
   bleedMm?: number;
   showBleedGuides?: boolean;
+  /** Which edge is the fold when this page is shown beside its partner. That edge is cut at the trim line. */
+  foldSide?: "left" | "right";
 }
 
 export function PageCanvas({
@@ -44,6 +46,7 @@ export function PageCanvas({
   zoom = 1,
   bleedMm = 5,
   showBleedGuides = true,
+  foldSide,
 }: PageCanvasProps) {
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const fabricCanvasRef = useRef<fabric.Canvas | null>(null);
@@ -1148,7 +1151,8 @@ export function PageCanvas({
       });
       fabricCanvasRef.current.setZoom(zoom);
     }
-  }, [zoom, page.width, page.height, bleedPt]);
+    // canvasLoading: a page opened while zoomed must pick the zoom up once it has loaded.
+  }, [zoom, page.width, page.height, bleedPt, canvasLoading]);
 
   // The bleed strip is shown when the user turns the guides on, or
   // automatically while any movable object extends into it.
@@ -1156,7 +1160,14 @@ export function PageCanvas({
   // Hidden: clip the strip away visually. clip-path does not change layout or
   // the canvas's bounding rect, so Fabric's pointer maths and drags into the
   // bleed keep working, and revealing it mid-drag causes no jump.
-  const bleedInsetPx = bleedMm > 0 && !bleedVisible ? bleedPt * zoom + 1 : 0;
+  const trimInsetPx = bleedPt * zoom + 1;
+  const bleedInsetPx = bleedMm > 0 && !bleedVisible ? trimInsetPx : 0;
+  const visibleInset = [
+    bleedInsetPx,
+    foldSide === "right" ? trimInsetPx : bleedInsetPx,
+    bleedInsetPx,
+    foldSide === "left" ? trimInsetPx : bleedInsetPx,
+  ].map((px) => `${px}px`).join(" ");
 
   return (
     <div
@@ -1169,11 +1180,11 @@ export function PageCanvas({
       {/* Shadow tracks the visible area (card only, or card + bleed) */}
       <div
         className="absolute shadow-sm rounded-sm pointer-events-none transition-[inset] duration-200 ease-out"
-        style={{ inset: bleedInsetPx }}
+        style={{ inset: visibleInset }}
       />
       <div
         className="absolute inset-0 bg-slate-200 p-[1px] rounded-sm transition-[clip-path] duration-200 ease-out"
-        style={{ clipPath: `inset(${bleedInsetPx}px)` }}
+        style={{ clipPath: `inset(${visibleInset})` }}
       >
       {/* Loading Overlay */}
       {canvasLoading && (
@@ -1210,8 +1221,8 @@ export function PageCanvas({
       </div>
 
       {/* Bleed Information Text */}
-      {bleedVisible && (
-        <div className="absolute -bottom-16 left-0 right-0 flex items-center justify-center gap-3 text-[11px] text-slate-500 leading-tight">
+      {bleedVisible && foldSide !== "left" && (
+        <div className="absolute -bottom-20 left-0 right-0 flex items-center justify-center gap-3 text-[11px] text-slate-500 leading-tight">
           <div className="relative w-7 h-7 bg-slate-300 shrink-0">
              <div className="absolute top-1/4 left-1/4 right-0 bottom-0 bg-slate-100 border-l border-t border-dashed border-slate-500"></div>
           </div>

@@ -15,7 +15,7 @@ for (const extension of ['.ts', '.tsx']) require.extensions[extension] = (module
   const result = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { fileName: filename, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } });
   module._compile(result.outputText, filename);
 };
-const { NUDGE_PT, pageLabel, textPreviewColor, previewRatio, clampPanel } = require('../src/lib/website-editor');
+const { NUDGE_PT, pageLabel, pagesInView, textPreviewColor, previewRatio, clampPanel } = require('../src/lib/website-editor');
 const { drawPrintCropMarks } = require('../src/lib/pdf-helpers');
 const {
   captureCanvas,
@@ -914,4 +914,15 @@ test('print files are named by job number, product code and quantity', () => {
     ['SFP999', 'SFP-old', 'SFP1002', 'SFP10000'].map((orderNumber) => ({ orderNumber, createdAt: at })).sort(byJobNumber).map((o) => o.orderNumber),
     ['SFP10000', 'SFP1002', 'SFP999', 'SFP-old'],
   );
+});
+
+test('folded cards and booklets open inside pages in pairs, covers alone', () => {
+  const views = (count, cat) => Array.from({ length: count }, (_, i) => pagesInView(i, count, cat));
+  assert.deepEqual(views(4, 'Memorial Cards (Folded)'), [[0], [1, 2], [1, 2], [3]]);
+  assert.deepEqual(views(8, 'Booklets'), [[0], [1, 2], [1, 2], [3, 4], [3, 4], [5, 6], [5, 6], [7]]);
+  assert.deepEqual(views(4, true), [[0], [1, 2], [1, 2], [3]]);
+  assert.deepEqual(views(5, 'cat-002'), [[0], [1, 2], [1, 2], [3], [4]]);
+  assert.deepEqual(views(2, 'Memorial Cards (Flat)'), [[0], [1]]);
+  assert.deepEqual(views(2, 'Bookmarks'), [[0], [1]]);
+  assert.deepEqual(views(2, 'Memorial Cards (Folded)'), [[0], [1]]);
 });
