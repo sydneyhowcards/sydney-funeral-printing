@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { previewRatio } from "@/lib/website-editor";
-import type { getTemplateIndex } from "@/lib/template-storage";
+import type { TemplateSummary } from "@/lib/catalogue";
 import { useEditor } from "@/context/EditorContext";
 import { normalizeUploadUrl } from "@/lib/image-url";
 
-export type TemplateSummary = Awaited<ReturnType<typeof getTemplateIndex>>[number];
+export type { TemplateSummary };
 
 /**
  * Opens a template in the editor. A fresh quote is written first: the quote persists in

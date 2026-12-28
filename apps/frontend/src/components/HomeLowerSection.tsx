@@ -53,13 +53,13 @@ export function HomeLowerSection() {
             Choose a template, then add your own photos and words.
           </p>
           <div className="mx-auto mt-8 grid max-w-4xl grid-cols-1 gap-4 md:grid-cols-3">
-            <Link href="/templates" className={`${BUTTON} bg-[#1C75BC] text-white hover:bg-[#155a8f]`}>Browse templates</Link>
+            <Link href="/templates" prefetch className={`${BUTTON} bg-[#1C75BC] text-white hover:bg-[#155a8f]`}>Browse templates</Link>
             <Link href="/instant-quote" className={`${BUTTON} text-[#1C75BC] hover:bg-[#1C75BC] hover:text-white`}>Instant quote</Link>
             <Link href="/using-ai-artwork-specifications" className={`${BUTTON} text-[#1C75BC] hover:bg-[#1C75BC] hover:text-white`}>Use AI instead</Link>
           </div>
         </div>
         {/* The blend starts as the page's #E8F1F8 and ends as the panel's #163B54, so neither join shows. */}
-        <Link href="/templates" aria-label="Browse templates" className="mt-6 block overflow-hidden" style={{ backgroundImage: PICTURE_BLEND }}>
+        <Link href="/templates" prefetch aria-label="Browse templates" className="mt-6 block overflow-hidden" style={{ backgroundImage: PICTURE_BLEND }}>
           <div className="container mx-auto md:px-4">
             {/* Wider than its column so the products, not the picture's empty edges, line up with the four photos above. */}
             {/* Ready-made sizes, not next/image: the live server's on-demand resizer hung on this picture. */}

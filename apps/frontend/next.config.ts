@@ -61,6 +61,9 @@ const nextConfig: NextConfig = {
   // Docker runs on Linux and needs the standalone server. Local Windows uses
   // `next start`; tracing pnpm symlinks into standalone can exceed Windows limits.
   output: process.platform === 'win32' ? undefined : 'standalone',
+  // Where server components reach the API (src/lib/server-catalogue.ts). Baked in at build time,
+  // like the /uploads rewrite below, because the running container is not given this address.
+  env: { SERVER_API_ORIGIN: uploadsOrigin() },
   allowedDevOrigins: [
     'localhost:5000',
     'localhost:5001',

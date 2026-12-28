@@ -4,7 +4,7 @@ import { handleApiResponse } from './api-client';
 import { categoriesData } from "./categoriesData";
 import { ICategoryField, ICategoryBase } from "@sfp/shared-types";
 import { getAdminAuthToken } from "./auth-token";
-import { normalizeUploadUrl } from "./image-url";
+import { tidyCategory } from "./catalogue";
 
 import { getApiUrl, API_URL } from "./api-url";
 export { getApiUrl, API_URL };
@@ -45,11 +45,7 @@ export async function fetchCategories(): Promise<Category[]> {
     });
     const result = await handleApiResponse(res);
     if (result.success && result.data && result.data.length > 0) {
-      return (result.data as Category[]).map((cat) => ({
-        ...cat,
-        image: normalizeUploadUrl(cat.image),
-        images: Array.isArray(cat.images) ? cat.images.map(normalizeUploadUrl) : cat.images,
-      }));
+      return (result.data as Category[]).map(tidyCategory);
     }
     return [];
   } catch (error) {
@@ -65,12 +61,7 @@ export async function fetchSingleCategory(id: string): Promise<Category | null> 
     });
     const result = await handleApiResponse(res);
     if (result.success && result.data) {
-      const cat = result.data as Category;
-      return {
-        ...cat,
-        image: normalizeUploadUrl(cat.image),
-        images: Array.isArray(cat.images) ? cat.images.map(normalizeUploadUrl) : cat.images,
-      };
+      return tidyCategory(result.data as Category);
     }
     return null;
   } catch (error) {

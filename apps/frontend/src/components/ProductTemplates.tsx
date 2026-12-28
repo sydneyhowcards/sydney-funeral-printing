@@ -22,18 +22,23 @@ import { TemplateCard, useOpenTemplate, type TemplateSummary } from "@/component
 interface ProductTemplatesProps {
   categoryId: string;
   categoryName: string;
+  /** Sent with the page by the server; when missing they are loaded here. */
+  initialTemplates?: TemplateSummary[] | null;
 }
 
-export function ProductTemplates({ categoryId, categoryName }: ProductTemplatesProps) {
+export function ProductTemplates({ categoryId, categoryName, initialTemplates }: ProductTemplatesProps) {
   const router = useRouter();
   const { setQuote, resetEditor } = useEditor();
   const openTemplate = useOpenTemplate();
   // Templates are stored with the category they were loaded for, so switching product shows the
   // spinner instead of the previous product's designs.
-  const [loaded, setLoaded] = useState<{ categoryId: string; templates: TemplateSummary[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ categoryId: string; templates: TemplateSummary[] } | null>(
+    initialTemplates ? { categoryId, templates: initialTemplates } : null,
+  );
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
 
   useEffect(() => {
+    if (initialTemplates) return;
     let cancelled = false;
     getTemplateIndex(categoryId).then((data) => {
       if (!cancelled) setLoaded({ categoryId, templates: data });
@@ -41,7 +46,7 @@ export function ProductTemplates({ categoryId, categoryName }: ProductTemplatesP
     return () => {
       cancelled = true;
     };
-  }, [categoryId]);
+  }, [categoryId, initialTemplates]);
 
   const loading = loaded?.categoryId !== categoryId;
   const templates = loading ? [] : loaded.templates;

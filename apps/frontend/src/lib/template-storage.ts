@@ -1,6 +1,7 @@
 "use client";
 import { handleApiResponse } from './api-client';
 import { normalizeDesignPages, normalizeUploadUrl } from './image-url';
+import { tidyTemplate, type TemplateSummary } from './catalogue';
 
 import { saveToDB, getFromDB } from "./storage";
 
@@ -133,9 +134,7 @@ export async function loadTemplate(designId: string): Promise<TemplateDesign | n
 }
 
 /** Get the index of all saved templates (lightweight – no canvas data). */
-export async function getTemplateIndex(categoryId?: string): Promise<
-  { id: string; title: string; category: string; updatedAt: number; thumbnailUrl?: string; categoryId?: string; canvasSize?: { width: number; height: number } }[]
-> {
+export async function getTemplateIndex(categoryId?: string): Promise<TemplateSummary[]> {
   try {
     const url = categoryId 
       ? `${API_URL}/templates?light=true&categoryId=${categoryId}`
@@ -143,15 +142,7 @@ export async function getTemplateIndex(categoryId?: string): Promise<
     const res = await fetch(url);
     if (!res.ok) return [];
     const json = await handleApiResponse(res);
-    return json.data.map((t: any) => ({
-      id: t.id,
-      title: t.title,
-      category: t.category,
-      updatedAt: new Date(t.updatedAt).getTime(),
-      thumbnailUrl: normalizeUploadUrl(t.thumbnailUrl),
-      canvasSize: t.canvasSize,
-      categoryId: t.categoryId,
-    }));
+    return json.data.map(tidyTemplate);
   } catch (e) {
     console.error("Failed to fetch template index from API", e);
     return [];
