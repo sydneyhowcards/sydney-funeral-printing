@@ -4013,7 +4013,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       {/* Which of the two pages the tools are working on */}
                       {isSpread && currentPage === p.id && (
                         <div
-                          className="pointer-events-none absolute z-[60] ring-2 ring-[#1C75BC]/60"
+                          className="pointer-events-none absolute z-40 ring-2 ring-[#1C75BC]/60"
                           style={{
                             left: trimInset,
                             top: trimInset,
@@ -4025,7 +4025,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                       {/* Drawn over the page, never on it, so it cannot reach the PDF */}
                       {foldSide === "left" && (
                         <div
-                          className="pointer-events-none absolute z-[70] flex -translate-x-1/2 flex-col items-center"
+                          className="pointer-events-none absolute z-[45] flex -translate-x-1/2 flex-col items-center"
                           style={{ left: trimInset, top: foldTop, height: trimInset - foldTop + (p.height || 841.9) * viewZoom + 8 }}
                         >
                           <span className="text-[11px] font-bold leading-[18px] text-[#1C75BC]">Fold</span>
