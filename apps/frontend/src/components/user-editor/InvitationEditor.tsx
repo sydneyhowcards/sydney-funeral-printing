@@ -113,6 +113,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import * as fabric from "fabric";
+import { findPartner, foldOverlap, isImage, mirrorPhoto, partnerId, type Spread } from "@/lib/spread-images";
 import { pageLabel, pagesInView } from "@/lib/website-editor";
 import {
   captureCanvas,
@@ -337,6 +338,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const activatePage = (id: number) => {
     if (id === currentPage) return;
     const previous = canvasInstances[currentPage];
+    const selected = previous?.getActiveObjects() || [];
+    // A photo across the fold is selected on both pages, so its handles work from either side.
+    if (selected.length === 1 && findPartner(selected[0], canvasInstances[id])) {
+      setSelectedElement(partnerId((selected[0] as any).id));
+      handlePageChange(id);
+      return;
+    }
     if (previous && !(previous as any).destroyed) {
       previous.discardActiveObject();
       previous.requestRenderAll();
@@ -616,27 +624,46 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const isUndoRedoAction = useRef(false);
 
-  const saveToHistory = (newPages: any[]) => {
-    if (isUndoRedoAction.current) return;
+  const canvasInstancesRef = useRef(canvasInstances);
+  useEffect(() => { canvasInstancesRef.current = canvasInstances; }, [canvasInstances]);
+  const historyRef = useRef(historyState);
+  useEffect(() => { historyRef.current = historyState; }, [historyState]);
+  const historyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const pagesJson = JSON.stringify(newPages);
-
-    setHistoryState((prev) => {
-      // Avoid double save if nothing changed
-      if (prev.history[prev.index] === pagesJson) return prev;
-
-      const newHistory = prev.history.slice(0, prev.index + 1);
-      newHistory.push(pagesJson);
-
-      // Limit history to 50 steps
-      const finalHistory =
-        newHistory.length > 50 ? newHistory.slice(1) : newHistory;
-
-      return {
-        history: finalHistory,
-        index: finalHistory.length - 1,
-      };
+  /**
+   * An undo step is every page exactly as it is on its canvas, so undo can put it back exactly.
+   * (Rebuilding from the element list used to lose grouped items and shift the rest by the bleed.)
+   */
+  const recordHistory = (retries = 20) => {
+    if (historyTimerRef.current) clearTimeout(historyTimerRef.current);
+    historyTimerRef.current = null;
+    let waiting = false;
+    const snapshot = pagesRef.current.map((p) => {
+      const canvas = canvasInstancesRef.current[p.id] as any;
+      if (!canvas || canvas.destroyed || !canvas.__ready) return p;
+      const data = captureCanvas(canvas);
+      // A pasted item is drawn a moment after it joins the list; wait for it.
+      const drawn = new Set(data.objects.map((o: any) => o.id));
+      if ((p.elements || []).some((el: any) => /^(text|image|shape)-/.test(el.id || "") && !drawn.has(el.id))) waiting = true;
+      return { ...p, canvasData: { ...data, background: p.backgroundColor || data.background } };
     });
+    if (waiting && retries > 0) {
+      historyTimerRef.current = setTimeout(() => recordHistory(retries - 1), 150);
+      return;
+    }
+    const pagesJson = JSON.stringify(snapshot);
+    const { history, index } = historyRef.current;
+    if (history[index] === pagesJson) return;
+    // Keep the last 50 steps
+    const kept = [...history.slice(0, index + 1), pagesJson].slice(-50);
+    historyRef.current = { history: kept, index: kept.length - 1 };
+    setHistoryState(historyRef.current);
+  };
+  /** Called after any change; the step is taken once React and the canvases have settled. */
+  const saveToHistory = (_changed?: any[]) => {
+    if (isUndoRedoAction.current) return;
+    if (historyTimerRef.current) clearTimeout(historyTimerRef.current);
+    historyTimerRef.current = setTimeout(() => recordHistory(), 150);
   };
   const [clipboard, setClipboard] = useState<any[] | null>(null);
   // Track which pages have been mounted (visited) to avoid initializing canvas in display:none
@@ -648,15 +675,94 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     const previous = new Map((page.elements || []).map(element => [element.id, element]));
     const elements = data.objects.map((object: any) => {
       const old = previous.get(object.id);
-      return { ...old, ...object, id: object.id, type: old?.type || object.type?.toLowerCase(), rotation: object.angle || 0,
-        ...(old?.type === 'text' ? { content: object.text, color: object.fill } : {}) };
+      return { ...old, ...object, ...(object.src && !old?.url ? { url: object.src } : {}), id: object.id, type: old?.type || object.type?.toLowerCase(), rotation: object.angle || 0,
+        ...(old?.type === 'text' ? { content: object.text, color: object.fill } : {}),
+        // Fabric's own borderColor is the colour of the selection outline, not the photo's border.
+        ...(object.type?.toLowerCase() === 'image'
+          ? { borderWidth: object.customBorderWidth ?? old?.borderWidth ?? 0, borderColor: object.customBorderColor ?? old?.borderColor ?? '#000000' }
+          : {}) };
     });
     return { ...page, canvasData: data, elements };
   };
+
+  // ── Photos across the fold ── (see lib/spread-images.ts)
+  const spreadRef = useRef<{ left: Page; right: Page; open: boolean; bleedPt: number } | null>(null);
+  const selectionSyncOff = useRef(false);
+  const withoutSelectionSync = (action: () => void) => {
+    const before = selectionSyncOff.current;
+    selectionSyncOff.current = true;
+    try { action(); } finally { selectionSyncOff.current = before; }
+  };
+  /** The page facing this one, if it is one of the open pair and its canvas is ready. */
+  const facingPage = (pageId: number) => {
+    const spread = spreadRef.current;
+    if (!spread || (pageId !== spread.left.id && pageId !== spread.right.id)) return null;
+    const side: Spread["side"] = pageId === spread.left.id ? "left" : "right";
+    const id = side === "left" ? spread.right.id : spread.left.id;
+    const canvas = canvasInstancesRef.current[id] as any;
+    if (!canvas || canvas.destroyed || !canvas.__ready) return null;
+    return {
+      id,
+      canvas: canvas as fabric.Canvas,
+      open: spread.open,
+      geometry: { side, leftWidth: spread.left.width || 595.3, bleedPt: spread.bleedPt } as Spread,
+    };
+  };
+  type FacingChange = { id: number; data: ReturnType<typeof captureCanvas> } | null;
+  /** Bring the facing page into line with these photos (default: the selected ones). */
+  const mirrorPhotos = (pageId: number, objects?: any[]): FacingChange => {
+    const facing = facingPage(pageId);
+    const canvas = canvasInstancesRef.current[pageId];
+    if (!facing || !canvas) return null;
+    const chosen = objects || canvas.getActiveObjects();
+    let changed = false;
+    withoutSelectionSync(() => {
+      // Positions inside a multiple selection are relative to it, so let go while measuring.
+      const multiple = !objects && chosen.length > 1;
+      if (multiple) canvas.discardActiveObject();
+      chosen.forEach((obj) => { if (mirrorPhoto(obj, facing.canvas, facing.geometry, facing.open)) changed = true; });
+      if (multiple) canvas.setActiveObject(new fabric.ActiveSelection(chosen, { canvas }));
+    });
+    return changed ? { id: facing.id, data: captureCanvas(facing.canvas) } : null;
+  };
+  const withFacing = (list: Page[], change: FacingChange) =>
+    change ? list.map((p) => (p.id === change.id ? snapshotPage(p, change.data) : p)) : list;
+  /** Select the other half of a photo when one half is selected, and let go of it afterwards. */
+  const syncFacingSelection = (pageId: number) => {
+    if (selectionSyncOff.current) return;
+    const facing = facingPage(pageId);
+    const canvas = canvasInstancesRef.current[pageId];
+    if (!facing || !canvas) return;
+    const selected = canvas.getActiveObjects();
+    const partner = selected.length === 1 ? findPartner(selected[0], facing.canvas) : undefined;
+    withoutSelectionSync(() => {
+      if (partner) facing.canvas.setActiveObject(partner);
+      else facing.canvas.discardActiveObject();
+      facing.canvas.requestRenderAll();
+    });
+  };
+  /** After a photo is dropped: update both pages, handing it over if it now sits wholly on the other. */
+  const commitPhoto = (pageId: number, obj: any) => {
+    const change = mirrorPhotos(pageId, [obj]);
+    const canvas = canvasInstancesRef.current[pageId];
+    const facing = facingPage(pageId);
+    const partner = facing && findPartner(obj, facing.canvas);
+    if (facing && partner && foldOverlap(obj, facing.geometry).own <= 0) {
+      withoutSelectionSync(() => { canvas.discardActiveObject(); canvas.remove(obj); facing.canvas.setActiveObject(partner); });
+      setCurrentPage(facing.id);
+      setSelectedElement((partner as any).id);
+    }
+    const data = captureCanvas(canvas);
+    setPages((previous) => withFacing(previous.map((p) => (p.id === pageId ? snapshotPage(p, data) : p)), change));
+    setHasUnsavedChanges(true);
+    saveToHistory();
+  };
+
   const commitCanvas = (canvas: fabric.Canvas) => {
+    const facing = mirrorPhotos(currentPage);
     const data = captureCanvas(canvas);
     setPages(previous => {
-      const updated = previous.map(page => page.id === currentPage ? snapshotPage(page, data) : page);
+      const updated = withFacing(previous.map(page => page.id === currentPage ? snapshotPage(page, data) : page), facing);
       saveToHistory(updated);
       return updated;
     });
@@ -1050,10 +1156,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       canvas.on("object:modified", (e) => {
         const target = e.target as any;
         if (!target) return;
+        if (isImage(target) && facingPage(pageId)) {
+          commitPhoto(pageId, target);
+          return;
+        }
         if (target.type?.toLowerCase() === "activeselection") {
+          const facing = mirrorPhotos(pageId);
           const data = captureCanvas(canvas);
           setPages(previous => {
-            const updated = previous.map(page => page.id === pageId ? snapshotPage(page, data) : page);
+            const updated = withFacing(previous.map(page => page.id === pageId ? snapshotPage(page, data) : page), facing);
             setTimeout(() => saveToHistory(updated), 0);
             return updated;
           });
@@ -1135,6 +1246,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           });
         }
       });
+
+      // The other half of a photo follows live while this half is dragged, resized or turned.
+      const follow = (e: any) => {
+        if (!isImage(e.target)) return;
+        mirrorPhotos(pageId, [e.target]);
+        syncFacingSelection(pageId);
+      };
+      canvas.on("object:moving", follow);
+      canvas.on("object:scaling", follow);
+      canvas.on("object:rotating", follow);
+      canvas.on("selection:created", () => syncFacingSelection(pageId));
+      canvas.on("selection:updated", () => syncFacingSelection(pageId));
+      canvas.on("selection:cleared", () => syncFacingSelection(pageId));
 
       canvas.off("object:added");
       canvas.on("object:added", (e) => {
@@ -1268,45 +1392,39 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     [],
   );
 
-  const undo = () => {
-    Object.values(canvasInstances).forEach(canvas => canvas.discardActiveObject());
-    setSelectedElement(null);
-    setHistoryState((prev) => {
-      if (prev.index <= 0) return prev;
+  const stepHistory = async (direction: -1 | 1) => {
+    if (isUndoRedoAction.current) return;
+    if (historyTimerRef.current) recordHistory(0);
+    const { history, index } = historyRef.current;
+    const target = index + direction;
+    if (target < 0 || target >= history.length) return;
 
-      isUndoRedoAction.current = true;
-      const newIndex = prev.index - 1;
-      const prevPages = JSON.parse(prev.history[newIndex]);
-
-      setPages(prevPages);
-
-      setTimeout(() => {
-        isUndoRedoAction.current = false;
-      }, 100);
-
-      return { ...prev, index: newIndex };
-    });
+    isUndoRedoAction.current = true;
+    try {
+      withoutSelectionSync(() => Object.values(canvasInstances).forEach((canvas) => {
+        if (!(canvas as any).destroyed) canvas.discardActiveObject();
+      }));
+      setSelectedElement(null);
+      const targetPages: Page[] = JSON.parse(history[target]);
+      const shown = new Map((JSON.parse(history[index]) as Page[]).map((p) => [p.id, JSON.stringify(p.canvasData)]));
+      historyRef.current = { history, index: target };
+      setHistoryState(historyRef.current);
+      // Canvases first, so the element list never tries to rebuild them.
+      const reloads = targetPages.map((p) => {
+        const canvas = canvasInstances[p.id] as any;
+        if (!canvas || canvas.destroyed || JSON.stringify(p.canvasData) === shown.get(p.id)) return undefined;
+        return canvas.__load(normalizeCanvasUrls(p.canvasData || { version: "5.3.0", objects: [], background: p.backgroundColor }));
+      });
+      setPages(targetPages);
+      if (!targetPages.some((p) => p.id === currentPage)) setCurrentPage(targetPages[0].id);
+      setHasUnsavedChanges(true);
+      await Promise.all(reloads);
+    } finally {
+      setTimeout(() => { isUndoRedoAction.current = false; }, 150);
+    }
   };
-
-  const redo = () => {
-    Object.values(canvasInstances).forEach(canvas => canvas.discardActiveObject());
-    setSelectedElement(null);
-    setHistoryState((prev) => {
-      if (prev.index >= prev.history.length - 1) return prev;
-
-      isUndoRedoAction.current = true;
-      const newIndex = prev.index + 1;
-      const nextPages = JSON.parse(prev.history[newIndex]);
-
-      setPages(nextPages);
-
-      setTimeout(() => {
-        isUndoRedoAction.current = false;
-      }, 100);
-
-      return { ...prev, index: newIndex };
-    });
-  };
+  const undo = () => stepHistory(-1);
+  const redo = () => stepHistory(1);
 
   const handleBackgroundColorChange = (color: string) => {
     setPages((prevPages) => {
@@ -1639,12 +1757,14 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
     canvas.renderAll();
 
+    const facing = mirrorPhotos(currentPage);
+
     // Capture the new canvas state as JSON
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const newCanvasJson = captureCanvas(canvas);
 
     setPages((prevPages) => {
-      const updated = prevPages.map((p) => {
+      const updated = withFacing(prevPages, facing).map((p) => {
         if (p.id !== currentPage) return p;
 
         const updatedElements = (p.elements || []).map((el: any) => {
@@ -1668,6 +1788,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     });
   };
 
+
+  const removeFacingHalves = (ids: string[]): FacingChange => {
+    const facing = facingPage(currentPage);
+    if (!facing) return null;
+    const halves = ids.map((id) => findPartner({ id }, facing.canvas)).filter((o): o is fabric.FabricImage => !!o);
+    if (!halves.length) return null;
+    withoutSelectionSync(() => {
+      facing.canvas.discardActiveObject();
+      facing.canvas.remove(...halves);
+      facing.canvas.requestRenderAll();
+    });
+    return { id: facing.id, data: captureCanvas(facing.canvas) };
+  };
 
   const handleDelete = () => {
     const canvas = canvasInstances[currentPage];
@@ -1698,7 +1831,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     const idsToRemove = getAllIds(activeObjects);
     if (idsToRemove.length === 0) return;
 
-    // 1. Remove from Fabric canvas first
+    // 1. Remove from Fabric canvas first, with the other half of any photo across the fold
+    const facing = removeFacingHalves(idsToRemove);
     activeObjects.forEach((obj) => {
       canvas.remove(obj);
     });
@@ -1712,7 +1846,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
     // 3. Update React state for pages
     setPages((prevPages) => {
-      const updated = prevPages.map((p) => {
+      const updated = withFacing(prevPages, facing).map((p) => {
         if (p.id !== currentPage) return p;
 
         // Filter out elements that were removed
@@ -1828,8 +1962,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const trimCropFor = (p: { width?: number; height?: number }, canvasZoom = 1) => trimCropRect(p, bleed || 0, canvasZoom);
 
   // Latest mounted canvases, read when the async initial pass below finishes.
-  const canvasInstancesRef = useRef(canvasInstances);
-  useEffect(() => { canvasInstancesRef.current = canvasInstances; }, [canvasInstances]);
 
   // Generate thumbnails for pages that are NOT mounted, from their canvasData,
   // using an offscreen StaticCanvas so the page strip shows every page. Mounted
@@ -2376,6 +2508,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       elementId: string,
       position: { x: number; y: number; width: number; height: number },
     ) => {
+      if (selectionSyncOff.current) return; // the other half of a photo following along
       if (!elementId || elementId === "") {
         setSelectedElement(null);
         setElementPosition(null);
@@ -2531,6 +2664,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         });
       });
       setEditingText(null);
+      saveToHistory();
     },
     [currentPage],
   );
@@ -2559,6 +2693,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     (updatedImage: ImageElement) => {
       const canvas = canvasInstances[currentPage];
       const currentUpdated = { ...updatedImage };
+      let facing: FacingChange = null;
       if (canvas && !(canvas as any).destroyed) {
         const obj = canvas.getObjects().find(
           (o: any) => o.id === updatedImage.id || (o.get && o.get("id") === updatedImage.id)
@@ -2594,11 +2729,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           applyImageBorderRender(obj);
           applyImageFilters(obj, updatedImage);
           canvas.requestRenderAll();
+          facing = mirrorPhotos(currentPage, [obj]);
         }
       }
 
       setPages((prevPages) => {
-        return prevPages.map((p) => {
+        return withFacing(prevPages, facing).map((p) => {
           if (p.id === currentPage) {
             const elements = p.elements || [];
             const exists = elements.some((e: any) => e.id === currentUpdated.id);
@@ -2625,6 +2761,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     (savedImage: ImageElement) => {
       const canvas = canvasInstances[currentPage];
       const finalImage = { ...savedImage };
+      let facing: FacingChange = null;
       if (canvas && !(canvas as any).destroyed) {
         const obj = canvas.getObjects().find(
           (o: any) => o.id === savedImage.id || (o.get && o.get("id") === savedImage.id)
@@ -2639,11 +2776,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             finalImage.top = obj.top;
           }
           canvas.requestRenderAll();
+          facing = mirrorPhotos(currentPage, [obj]);
         }
       }
 
       setPages((prevPages) => {
-        const updated = prevPages.map((p) => {
+        const updated = withFacing(prevPages, facing).map((p) => {
           if (p.id === currentPage) {
             const elements = p.elements || [];
             const exists = elements.some((e: any) => e.id === finalImage.id);
@@ -2673,6 +2811,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const handleImageCancel = useCallback(() => {
     const initial = initialEditingImageRef.current;
+    let facing: FacingChange = null;
     if (initial) {
       const canvas = canvasInstances[currentPage];
       if (canvas && !(canvas as any).destroyed) {
@@ -2687,13 +2826,21 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             top: initial.top,
           });
           obj.setPositionByOrigin(center, "center", "center");
+          (obj as any).isOval = initial.isOval;
+          obj.clipPath = initial.isOval
+            ? new fabric.Ellipse({ rx: obj.width / 2, ry: obj.height / 2, originX: "center", originY: "center" })
+            : undefined;
+          (obj as any).customBorderWidth = initial.borderWidth;
+          (obj as any).customBorderColor = initial.borderColor;
+          applyImageFilters(obj, initial);
           obj.setCoords();
           canvas.requestRenderAll();
+          facing = mirrorPhotos(currentPage, [obj]);
         }
       }
 
       setPages((prevPages) => {
-        return prevPages.map((p) => {
+        return withFacing(prevPages, facing).map((p) => {
           if (p.id === currentPage) {
             return {
               ...p,
@@ -2714,8 +2861,10 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const handleImageDelete = useCallback(
     (imageId: string) => {
+      const facing = removeFacingHalves([imageId]);
+      saveToHistory();
       setPages((prevPages) => {
-        return prevPages.map((p) => {
+        return withFacing(prevPages, facing).map((p) => {
           if (p.id === currentPage) {
             return {
               ...p,
@@ -2813,6 +2962,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const handleShapeDelete = useCallback(
     (shapeId: string) => {
+      saveToHistory();
       setPages((prevPages) => {
         return prevPages.map((p) => {
           if (p.id === currentPage) {
@@ -2882,6 +3032,12 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     viewportWidth >= 768 ? pagesInView(index, pages.length, pageCategory) : [index];
   const visibleIndexes = inViewWith(currentPageIndex);
   const isSpread = visibleIndexes.length === 2;
+  // Both pages of a pair are kept loaded, even on a phone, so a photo across the fold stays in step.
+  const pairedIndexes = pagesInView(currentPageIndex, pages.length, pageCategory);
+  // eslint-disable-next-line react-hooks/refs
+  spreadRef.current = pairedIndexes.length === 2
+    ? { left: pages[pairedIndexes[0]], right: pages[pairedIndexes[1]], open: isSpread, bleedPt: (bleed || 0) * PT_PER_MM_THUMB }
+    : null;
   const nextPageIndex = visibleIndexes[visibleIndexes.length - 1] + 1;
   const previousPageIndex = inViewWith(Math.max(0, visibleIndexes[0] - 1))[0] < visibleIndexes[0]
     ? inViewWith(visibleIndexes[0] - 1)[0]
@@ -3138,7 +3294,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               borderColor,
             } : e) || [];
 
-            const updated = pages.map((p) => {
+            const facing = mirrorPhotos(currentPage, [imgObj]);
+            const updated = withFacing(pages, facing).map((p) => {
               if (p.id === currentPage) {
                 return {
                   ...p,
@@ -3321,6 +3478,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     const canvas = canvasInstances[currentPage];
     if (!canvas?.getActiveObjects().length) return;
     reorderSelection(canvas, direction);
+    const facing = facingPage(currentPage);
+    if (facing) canvas.getActiveObjects().forEach((obj) => {
+      const partner = findPartner(obj, facing.canvas);
+      if (partner) withoutSelectionSync(() => { facing.canvas.setActiveObject(partner); reorderSelection(facing.canvas, direction); });
+    });
     commitCanvas(canvas);
   };
   /** Make the object with this id the canvas's sole active object. */
@@ -3804,7 +3966,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   const foldSide = !isSpread || !isVisible ? undefined : index === visibleIndexes[0] ? "right" : "left";
 
                   // Mount a page the first time it comes into view
-                  if (isVisible && !isMounted) {
+                  if (pairedIndexes.includes(index) && !isMounted) {
                     // Use a microtask to avoid setState during render
                     queueMicrotask(() => {
                       setMountedPages(prev => {
@@ -3817,7 +3979,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                   }
 
                   // Don't render canvas until the page has been mounted
-                  if (!isVisible && !isMounted) return null;
+                  if (!pairedIndexes.includes(index) && !isMounted) return null;
 
                   return (
                     <div

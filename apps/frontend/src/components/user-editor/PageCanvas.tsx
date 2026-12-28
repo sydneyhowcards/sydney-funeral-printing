@@ -71,10 +71,12 @@ export function PageCanvas({
   const PT_PER_MM = 72 / 25.4;
   const bleedPt = bleedMm * PT_PER_MM;
   // Fabric listeners are registered once per page, so read live values via refs.
-  const trimRef = useRef({ bleedPt, width: page.width || 595.3, height: page.height || 841.9 });
+  const trimRef = useRef({ bleedPt, width: page.width || 595.3, height: page.height || 841.9, foldSide });
+  const zoomRef = useRef(zoom);
   useEffect(() => {
-    trimRef.current = { bleedPt, width: page.width || 595.3, height: page.height || 841.9 };
-  }, [bleedPt, page.width, page.height]);
+    trimRef.current = { bleedPt, width: page.width || 595.3, height: page.height || 841.9, foldSide };
+    zoomRef.current = zoom;
+  }, [bleedPt, page.width, page.height, foldSide, zoom]);
 
   // Use refs for callbacks to avoid stale closures in fabric listeners
   const onElementSelectRef = useRef(onElementSelect);
@@ -176,12 +178,13 @@ export function PageCanvas({
     const canvasDataToLoad = page.canvasData
       ? normalizeCanvasUrls(page.canvasData)
       : null;
-    if (canvasDataToLoad) {
-      loadedFromCanvasDataRef.current = true;
-
-      // Use a small delay to let React settle, then load fonts, then loadFromJSON
-      const loadTimer = setTimeout(async () => {
+    // Also used by undo and redo, which put a whole page back exactly as it was.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const loadCanvasData = async (canvasDataToLoad: any) => {
         if (disposed || !fabricCanvasRef.current) return;
+        loadedFromCanvasDataRef.current = true;
+        isReadyRef.current = false;
+        (canvas as any).__ready = false;
 
         // Load all fonts FIRST so Fabric has correct metrics during loadFromJSON
         try {
@@ -191,7 +194,7 @@ export function PageCanvas({
         }
         if (disposed || !fabricCanvasRef.current) return;
         
-        canvas.loadFromJSON(canvasDataToLoad).then(() => {
+        await canvas.loadFromJSON(canvasDataToLoad).then(() => {
           // Guard: if the canvas was disposed while loadFromJSON was resolving, bail out
           if (disposed || !fabricCanvasRef.current) return;
           
@@ -347,9 +350,10 @@ export function PageCanvas({
           
           // Restore canvas dimensions in case loadFromJSON overwrote them
           canvas.setDimensions({
-            width: (page.width || 595.3) + (bleedPt * 2),
-            height: (page.height || 841.9) + (bleedPt * 2)
+            width: ((page.width || 595.3) + (bleedPt * 2)) * zoomRef.current,
+            height: ((page.height || 841.9) + (bleedPt * 2)) * zoomRef.current
           });
+          canvas.setZoom(zoomRef.current);
 
           // Ensure background color is maintained even if JSON lacks it
           if (!canvas.backgroundColor || canvas.backgroundColor === "transparent") {
@@ -364,16 +368,24 @@ export function PageCanvas({
           setTimeout(() => {
             if (!fabricCanvasRef.current || disposed) return;
             isReadyRef.current = true;
+            (canvas as any).__ready = true;
             setCanvasLoading(false);
           }, 100);
         }).catch((err: any) => {
           if (!disposed) {
             console.error('[PageCanvas] loadFromJSON error:', err);
             isReadyRef.current = true;
+            (canvas as any).__ready = true;
             setCanvasLoading(false);
           }
         });
-      }, 50);
+    };
+    (canvas as any).__load = loadCanvasData;
+
+    if (canvasDataToLoad) {
+      loadedFromCanvasDataRef.current = true;
+      // Use a small delay to let React settle, then load fonts, then loadFromJSON
+      const loadTimer = setTimeout(() => loadCanvasData(canvasDataToLoad), 50);
 
       // Store timer ref for cleanup
       (canvas as any).__loadTimer = loadTimer;
@@ -381,6 +393,7 @@ export function PageCanvas({
       setTimeout(() => {
         if (!disposed) {
           isReadyRef.current = true;
+          (canvas as any).__ready = true;
           setCanvasLoading(false);
         }
       }, 0);
@@ -508,7 +521,7 @@ export function PageCanvas({
     const TOLERANCE_PT = 0.5; // ignore objects sitting exactly on the trim line
     let lastInBleed = false;
     const updateObjectInBleed = () => {
-      const { bleedPt: b, width: trimW, height: trimH } = trimRef.current;
+      const { bleedPt: b, width: trimW, height: trimH, foldSide: fold } = trimRef.current;
       let inBleed = false;
       if (b > 0) {
         // Only the current selection counts: the bleed shows while the customer
@@ -527,9 +540,10 @@ export function PageCanvas({
           const xs = [tl.x, tr.x, br.x, bl.x];
           const ys = [tl.y, tr.y, br.y, bl.y];
           if (
-            Math.min(...xs) < b - TOLERANCE_PT ||
+            // Crossing the fold is not running off the card
+            (fold !== "left" && Math.min(...xs) < b - TOLERANCE_PT) ||
             Math.min(...ys) < b - TOLERANCE_PT ||
-            Math.max(...xs) > trimW + b + TOLERANCE_PT ||
+            (fold !== "right" && Math.max(...xs) > trimW + b + TOLERANCE_PT) ||
             Math.max(...ys) > trimH + b + TOLERANCE_PT
           ) {
             inBleed = true;
