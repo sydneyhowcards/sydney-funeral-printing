@@ -461,10 +461,10 @@ function CheckoutContent() {
           <div className="mb-6 p-4 bg-blue-50/80 rounded-xl border border-blue-100 text-xs text-slate-600">
             Need help or changes? Contact support:
             <a
-              href="mailto:support@sydneyfuneralprinting.com.au"
+              href="mailto:james@sydneyfuneralprinting.com.au"
               className="block font-bold text-[#1C75BC] hover:underline text-sm mt-1"
             >
-              support@sydneyfuneralprinting.com.au
+              james@sydneyfuneralprinting.com.au
             </a>
           </div>
           <Button

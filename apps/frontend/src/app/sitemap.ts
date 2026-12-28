@@ -8,6 +8,7 @@ const PUBLIC_PATHS = [
   "/pricing?type=foldedCards",
   "/pricing?type=flatCards",
   "/pricing?type=bookmarks",
+  "/templates",
   "/instant-quote",
   "/select-design",
   "/artwork-specifications",

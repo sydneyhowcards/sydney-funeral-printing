@@ -2,13 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { FileUp } from "lucide-react";
-import { previewRatio } from "@/lib/website-editor";
 import { getTemplateIndex } from "@/lib/template-storage";
 import { useEditor } from "@/context/EditorContext";
 import { PdfUploadModal } from "@/components/user-editor/PdfUploadModal";
-import { normalizeUploadUrl } from "@/lib/image-url";
+import { TemplateCard, useOpenTemplate, type TemplateSummary } from "@/components/TemplateCard";
 
 /**
  * "Choose a design" section shown directly on a product page (/pricing?type=…), so a customer
@@ -26,15 +24,13 @@ interface ProductTemplatesProps {
   categoryName: string;
 }
 
-type TemplateSummary = Awaited<ReturnType<typeof getTemplateIndex>>[number];
-
 export function ProductTemplates({ categoryId, categoryName }: ProductTemplatesProps) {
   const router = useRouter();
   const { setQuote, resetEditor } = useEditor();
+  const openTemplate = useOpenTemplate();
   // Templates are stored with the category they were loaded for, so switching product shows the
   // spinner instead of the previous product's designs.
   const [loaded, setLoaded] = useState<{ categoryId: string; templates: TemplateSummary[] } | null>(null);
-  const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({});
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
 
   useEffect(() => {
@@ -52,11 +48,6 @@ export function ProductTemplates({ categoryId, categoryName }: ProductTemplatesP
 
   const startFreshQuote = () => {
     setQuote({ category: categoryName, categoryId, pages: "", qty: "", price: "" });
-  };
-
-  const handleSelect = (templateId: string) => {
-    startFreshQuote();
-    router.push(`/editor?designId=${encodeURIComponent(templateId)}`);
   };
 
   const handleBlank = () => {
@@ -88,36 +79,11 @@ export function ProductTemplates({ categoryId, categoryName }: ProductTemplatesP
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-6 gap-y-8">
           {templates.map((template) => (
-            <button
-              type="button"
+            <TemplateCard
               key={template.id}
-              onClick={() => handleSelect(template.id)}
-              className="group relative cursor-pointer transition-all duration-300 flex flex-col hover:-translate-y-1 text-left"
-            >
-              <div
-                // Bookmarks are so tall and narrow that filling the column would make them enormous.
-                style={previewRatio(template) < 0.5 ? { height: 420 } : { aspectRatio: previewRatio(template) }}
-                className="w-full flex items-center justify-center relative"
-              >
-                {template.thumbnailUrl && !imgErrors[template.id] ? (
-                  <Image
-                    src={normalizeUploadUrl(template.thumbnailUrl)}
-                    alt={template.title}
-                    fill
-                    sizes="(min-width: 1024px) 20vw, (min-width: 768px) 25vw, 50vw"
-                    className="object-contain drop-shadow-md transition-all duration-300 group-hover:drop-shadow-xl"
-                    onError={() => setImgErrors((prev) => ({ ...prev, [template.id]: true }))}
-                  />
-                ) : (
-                  <div className="text-slate-400 font-bold uppercase tracking-widest text-xs">No Preview</div>
-                )}
-              </div>
-              <div className="pt-4 flex-1 flex flex-col justify-between w-full">
-                <h3 className="font-black text-slate-800 text-sm group-hover:text-[#1C75BC] transition-colors uppercase leading-tight break-words">
-                  {template.title}
-                </h3>
-              </div>
-            </button>
+              template={template}
+              onSelect={() => openTemplate(template.id, categoryId, categoryName)}
+            />
           ))}
 
           <button
