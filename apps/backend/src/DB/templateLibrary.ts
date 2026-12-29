@@ -17,6 +17,37 @@ export const LibraryInstall = model(
   new Schema({ _id: String }, { timestamps: true }),
 );
 
+/**
+ * The first Bowling Green designs shipped with faded backgrounds whose fade setting still said 100,
+ * so the editor restored them to full strength after an edit. Corrects only pictures still in that
+ * exact state; anything changed in the admin is left alone.
+ */
+export async function correctLibraryFades() {
+  for (const kind of ['flat', 'folded', 'booklet', 'bookmark']) {
+    const id = `template-library-bowling-green-${kind}`;
+    try {
+      const template = await TemplateService.getSingleTemplate(id);
+      if (!template?.pages?.length) continue;
+      // Pages live in a separate design file, so go through the service rather than the database.
+      const pages = JSON.parse(JSON.stringify(template.pages)) as ITemplate['pages'];
+      let corrected = false;
+      for (const page of pages || []) {
+        const objects = (page.canvasData?.objects || []) as { opacity?: number; ghosting?: number }[];
+        for (const object of objects) {
+          if (object.opacity !== 0.38 || object.ghosting !== 100) continue;
+          object.ghosting = 38;
+          corrected = true;
+        }
+      }
+      if (!corrected) continue;
+      await TemplateService.updateTemplate(id, { pages });
+      console.log(`Template library: corrected the faded background in ${id}`);
+    } catch (error) {
+      console.error(`Template library: could not correct ${id}`, error);
+    }
+  }
+}
+
 const PICTURE = /^library:([a-z0-9-]+\.(?:jpg|png))$/;
 
 export async function installTemplateLibrary(

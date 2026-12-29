@@ -19,7 +19,7 @@ require.extensions['.ts'] = (module, filename) =>
   );
 const { Template } = require('../src/app/modules/template/template.model');
 const { TemplateService } = require('../src/app/modules/template/template.service');
-const { LibraryInstall, installTemplateLibrary } = require('../src/DB/templateLibrary');
+const { LibraryInstall, correctLibraryFades, installTemplateLibrary } = require('../src/DB/templateLibrary');
 
 const library = path.join(__dirname, '../template-library');
 const files = fs.readdirSync(library).filter(f => f.endsWith('.json'));
@@ -52,6 +52,19 @@ test('library templates are added once, never overwrite, and stay deleted', asyn
   fs.rmSync(dir, { recursive: true });
 });
 
+test('faded backgrounds are corrected once and other pictures left alone', async t => {
+  const objects = [{ opacity: 0.38, ghosting: 100 }, { opacity: 0.5, ghosting: 100 }, { opacity: 1, ghosting: 100 }, { text: 'x' }];
+  const stored = { pages: [{ canvasData: { objects } }] };
+  const saves = [];
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(TemplateService, 'getSingleTemplate', async id => (id.endsWith('-flat') ? stored : null));
+  t.mock.method(TemplateService, 'updateTemplate', async (id, { pages }) => { saves.push(id); stored.pages = pages; });
+  await correctLibraryFades();
+  await correctLibraryFades();
+  assert.deepEqual(saves, ['template-library-bowling-green-flat']);
+  assert.deepEqual(stored.pages[0].canvasData.objects.map(o => o.ghosting), [38, 100, 100, undefined]);
+});
+
 test('every shipped template is complete', () => {
   const ids = new Set();
   for (const file of files) {
@@ -60,6 +73,9 @@ test('every shipped template is complete', () => {
     assert.ok(!ids.has(item.id));
     ids.add(item.id);
     assert.ok(item.title && item.categoryId && item.bleed === 5 && item.pages.length);
+    // The editor reapplies `ghosting` over `opacity`, so the two must agree.
+    for (const o of item.pages.flatMap(page => page.canvasData.objects))
+      if (o.ghosting !== undefined) assert.equal(o.ghosting, Math.round((o.opacity ?? 1) * 100), `${file}: ${o.id}`);
     const pictures = [item.thumbnailUrl, ...item.pages.flatMap(page => page.canvasData.objects.map(o => o.src).filter(Boolean))];
     for (const picture of pictures) {
       const name = /^library:([a-z0-9-]+\.(?:jpg|png))$/.exec(picture)?.[1];
