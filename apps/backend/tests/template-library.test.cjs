@@ -1,0 +1,69 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const ts = require('typescript');
+process.env.DATABASE_URL ||= 'mongodb://127.0.0.1:27017/unused';
+process.env.JWT_SECRET ||= 'test-jwt-secret';
+process.env.JWT_REFRESH_SECRET ||= 'test-refresh-secret';
+process.env.STRIPE_SECRET_KEY ||= 'test-stripe';
+process.env.STRIPE_WEBHOOK_SECRET ||= 'test-webhook';
+require.extensions['.ts'] = (module, filename) =>
+  module._compile(
+    ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      fileName: filename,
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+    }).outputText,
+    filename,
+  );
+const { Template } = require('../src/app/modules/template/template.model');
+const { TemplateService } = require('../src/app/modules/template/template.service');
+const { LibraryInstall, installTemplateLibrary } = require('../src/DB/templateLibrary');
+
+const library = path.join(__dirname, '../template-library');
+const files = fs.readdirSync(library).filter(f => f.endsWith('.json'));
+
+test('library templates are added once, never overwrite, and stay deleted', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfp-library-'));
+  const uploads = path.join(dir, 'uploads');
+  fs.mkdirSync(path.join(dir, 'images'));
+  fs.writeFileSync(path.join(dir, 'images', 'a.jpg'), 'picture');
+  const write = (id, src) => fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ id, title: id, pages: [{ canvasData: { objects: [{ src }, { text: 'x' }] } }] }));
+  write('good', 'library:a.jpg');
+  write('bad', 'library:../../secret.jpg');
+  write('mine', 'library:a.jpg');
+  const installed = new Set();
+  const templates = new Set(['mine']);
+  const created = [];
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(LibraryInstall, 'exists', async ({ _id }) => installed.has(_id));
+  t.mock.method(LibraryInstall, 'create', async ({ _id }) => installed.add(_id));
+  t.mock.method(Template, 'exists', async ({ id }) => templates.has(id));
+  t.mock.method(TemplateService, 'createTemplate', async item => { created.push(item); templates.add(item.id); });
+  await installTemplateLibrary(dir, uploads);
+  assert.deepEqual(created.map(item => item.id), ['good']);
+  assert.equal(created[0].pages[0].canvasData.objects[0].src, '/uploads/library-a.jpg');
+  assert.equal(fs.readFileSync(path.join(uploads, 'library-a.jpg'), 'utf8'), 'picture');
+  templates.delete('good'); // deleted in the admin
+  await installTemplateLibrary(dir, uploads);
+  assert.equal(created.length, 1);
+  assert.equal(installed.has('bad'), false);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('every shipped template is complete', () => {
+  const ids = new Set();
+  for (const file of files) {
+    const item = JSON.parse(fs.readFileSync(path.join(library, file), 'utf8'));
+    assert.match(item.id, /^template-library-[a-z0-9-]+$/);
+    assert.ok(!ids.has(item.id));
+    ids.add(item.id);
+    assert.ok(item.title && item.categoryId && item.bleed === 5 && item.pages.length);
+    const pictures = [item.thumbnailUrl, ...item.pages.flatMap(page => page.canvasData.objects.map(o => o.src).filter(Boolean))];
+    for (const picture of pictures) {
+      const name = /^library:([a-z0-9-]+\.(?:jpg|png))$/.exec(picture)?.[1];
+      assert.ok(name && fs.existsSync(path.join(library, 'images', name)), `${file}: ${picture}`);
+    }
+  }
+});

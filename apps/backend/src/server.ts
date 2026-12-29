@@ -6,6 +6,7 @@ import app from './app';
 import config from './config';
 import { seedSuperAdmin } from './DB/seedAdmin';
 import { backfillPaperDescriptions, migrateUploadUrls } from './DB/adminMigration';
+import { installTemplateLibrary } from './DB/templateLibrary';
 import { socketHelper } from './helpers/socketHelper';
 
 //uncaught exception
@@ -32,6 +33,7 @@ async function main() {
     await seedSuperAdmin();
     await backfillPaperDescriptions();
     await migrateUploadUrls();
+    await installTemplateLibrary();
 
     const port =
       typeof config.port === 'number' ? config.port : Number(config.port);
