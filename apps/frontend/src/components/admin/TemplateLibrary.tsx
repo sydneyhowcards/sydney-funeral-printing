@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { fetchCategories, Category } from '@/lib/categories-store';
 import { adminTemplates, TemplateList, TemplateIndexItem, CategoryAudit } from '@/lib/admin-templates-api';
@@ -8,6 +8,7 @@ import { normalizeUploadUrl } from '@/lib/image-url';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { toast } from 'react-hot-toast';
+import { addTemplateFromFile } from '@/lib/template-file';
 import { PersonalTemplateImport } from './PersonalTemplateImport';
 
 export function TemplateLibrary({ categoryId }: { categoryId?: string }) {
@@ -26,6 +27,7 @@ export function TemplateLibrary({ categoryId }: { categoryId?: string }) {
   const [busy, setBusy] = useState(false);
   const [assignments, setAssignments] = useState<Record<string, string>>({});
   const [selectedPages, setSelectedPages] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
   const unassigned = categoryId === '__unassigned__';
   const category = categories.find(item => item.id === categoryId);
   useEffect(() => {
@@ -52,6 +54,13 @@ export function TemplateLibrary({ categoryId }: { categoryId?: string }) {
     catch (e) { toast.error(e instanceof Error ? e.message : 'Copy failed'); }
     finally { setBusy(false); }
   }
+  async function addFromFile(file?: File) {
+    if (!file || !category || busy) return;
+    setBusy(true);
+    try { const title = await addTemplateFromFile(file, category); toast.success(`"${title}" added`); setSearch(''); setPage(1); setSort('newest'); refresh(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'The template could not be added'); }
+    finally { setBusy(false); if (fileInput.current) fileInput.current.value = ''; }
+  }
   async function remove(item: TemplateIndexItem) {
     if (!window.confirm(`Delete template "${item.title}"? This cannot be undone.`)) return;
     setBusy(true);
@@ -70,7 +79,7 @@ export function TemplateLibrary({ categoryId }: { categoryId?: string }) {
   return <div className="p-4 md:p-8 space-y-6 max-w-7xl">
     <nav aria-label="Breadcrumb"><Link className="underline" href="/admin/add-design">Templates</Link>{categoryId && <span> / {unassigned ? 'Unassigned' : category?.name || 'Product'}</span>}</nav>
     <header className="flex flex-wrap gap-4 items-center justify-between"><div><h1 className="text-3xl font-bold">{categoryId ? `${unassigned ? 'Unassigned' : category?.name || ''} Templates` : 'Templates'}</h1><p className="text-slate-600">{categoryId ? 'Manage reusable templates for this product.' : 'Choose a product to manage its templates.'}</p></div>
-      {category && <div className="flex flex-wrap items-center gap-3">{category.fields?.find(field => field.key === 'pages' || field.key === 'page') && <label>Pages <select value={selectedPages} onChange={e => setSelectedPages(e.target.value)} className="border rounded p-2"><option value="">Default</option>{category.fields.find(field => field.key === 'pages' || field.key === 'page')?.values.map(value => <option key={value}>{value}</option>)}</select></label>}<Button asChild><Link href={`/admin/admin-editor-v2?${new URLSearchParams({ categoryId: category.id, category: category.name, ...(selectedPages ? { pages: selectedPages } : {}) })}`}>Add template</Link></Button></div>}
+      {category && <div className="flex flex-wrap items-center gap-3">{category.fields?.find(field => field.key === 'pages' || field.key === 'page') && <label>Pages <select value={selectedPages} onChange={e => setSelectedPages(e.target.value)} className="border rounded p-2"><option value="">Default</option>{category.fields.find(field => field.key === 'pages' || field.key === 'page')?.values.map(value => <option key={value}>{value}</option>)}</select></label>}<Button asChild><Link href={`/admin/admin-editor-v2?${new URLSearchParams({ categoryId: category.id, category: category.name, ...(selectedPages ? { pages: selectedPages } : {}) })}`}>Add template</Link></Button><input ref={fileInput} type="file" accept=".json,application/json" className="hidden" aria-label="Template file" onChange={e => addFromFile(e.target.files?.[0])} /><Button variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>{busy ? 'Please wait...' : 'Add template from file'}</Button></div>}
     </header>
     {error && <div role="alert" className="border border-red-200 rounded p-4 text-red-700">{error} <button className="underline" onClick={refresh}>Retry</button></div>}
     {!categoryId && result && !error && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[...categories.map(item => ({ id: item.id, name: item.name })), { id: '__unassigned__', name: 'Unassigned - review' }].map(item => <Link key={item.id} href={folder(item.id)} className="border rounded-xl bg-white p-6 hover:border-blue-500"><h2 className="font-semibold">{item.name}</h2><p className="text-slate-500">{result.counts[item.id] || 0} templates</p></Link>)}</div>}

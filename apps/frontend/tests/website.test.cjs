@@ -926,3 +926,16 @@ test('folded cards and booklets open inside pages in pairs, covers alone', () =>
   assert.deepEqual(views(2, 'Bookmarks'), [[0], [1]]);
   assert.deepEqual(views(2, 'Memorial Cards (Folded)'), [[0], [1]]);
 });
+
+test('a template file is checked before anything is uploaded', () => {
+  const { parseTemplateFile } = require('../src/lib/template-file');
+  const png = 'data:image/png;base64,AAAA';
+  const good = { kind: 'sfp-template', product: 'Bookmarks', title: 'Green', bleed: 5, thumbnail: png, pages: [{ id: 1, name: 'Page 1', width: 10, height: 20, canvasData: { objects: [{ type: 'Image', src: png }, { type: 'IText', text: 'Name' }] } }] };
+  const check = (change, product = 'Bookmarks') => () => parseTemplateFile(JSON.stringify({ ...good, ...change }), product);
+  assert.equal(check({})().title, 'Green');
+  assert.throws(() => parseTemplateFile('not json', 'Bookmarks'), /not a template file/);
+  assert.throws(check({ kind: 'other' }), /not a template file/);
+  assert.throws(check({}, 'Booklets'), /made for Bookmarks/);
+  assert.throws(check({ thumbnail: '' }), /no preview/);
+  assert.throws(check({ pages: [{ ...good.pages[0], canvasData: { objects: [{ type: 'Image', src: '/uploads/a.png' }] } }] }), /picture is missing/);
+});
