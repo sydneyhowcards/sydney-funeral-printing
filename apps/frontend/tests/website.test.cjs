@@ -939,3 +939,18 @@ test('a template file is checked before anything is uploaded', () => {
   assert.throws(check({ thumbnail: '' }), /no preview/);
   assert.throws(check({ pages: [{ ...good.pages[0], canvasData: { objects: [{ type: 'Image', src: '/uploads/a.png' }] } }] }), /picture is missing/);
 });
+
+test('added booklet pages copy the inside spread, on the correct side, under their own ids', () => {
+  const { matchingContents } = require('../src/lib/matching-pages');
+  const page = (n, ids) => ({ id: n, backgroundColor: '#fff', elements: ids.map(id => ({ id })), canvasData: { background: '#fff', objects: ids.map(id => ({ id, text: 'page ' + n })) } });
+  const pages = [page(1, ['cover']), page(2, ['text-a', 'image-b']), page(3, ['text-c', 'image-b~span']), page(4, ['back'])];
+  const before = JSON.stringify(pages);
+  const added = matchingContents(pages, 3, 4, 99);
+  assert.deepEqual(added.map(p => p.canvasData.objects[0].text), ['page 2', 'page 3', 'page 2', 'page 3']);
+  const ids = added.flatMap(p => p.canvasData.objects.map(o => o.id));
+  assert.equal(new Set([...ids, 'text-a', 'image-b', 'text-c', 'image-b~span']).size, ids.length + 4);
+  for (const [l, r] of [[0, 1], [2, 3]]) assert.equal(added[l].canvasData.objects[1].id + '~span', added[r].canvasData.objects[1].id);
+  assert.deepEqual(added.map(p => p.elements.map(e => e.id)), added.map(p => p.canvasData.objects.map(o => o.id)));
+  assert.equal(JSON.stringify(pages), before);
+  assert.deepEqual(matchingContents([page(1, ['x'])], 0, 1), [{ elements: [], canvasData: null }]);
+});

@@ -113,6 +113,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import * as fabric from "fabric";
+import { matchingContents } from "@/lib/matching-pages";
 import { findPartner, foldOverlap, isImage, mirrorPhoto, partnerId, type Spread } from "@/lib/spread-images";
 import { pageLabel, pagesInView } from "@/lib/website-editor";
 import {
@@ -1552,10 +1553,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       const height = categoryConfig ? categoryConfig.canvasHeight : (firstPage.height || 595.28);
       const bg = pages[1]?.backgroundColor || firstPage.backgroundColor || "#ffffff";
 
-      const newPages = Array.from({ length: increment }).map((_, i) => ({
+      // Copy the inside spread as it looks right now, including changes not yet saved to the page.
+      const latest = pages.map((p) => {
+        const canvas = canvasInstancesRef.current[p.id] as any;
+        return canvas && !canvas.destroyed && canvas.__ready ? snapshotPage(p, captureCanvas(canvas)) : p;
+      });
+      const newPages = matchingContents(latest, pages.length - 1, increment, baseId).map((contents, i) => ({
         id: baseId + i,
-        elements: [],
         backgroundColor: bg,
+        ...contents,
         width,
         height,
       }));
@@ -2229,17 +2235,17 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             const height = refPage?.height || 595.28;
             const bg = refPage?.backgroundColor || "#ffffff";
             
-            const newPages = [];
-            for (let i = 0; i < extraCount; i++) {
-              newPages.push({
-                id: `page-${Date.now()}-${i}`,
-                width,
-                height,
-                backgroundColor: bg,
-                elements: [],
-                canvasData: null
-              });
-            }
+            // Booklets carry on the design of the inside spread; other products get blank pages.
+            // Numbered on from the template's own pages: this can run twice while a design opens, and
+            // the page previews are looked up by these numbers.
+            const nextId = Math.max(0, ...finalPages.map((p: any) => Number(p.id) || 0)) + 1;
+            const newPages = matchingContents(isBooklet ? finalPages : [], finalPages.length - 1, extraCount, "extra").map((contents, i) => ({
+              id: nextId + i,
+              width,
+              height,
+              backgroundColor: bg,
+              ...contents,
+            }));
 
             if (isBooklet && finalPages.length >= 2) {
               // In booklets: keep Front Cover and inside template pages, insert newPages,
