@@ -549,7 +549,7 @@ test('admin and customer token separation prevents admin session leakage into cu
   assert.equal(validateCustomerLogin('USER'), true);
 });
 
-test('editor photo sources include Google Drive alongside device, gallery, facebook, and instagram', () => {
+test('editor photo window leads with the device and only offers services that are switched on', () => {
   const modalFile = fs.readFileSync(
     path.resolve(
       __dirname,
@@ -560,7 +560,10 @@ test('editor photo sources include Google Drive alongside device, gallery, faceb
   assert.ok(modalFile.includes("value: 'google'"));
   assert.ok(modalFile.includes("title: 'Google Drive'"));
   assert.ok(modalFile.includes('GoogleDriveIcon'));
-  assert.ok(modalFile.includes('grid-cols-2 sm:grid-cols-5'));
+  // The device comes first, and a service is only offered while the server says it is switched on.
+  assert.ok(modalFile.includes('Choose from my device'));
+  assert.ok(modalFile.includes('socialPhotos.providers()'));
+  assert.ok(modalFile.includes("value === 'gallery' || available[value]"));
 
   const socialApiFile = fs.readFileSync(
     path.resolve(__dirname, '../src/lib/social-photos-api.ts'),
