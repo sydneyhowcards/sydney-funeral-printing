@@ -80,7 +80,8 @@ test('a newer version replaces only an untouched earlier one', async t => {
   file('c.json', { id: 'deleted' });
   file('updates/d.json', { id: 'made-in-admin' });
   file('e.json', { id: 'broken', pages: pages('library:../x.jpg', 5) });
-  const stored = {};
+  fs.writeFileSync(path.join(dir, 'updates', 'f.json'), JSON.stringify({ id: 'preview', thumbnailUrl: 'library:new.jpg', replacesPreview: '/uploads/blank.png' }));
+  const stored = { preview: { pages: pages('/uploads/his.jpg', 1), thumbnailUrl: '/uploads/blank.png' } };
   for (const id of ['untouched', 'made-in-admin', 'broken']) stored[id] = { pages: pages('/uploads/library-old.jpg', 5) };
   stored.edited = { pages: pages('/uploads/library-old.jpg', 9) };
   const saves = [];
@@ -90,7 +91,9 @@ test('a newer version replaces only an untouched earlier one', async t => {
   t.mock.method(TemplateService, 'updateTemplate', async (id, changes, options) => { assert.equal(options.keepOldFiles, true); saves.push(id); Object.assign(stored[id], changes); });
   await updateTemplateLibrary(dir, uploads);
   await updateTemplateLibrary(dir, uploads);
-  assert.deepEqual(saves, ['untouched', 'made-in-admin']);
+  assert.deepEqual(saves, ['untouched', 'made-in-admin', 'preview']);
+  assert.equal(stored.preview.thumbnailUrl, '/uploads/library-new.jpg');
+  assert.equal(stored.preview.pages[0].canvasData.objects[0].src, '/uploads/his.jpg');
   assert.equal(stored.untouched.pages[0].canvasData.objects[0].src, '/uploads/library-new.jpg');
   assert.equal(stored.untouched.thumbnailUrl, '/uploads/library-new.jpg');
   assert.equal(fs.readFileSync(path.join(uploads, 'library-new.jpg'), 'utf8'), 'new');
