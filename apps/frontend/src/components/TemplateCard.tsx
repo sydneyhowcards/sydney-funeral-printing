@@ -31,7 +31,7 @@ export function TemplateCard({ template, onSelect }: { template: TemplateSummary
     <button
       type="button"
       onClick={onSelect}
-      className="group relative cursor-pointer transition-all duration-300 flex flex-col hover:-translate-y-1 text-left"
+      className="group relative cursor-pointer transition-all duration-300 flex flex-col hover:-translate-y-1 text-center"
     >
       <div
         // Bookmarks are so tall and narrow that filling the column would make them enormous.
