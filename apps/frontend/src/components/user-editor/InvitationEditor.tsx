@@ -2014,15 +2014,26 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, pages.length]); // Only run on initial load or when pages are added/removed
 
-  // Update thumbnails from live canvas instances when they change
+  // Update thumbnails from live canvas instances when they change. A canvas is
+  // blank until its design and pictures have loaded, so wait for those that are
+  // still loading rather than capturing an empty page.
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const captured = new Set<number>();
+    let timer: ReturnType<typeof setTimeout>;
+    const capture = () => {
+      let stillLoading = false;
       const updated: Record<number, string> = {};
       let hasUpdates = false;
 
       for (const [pageIdStr, canvas] of Object.entries(canvasInstances)) {
         const pageId = Number(pageIdStr);
+        if (captured.has(pageId)) continue;
         if (canvas && !(canvas as any).destroyed) {
+          if (!(canvas as any).__ready) {
+            stillLoading = true;
+            continue;
+          }
+          captured.add(pageId);
           try {
             const pageForThumb = pages.find(pp => pp.id === pageId);
             updated[pageId] = canvas.toDataURL({
@@ -2038,7 +2049,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       if (hasUpdates) {
         setPageThumbnails(prev => ({ ...prev, ...updated }));
       }
-    }, 300);
+      if (stillLoading) timer = setTimeout(capture, 300);
+    };
+    timer = setTimeout(capture, 300);
     return () => clearTimeout(timer);
   }, [canvasInstances, currentPage, pages]);
 
