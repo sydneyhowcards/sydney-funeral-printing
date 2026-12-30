@@ -65,8 +65,8 @@ export function HomeLowerSection() {
             {/* Ready-made sizes, not next/image: the live server's on-demand resizer hung on this picture. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/home/product-range-1920.webp"
-              srcSet={[828, 1200, 1920, 2880].map((w) => `/home/product-range-${w}.webp ${w}w`).join(", ")}
+              src="/home/new-product-range-1920.webp"
+              srcSet={[828, 1200, 1920, 2880].map((w) => `/home/new-product-range-${w}.webp ${w}w`).join(", ")}
               sizes="(min-width: 1536px) 1745px, 100vw"
               alt="Memorial cards, folded cards, booklets and bookmarks arranged around an open booklet"
               width={2880}
