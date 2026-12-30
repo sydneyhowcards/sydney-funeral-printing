@@ -67,12 +67,12 @@ export function ProductTemplates({ categoryId, categoryName, initialTemplates }:
   };
 
   return (
-    <section id="designs" className="scroll-mt-8 mb-16">
+    <section id="designs" className="scroll-mt-8">
       <div className="text-center max-w-2xl mx-auto mb-10">
         <h2 className="text-[#1C75BC] text-3xl md:text-4xl font-black tracking-tight uppercase leading-none">
           Choose a design
         </h2>
-        <p className="text-slate-500 text-sm font-medium mt-3">
+        <p className="text-slate-600 text-sm font-medium mt-3">
           Pick a design and start straight away. You can change the words and photos, and choose your quantity at the end.
         </p>
       </div>
