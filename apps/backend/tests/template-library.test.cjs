@@ -19,7 +19,7 @@ require.extensions['.ts'] = (module, filename) =>
   );
 const { Template } = require('../src/app/modules/template/template.model');
 const { TemplateService } = require('../src/app/modules/template/template.service');
-const { LibraryInstall, correctLibraryFades, installTemplateLibrary } = require('../src/DB/templateLibrary');
+const { LibraryInstall, centreReligiousCovers, correctLibraryFades, installTemplateLibrary } = require('../src/DB/templateLibrary');
 
 const library = path.join(__dirname, '../template-library');
 const files = fs.readdirSync(library).filter(f => f.endsWith('.json'));
@@ -63,6 +63,29 @@ test('faded backgrounds are corrected once and other pictures left alone', async
   await correctLibraryFades();
   assert.deepEqual(saves, ['template-library-bowling-green-flat']);
   assert.deepEqual(stored.pages[0].canvasData.objects.map(o => o.ghosting), [38, 100, 100, undefined]);
+});
+
+test('religious covers are centred once, keeping admin changes', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfp-library-'));
+  const stored = {
+    'template-library-religious-2-flat': { thumbnailUrl: '/uploads/library-religious-2-flat-preview.jpg', pages: [{ canvasData: { objects: [{ left: 223.9369795282 }, { left: 261.9369795282 }, { left: 250 }] } }, { canvasData: { objects: [{ left: 261.9369795282 }] } }] },
+    'template-library-religious-3-folded': { thumbnailUrl: '/uploads/admin-made.jpg', pages: [{ canvasData: { objects: [{ left: 261.9369795282 }] } }] },
+    'template-library-religious-3-flat': { thumbnailUrl: '/uploads/library-religious-3-flat-preview.jpg', pages: [{ canvasData: { objects: [{ left: 240 }] } }] },
+  };
+  const saves = [];
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(TemplateService, 'getSingleTemplate', async id => stored[id] || null);
+  t.mock.method(TemplateService, 'updateTemplate', async (id, changes) => { saves.push(id); Object.assign(stored[id], changes); });
+  await centreReligiousCovers(library, dir);
+  await centreReligiousCovers(library, dir);
+  assert.deepEqual(saves, ['template-library-religious-2-flat', 'template-library-religious-3-folded']);
+  const [flat, folded] = [stored['template-library-religious-2-flat'], stored['template-library-religious-3-folded']];
+  assert.deepEqual(flat.pages[0].canvasData.objects.map(o => o.left), [223.9369795282, 223.937, 250]);
+  assert.equal(flat.pages[1].canvasData.objects[0].left, 261.9369795282);
+  assert.equal(flat.thumbnailUrl, '/uploads/library-religious-2-flat-centred-preview.jpg');
+  assert.ok(fs.existsSync(path.join(dir, 'library-religious-2-flat-centred-preview.jpg')));
+  assert.equal(folded.thumbnailUrl, '/uploads/admin-made.jpg');
+  fs.rmSync(dir, { recursive: true });
 });
 
 test('every shipped template is complete', () => {

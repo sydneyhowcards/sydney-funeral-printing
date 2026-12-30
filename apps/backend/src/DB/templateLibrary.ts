@@ -48,6 +48,45 @@ export async function correctLibraryFades() {
   }
 }
 
+/** Religious 2 and 3 shipped with the cover photo and church details 38pt right of centre. */
+const OFF_CENTRE = 261.937;
+const PAGE_CENTRE = 223.937;
+
+/**
+ * Centres those two items on covers already installed, and swaps in the matching preview picture.
+ * Anything moved in the admin is no longer at the shipped position, so it is left alone.
+ */
+export async function centreReligiousCovers(
+  library = path.join(process.cwd(), 'template-library'),
+  uploads = path.join(process.cwd(), 'uploads'),
+) {
+  for (const theme of ['religious-2', 'religious-3'])
+    for (const kind of ['flat', 'folded', 'booklet']) {
+      const id = `template-library-${theme}-${kind}`;
+      try {
+        const template = await TemplateService.getSingleTemplate(id);
+        if (!template?.pages?.length) continue;
+        const pages = JSON.parse(JSON.stringify(template.pages)) as ITemplate['pages'];
+        const cover = (pages?.[0]?.canvasData?.objects || []) as { left?: number }[];
+        const shifted = cover.filter(o => Math.abs((o.left ?? 0) - OFF_CENTRE) < 0.01);
+        if (!shifted.length) continue;
+        for (const object of shifted) object.left = PAGE_CENTRE;
+        const changes: Partial<ITemplate> = { pages };
+        // Only replace the preview that shipped with it, never one made in the admin.
+        if (template.thumbnailUrl?.endsWith(`/library-${theme}-${kind}-preview.jpg`)) {
+          const preview = `${theme}-${kind}-centred-preview.jpg`;
+          fs.mkdirSync(uploads, { recursive: true });
+          fs.copyFileSync(path.join(library, 'images', preview), path.join(uploads, `library-${preview}`));
+          changes.thumbnailUrl = `/uploads/library-${preview}`;
+        }
+        await TemplateService.updateTemplate(id, changes);
+        console.log(`Template library: centred the cover of ${id}`);
+      } catch (error) {
+        console.error(`Template library: could not centre ${id}`, error);
+      }
+    }
+}
+
 const PICTURE = /^library:([a-z0-9-]+\.(?:jpg|png))$/;
 
 export async function installTemplateLibrary(
