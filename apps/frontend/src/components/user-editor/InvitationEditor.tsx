@@ -943,12 +943,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     setZoom(1);
   }, []);
 
-  const { position: sideToolsPos, onMouseDown: handleSideToolsDrag } =
-    useDraggable(
-      typeof window !== "undefined" ? window.innerWidth / 2 + 405 : 1100,
-      typeof window !== "undefined" ? window.innerHeight / 2 - 200 : 120,
-    );
-
   const [viewportWidth, setViewportWidth] = useState(
     typeof window !== "undefined" ? document.documentElement.clientWidth : 1280,
   );
@@ -966,6 +960,20 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+
+  // Quick Tools start to the left of the page, below the step bar so "Previous Page" stays clear,
+  // and a little further out when pages open in pairs. Measured from the editing area, not the
+  // window, because admin has a side menu.
+  const hasSpreads =
+    pages.length > 2 && pagesInView(1, pages.length, currentCategoryIdentifier || isBookletProduct).length === 2;
+  const toolsHomeX = Math.max(
+    editArea.left + 8,
+    editArea.left / 2 + viewportWidth / 2 - 625 - (hasSpreads ? 45 : 0),
+  );
+  const { position: sideToolsPos, onMouseDown: handleSideToolsDrag } = useDraggable(
+    toolsHomeX,
+    typeof window !== "undefined" ? Math.max(262, window.innerHeight / 2 - 200) : 262,
+  );
 
   const handleCopy = () => {
     const canvas = canvasInstances[currentPage];
@@ -3062,22 +3070,20 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     ? inViewWith(visibleIndexes[0] - 1)[0]
     : -1;
 
-  // Two pages need more room, so the tools start a little further right, and the pair is moved
-  // left and then shrunk only as far as it must be to stay clear of them. Measured from the
-  // editing area, not the window, because admin has a side menu.
-  const hasSpreads = pages.length > 2 && pagesInView(1, pages.length, pageCategory).length === 2;
-  const toolsShift = hasSpreads ? 45 + editArea.left / 2 : 0;
-  const keepToolsOnScreen = (x: number) => (hasSpreads ? Math.min(x + toolsShift, viewportWidth - 228) : x);
-  const toolsLeft = keepToolsOnScreen(sideToolsPos.x);
-  // Where the tools sit until they are dragged (348: useDraggable keeps them this far from the edge)
-  const roomRight = keepToolsOnScreen(Math.min(viewportWidth / 2 + 405, viewportWidth - 348)) - 12;
+  // A pair is moved right, and then shrunk only as far as it must be, to stay clear of the tools
+  // where they start (220 wide).
+  const roomLeft = toolsHomeX + 220 + 12;
   const spreadTrimWidth = isSpread
     ? visibleIndexes.reduce((sum, i) => sum + (pages[i].width || 595.3), 0) + 2 * (bleed || 0) * PT_PER_MM_THUMB
     : 0;
-  const viewZoom = isSpread ? zoom * Math.min(1, (roomRight - editArea.left - 48) / spreadTrimWidth) : zoom;
+  const viewZoom = isSpread
+    ? zoom * Math.min(1, (editArea.left + editArea.width - 48 - roomLeft) / spreadTrimWidth)
+    : zoom;
   const spreadShift = isSpread
-    ? Math.max(0, editArea.left + editArea.width / 2 + (spreadTrimWidth * viewZoom) / 2 - roomRight)
+    ? Math.max(0, roomLeft - (editArea.left + editArea.width / 2 - (spreadTrimWidth * viewZoom) / 2))
     : 0;
+  // Centred, so twice the shift; once zoomed wider than the screen, just enough to clear the tools
+  const spreadMargin = Math.min(spreadShift * 2, Math.max(0, roomLeft - editArea.left - 48));
   const trimInset = (bleed || 0) * PT_PER_MM_THUMB * viewZoom + 1;
 
   // "Fold" sits just above the card, or above the bleed when that is showing
@@ -3976,7 +3982,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               ref={containerRef}
               className="relative flex items-center pt-5"
               // "safe": when zoomed wider than the screen, the left edge can still be scrolled to
-              style={isSpread ? { alignSelf: "safe center", marginRight: spreadShift * 2 } : undefined}
+              style={isSpread ? { alignSelf: "safe center", marginLeft: spreadMargin } : undefined}
             >
               <div className="flex items-start">
                 {pages.map((p, index) => {
@@ -4064,15 +4070,16 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
               {/* Toolbar */}
               <div
-                className="fixed flex flex-col bg-white shadow-2xl rounded-xl overflow-hidden border border-gray-200 z-[200] hidden md:flex no-deselect"
+                className="fixed flex flex-col bg-white shadow-2xl rounded-xl overflow-x-hidden overflow-y-auto border border-gray-200 z-[200] hidden md:flex no-deselect [&>*]:shrink-0 [@media(max-height:919px)]:[&_button]:h-7"
                 style={{
-                  left: `${toolsLeft}px`,
+                  left: `${sideToolsPos.x}px`,
                   top: `${sideToolsPos.y}px`,
                   width: "220px",
+                  maxHeight: `calc(100vh - ${sideToolsPos.y + 8}px)`,
                 }}
               >
                 <div
-                  className="h-8 flex items-center justify-center bg-gray-50 cursor-move border-b border-gray-100"
+                  className="sticky top-0 z-10 h-8 flex items-center justify-center bg-gray-50 cursor-move border-b border-gray-100"
                   onMouseDown={handleSideToolsDrag}
                 >
                   <div className="w-8 h-1 bg-gray-300 rounded-full" />
