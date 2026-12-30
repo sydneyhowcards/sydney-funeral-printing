@@ -110,10 +110,15 @@ export async function updateTemplateLibrary(
       const current = await TemplateService.getSingleTemplate(template.id);
       if (!current?.pages?.length || !replaces.includes(designFingerprint(current.pages))) continue;
       publishPictures(template, library, uploads);
-      await TemplateService.updateTemplate(template.id, {
-        pages: template.pages,
-        ...(template.thumbnailUrl && { thumbnailUrl: template.thumbnailUrl }),
-      });
+      // The old pages and preview stay on the server: another design may share them, and they are the way back.
+      await TemplateService.updateTemplate(
+        template.id,
+        {
+          pages: template.pages,
+          ...(template.thumbnailUrl && { thumbnailUrl: template.thumbnailUrl }),
+        },
+        { keepOldFiles: true },
+      );
       console.log(`Template library: updated ${template.id}`);
     } catch (error) {
       console.error(`Template library: could not update ${path.basename(file)}`, error);

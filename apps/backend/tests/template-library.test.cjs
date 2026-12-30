@@ -87,7 +87,7 @@ test('a newer version replaces only an untouched earlier one', async t => {
   t.mock.method(console, 'log', () => {});
   t.mock.method(console, 'error', () => {});
   t.mock.method(TemplateService, 'getSingleTemplate', async id => stored[id] || null);
-  t.mock.method(TemplateService, 'updateTemplate', async (id, changes) => { saves.push(id); Object.assign(stored[id], changes); });
+  t.mock.method(TemplateService, 'updateTemplate', async (id, changes, options) => { assert.equal(options.keepOldFiles, true); saves.push(id); Object.assign(stored[id], changes); });
   await updateTemplateLibrary(dir, uploads);
   await updateTemplateLibrary(dir, uploads);
   assert.deepEqual(saves, ['untouched', 'made-in-admin']);

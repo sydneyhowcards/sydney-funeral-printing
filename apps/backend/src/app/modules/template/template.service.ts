@@ -298,6 +298,7 @@ const getSingleTemplate = async (id: string): Promise<ITemplate | null> => {
 const updateTemplate = async (
   id: string,
   payload: Partial<ITemplate>,
+  { keepOldFiles = false } = {},
 ): Promise<ITemplate | null> => {
   await resolveProduct(payload);
   const existing = await Template.findOne({ id });
@@ -320,7 +321,7 @@ const updateTemplate = async (
     new: true,
     runValidators: true,
   });
-  if (result) {
+  if (result && !keepOldFiles) {
     if (payload.cloudJsonUrl && existing.cloudJsonUrl !== payload.cloudJsonUrl) {
       cleanupLocalTemplateFile(existing.cloudJsonUrl);
     }
