@@ -978,3 +978,17 @@ test('photos added before signing in are stored once and the pages point at them
   upload.mock.mockImplementation(async () => { throw new Error('offline'); });
   assert.equal((await storeEmbeddedPhotos(pages, new Map()))[0].elements[0].url, photo);
 });
+
+test('the sample person is recognised, and a new photo fills their frame without stretching', () => {
+  const { fillFrame, isSamplePhoto } = require('../src/lib/sample-photo');
+  assert.ok(isSamplePhoto('https://example.com/uploads/library-sample-golf.jpg'));
+  assert.ok(!isSamplePhoto('/uploads/library-golf-cover.jpg'));
+  assert.ok(!isSamplePhoto('/uploads/1788225133123-156310254.png'));
+  assert.ok(!isSamplePhoto('data:image/jpeg;base64,AAAA'));
+  assert.ok(!isSamplePhoto(undefined));
+  for (const [w, h] of [[1600, 900], [900, 1600], [300, 400]]) {
+    const fit = fillFrame(w, h, 150, 200);
+    assert.ok(Math.abs(fit.width * fit.scale - 150) < 1e-6 && Math.abs(fit.height * fit.scale - 200) < 1e-6);
+    assert.ok(fit.cropX >= 0 && fit.cropY >= 0 && fit.cropX + fit.width <= w + 1e-6 && fit.cropY + fit.height <= h + 1e-6);
+  }
+});

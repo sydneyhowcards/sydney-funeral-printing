@@ -26,6 +26,7 @@ import { useDraggable } from "@/hooks/use-draggable";
 import { useEditor } from "@/context/EditorContext";
 import { BASE_COLORS } from "@/lib/colors";
 import { normalizeUploadUrl } from "@/lib/image-url";
+import { getAuthToken } from "@/lib/auth-token";
 import { uploadMedia } from "@/lib/media-client";
 import {
   LINE_DEFAULT_COLOR,
@@ -296,13 +297,16 @@ export function ShapeEditModal({
   const handleImageUpdate = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const keepInDesign = () => {
+      const reader = new FileReader();
+      reader.onload = (event) => applyPatternUrl(event.target?.result as string);
+      reader.readAsDataURL(file);
+    };
+    // Uploading without an account would send them to the login page and lose their work.
+    if (!getAuthToken()) return keepInDesign();
     uploadMedia(file)
       .then((uploaded) => applyPatternUrl(normalizeUploadUrl(uploaded.url)))
-      .catch(() => {
-        const reader = new FileReader();
-        reader.onload = (event) => applyPatternUrl(event.target?.result as string);
-        reader.readAsDataURL(file);
-      });
+      .catch(keepInDesign);
   };
 
   const updatePattern = (key: "patternZoom" | "patternOffsetX" | "patternOffsetY", value: number) => {

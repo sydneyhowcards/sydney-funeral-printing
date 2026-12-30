@@ -6,6 +6,7 @@ import * as fabric from "fabric";
 import { ensureFontLoaded, preloadDesignFonts } from "@/lib/font-loader";
 import { applyImageBorderRender, applyImageFilters } from "@/lib/editor-canvas";
 import { normalizeCanvasUrls, normalizeUploadUrl } from "@/lib/image-url";
+import { isSamplePhoto } from "@/lib/sample-photo";
 import {
   SHAPE_DEFAULT_COLOR,
   SHAPE_OBJECT_TYPES,
@@ -33,6 +34,8 @@ interface PageCanvasProps {
   /** Bleed value in mm. 0 = no bleed. Defaults to 0. */
   bleedMm?: number;
   showBleedGuides?: boolean;
+  /** Invite customers to click the sample person and add their own photo. */
+  invitePhoto?: boolean;
   /** Which edge is the fold when this page is shown beside its partner. That edge is cut at the trim line. */
   foldSide?: "left" | "right";
 }
@@ -46,6 +49,7 @@ export function PageCanvas({
   zoom = 1,
   bleedMm = 5,
   showBleedGuides = true,
+  invitePhoto = false,
   foldSide,
 }: PageCanvasProps) {
   const canvasEl = useRef<HTMLCanvasElement>(null);
@@ -62,6 +66,7 @@ export function PageCanvas({
     width: number;
     height: number;
     type: string;
+    isSample: boolean;
   } | null>(null);
   
   // True while any movable object extends past the trim line into the bleed.
@@ -437,6 +442,7 @@ export function PageCanvas({
           width: bound.width,
           height: bound.height,
           type: objType,
+          isSample: isSamplePhoto(obj.getSrc?.()),
         });
       }
     });
@@ -815,7 +821,7 @@ export function PageCanvas({
 
             // Use a more robust check for data URLs or just check if it's a different string
             const normalizedElUrl = normalizeUploadUrl(el.url);
-            if (normalizedElUrl && currentSrc !== normalizedElUrl) {
+            if (normalizedElUrl && normalizeUploadUrl(currentSrc) !== normalizedElUrl) {
               console.log("Updating image source for", el.id);
               try {
                 // In Fabric 7, we can use fabric.util.loadImage
@@ -827,9 +833,20 @@ export function PageCanvas({
 
                 imageObj.setElement(imgElement);
                 imageObj.set({
+                  cropX: 0,
+                  cropY: 0,
                   width: imgElement.width,
                   height: imgElement.height,
+                  ...el.photoCrop,
                 });
+                if ((imageObj as any).isOval) {
+                  imageObj.clipPath = new fabric.Ellipse({
+                    rx: imageObj.width! / 2,
+                    ry: imageObj.height! / 2,
+                    originX: "center",
+                    originY: "center",
+                  });
+                }
 
                 // If the object is in a group, we need to mark the group as dirty
                 let parent = imageObj.group;
@@ -1003,6 +1020,7 @@ export function PageCanvas({
                   angle: el.rotation || 0,
                   scaleX: el.scaleX || el.width / imgElement.width || 1,
                   scaleY: el.scaleY || el.height / imgElement.height || 1,
+                  ...el.photoCrop,
                   lockMovementX: !!el.locked,
                   lockMovementY: !!el.locked,
                   lockRotation: !!el.locked,
@@ -1258,7 +1276,7 @@ export function PageCanvas({
         >
           <div className="bg-blue-600/90 backdrop-blur-md text-white text-[11px] font-semibold px-3 py-1.5 rounded-full shadow-lg border border-blue-400/30 flex items-center gap-1.5 animate-in fade-in zoom-in duration-200">
             <span className="w-1.5 h-1.5 bg-blue-200 rounded-full animate-pulse" />
-            Double click to edit
+            {invitePhoto && hoveredObject.isSample ? "Click to add your photo" : "Double click to edit"}
           </div>
           {/* Tooltip Arrow */}
           <div className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[6px] border-t-blue-600/90 mx-auto" />

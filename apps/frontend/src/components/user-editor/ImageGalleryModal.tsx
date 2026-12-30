@@ -36,7 +36,7 @@ const isGooglePickerElement = (target: EventTarget | null): boolean =>
   target instanceof Element &&
   Boolean(target.closest('.picker-dialog, .picker-dialog-bg'));
 
-export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId, isAdminMode }: { isOpen: boolean; onClose: () => void; onSelectImage: (url: string) => void; designId?: string; isAdminMode?: boolean }) {
+export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId, isAdminMode, replacing }: { isOpen: boolean; onClose: () => void; onSelectImage: (url: string) => void; designId?: string; isAdminMode?: boolean; /** The photo takes the place of one already on the page. */ replacing?: boolean }) {
   const { user } = useAuth();
   const [media, setMedia] = useState<Media[]>([]);
   const [loading, setLoading] = useState(false);
@@ -46,8 +46,11 @@ export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId, is
   // Only offer the services that are switched on, so nobody clicks one that cannot connect.
   const [available, setAvailable] = useState<Partial<Record<Source, boolean>>>({});
   const file = useRef<HTMLInputElement>(null);
+  // The second click of a double-click lands outside the window just as it opens; that must not close it.
+  const openedAt = useRef(0);
   useEffect(() => {
     if (!isOpen) return;
+    openedAt.current = Date.now();
     let active = true;
     // Schedule the request state together so closing/reopening cannot apply an old response.
     queueMicrotask(() => {
@@ -90,8 +93,8 @@ export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId, is
     catch (error) { toast.error(error instanceof Error ? error.message : 'Upload failed'); }
     finally { setUploading(false); if (file.current) file.current.value = ''; }
   }
-  return <Dialog open={isOpen} modal={source !== 'google'} onOpenChange={open => { if (!open && !pickerOpen) { setPickerOpen(false); onClose(); } }}><DialogContent className="sm:max-w-[760px] max-h-[90vh] overflow-y-auto p-0" onPointerDownOutside={event => { if (pickerOpen || isGooglePickerElement(event.target)) event.preventDefault(); }} onFocusOutside={event => { if (pickerOpen || isGooglePickerElement(event.target)) event.preventDefault(); }} onInteractOutside={event => { if (pickerOpen || isGooglePickerElement(event.target)) event.preventDefault(); }} onEscapeKeyDown={event => { if (pickerOpen) event.preventDefault(); }}>
-    <DialogHeader className="p-6 pb-3"><DialogTitle>Add a photo</DialogTitle><DialogDescription>Choose a photo from your phone, tablet or computer.</DialogDescription></DialogHeader>
+  return <Dialog open={isOpen} modal={source !== 'google'} onOpenChange={open => { if (!open && !pickerOpen) { setPickerOpen(false); onClose(); } }}><DialogContent className="sm:max-w-[760px] max-h-[90vh] overflow-y-auto p-0" onPointerDownOutside={event => { if (Date.now() - openedAt.current < 600 || pickerOpen || isGooglePickerElement(event.target)) event.preventDefault(); }} onFocusOutside={event => { if (pickerOpen || isGooglePickerElement(event.target)) event.preventDefault(); }} onInteractOutside={event => { if (pickerOpen || isGooglePickerElement(event.target)) event.preventDefault(); }} onEscapeKeyDown={event => { if (pickerOpen) event.preventDefault(); }}>
+    <DialogHeader className="p-6 pb-3"><DialogTitle>Add a photo</DialogTitle><DialogDescription>Choose a photo from your phone, tablet or computer.{replacing && ' It will take the place of the one on your card.'}</DialogDescription></DialogHeader>
     <div className="px-6 pb-4">
       <button type="button" disabled={uploading} onClick={() => file.current?.click()} className="w-full rounded-xl bg-[#1C75BC] hover:bg-[#155d96] disabled:opacity-70 text-white px-6 py-7 flex flex-col items-center gap-2"><Upload size={34} aria-hidden="true" /><span className="text-xl font-semibold">{uploading ? 'Adding your photo...' : 'Choose from my device'}</span><span className="text-sm text-white/90">JPEG, PNG, WebP or GIF, up to 10 MB</span></button>
       {user ? <>

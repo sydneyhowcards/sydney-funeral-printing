@@ -37,6 +37,7 @@ const getCategoryData = (categoryId?: string, categoryName?: string) => {
 };
 
 import { storeEmbeddedPhotos } from "@/lib/embedded-photos";
+import { fillFrame, isSamplePhoto, readPhotoCrop } from "@/lib/sample-photo";
 import { uploadMedia } from "@/lib/media-client";
 import { clearAuthSession } from "@/lib/auth-token";
 import { normalizeCanvasUrls, normalizeUploadUrl } from "@/lib/image-url";
@@ -425,7 +426,14 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     else void handleAddToCart(order === "buy");
   };
 
-  const openPhotoPicker = () => setIsImagePickerOpen(true);
+  // While the sample person is still on the page, a new photo takes their place.
+  const openPhotoPicker = () => {
+    const sample = isAdminMode
+      ? undefined
+      : canvasInstances[currentPage]?.getObjects().find((obj: any) => isSamplePhoto(obj.getSrc?.()));
+    if (sample) setReplaceImageId((sample as any).id);
+    setIsImagePickerOpen(true);
+  };
 
   const handleSaveClick = () => {
     if (!isAdminMode && !user) setSignUpReason("save");
@@ -678,7 +686,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         ...(old?.type === 'text' ? { content: object.text, color: object.fill } : {}),
         // Fabric's own borderColor is the colour of the selection outline, not the photo's border.
         ...(object.type?.toLowerCase() === 'image'
-          ? { borderWidth: object.customBorderWidth ?? old?.borderWidth ?? 0, borderColor: object.customBorderColor ?? old?.borderColor ?? '#000000' }
+          ? { photoCrop: readPhotoCrop(object), borderWidth: object.customBorderWidth ?? old?.borderWidth ?? 0, borderColor: object.customBorderColor ?? old?.borderColor ?? '#000000' }
           : {}) };
     });
     return { ...page, canvasData: data, elements };
@@ -1275,9 +1283,18 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         }
       });
 
+      // One click (not a drag) on the sample person asks for the customer's own photo.
+      canvas.on("mouse:up", (e) => {
+        const target = e.target as any;
+        if (isAdminMode || !e.isClick || !isSamplePhoto(target?.getSrc?.())) return;
+        setReplaceImageId(target.id);
+        setIsImagePickerOpen(true);
+      });
+
       canvas.off("mouse:dblclick");
       canvas.on("mouse:dblclick", (e) => {
         const target = e.target as any;
+        if (!isAdminMode && isSamplePhoto(target?.getSrc?.())) return;
         if (
           target &&
           (target.type === "text" ||
@@ -1327,6 +1344,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             id: target.id,
             type: "image",
             url: target.getSrc?.() || target._element?.src || stateEl?.url || "",
+            photoCrop: readPhotoCrop(target),
             left: target.left,
             top: target.top,
             width: target.width * target.scaleX,
@@ -2552,6 +2570,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       fabricObj?: any,
     ) => {
       if (!elementId || elementId === "") return;
+      if (!isAdminMode && isSamplePhoto(fabricObj?.getSrc?.())) return; // one click already asked for their photo
 
       // Find in state first (to preserve ID and basic type if possible), looking at the
       // current page first because ids can repeat from one page to the next.
@@ -2609,6 +2628,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             id: elementId,
             type: "image",
             url: src,
+            photoCrop: readPhotoCrop(fabricObj),
             left: fabricObj.left,
             top: fabricObj.top,
             width: fabricObj.width * (fabricObj.scaleX || 1),
@@ -3269,12 +3289,19 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
         if (targetObj && targetObj.type === "image") {
           const imgObj = targetObj as fabric.FabricImage;
+          const wasSample = !isAdminMode && isSamplePhoto(imgObj.getSrc());
+          const frameW = imgObj.getScaledWidth();
+          const frameH = imgObj.getScaledHeight();
 
           imgObj.setSrc(data, { crossOrigin: "anonymous" }).then(() => {
             const targetW = existingEl?.width || (imgObj.width! * (imgObj.scaleX || 1)) || 200;
             const targetH = existingEl?.height || (imgObj.height! * (imgObj.scaleY || 1)) || 200;
-            const scale = Math.min(targetW / imgObj.width!, targetH / imgObj.height!);
+            const fill = fillFrame(imgObj.width!, imgObj.height!, frameW, frameH);
+            const scale = isAdminMode ? Math.min(targetW / imgObj.width!, targetH / imgObj.height!) : fill.scale;
             imgObj.set({
+              cropX: 0,
+              cropY: 0,
+              ...(!isAdminMode && { width: fill.width, height: fill.height, cropX: fill.cropX, cropY: fill.cropY }),
               scaleX: scale,
               scaleY: scale,
             });
@@ -3308,6 +3335,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             const updatedElements = curPage?.elements?.map((e: any) => e.id === replaceImageId ? {
               ...e,
               url: data,
+              photoCrop: readPhotoCrop(imgObj),
               width: imgObj.width! * scale,
               height: imgObj.height! * scale,
               scaleX: scale,
@@ -3330,6 +3358,9 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             setPages(updated);
             saveToHistory(updated);
 
+            // Their first photo is simply shown on the card; a double-click opens the photo editor.
+            if (wasSample) return;
+
             // Reopen photo editor modal with the new image, preserving shape & border
             const rect = imgObj.getBoundingRect();
             setElementPosition({
@@ -3342,6 +3373,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
               id: replaceImageId,
               type: "image",
               url: data,
+              photoCrop: readPhotoCrop(imgObj),
               left: imgObj.left,
               top: imgObj.top,
               width: imgObj.width! * scale,
@@ -4032,6 +4064,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                         zoom={viewZoom}
                         bleedMm={bleed}
                         showBleedGuides={showBleedGuides}
+                        invitePhoto={!isAdminMode}
                         foldSide={foldSide}
                       />
                       {/* Which of the two pages the tools are working on */}
@@ -4690,6 +4723,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       <ImageGalleryModal
         isOpen={isImagePickerOpen}
         isAdminMode={isAdminMode}
+        replacing={!!replaceImageId}
         onClose={() => {
           setIsImagePickerOpen(false);
           setReplaceImageId(null);
@@ -4701,6 +4735,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
       {editingImage && elementPosition && (
         <ImageEditModal
           image={editingImage}
+          keepFrame={!isAdminMode}
           position={elementPosition}
           onUpdate={handleImageUpdate}
           onSave={handleImageSave}
@@ -4710,7 +4745,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
           onRequestReplace={() => {
             setReplaceImageId(editingImage.id);
             setEditingImage(null);
-            openPhotoPicker();
+            setIsImagePickerOpen(true);
           }}
         />
       )}

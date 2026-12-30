@@ -36,6 +36,8 @@ export interface ImageElement extends BaseElement {
   height: number;
   scaleX?: number;
   scaleY?: number;
+  /** The part of the picture shown, in the picture's own pixels. Missing means all of it. */
+  photoCrop?: { cropX: number; cropY: number; width: number; height: number };
   rotation: number;
   brightness: number;
   contrast: number;

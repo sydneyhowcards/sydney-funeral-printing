@@ -18,6 +18,7 @@ import type { ImageElement } from "../user-editor/typs";
 import { useDraggable } from "@/hooks/use-draggable";
 import { useEditor } from "@/context/EditorContext";
 import { ImageCropModal } from "./ImageCropModal";
+import { getAuthToken } from "@/lib/auth-token";
 import { BASE_COLORS } from "@/lib/colors";
 import { normalizeUploadUrl } from "@/lib/image-url";
 import { uploadMedia } from "@/lib/media-client";
@@ -32,6 +33,8 @@ interface ImageEditModalProps {
   onDelete: (id: string) => void;
   onClose: () => void;
   onRequestReplace?: () => void;
+  /** Keep a cropped photo at the size it had on the card. */
+  keepFrame?: boolean;
 }
 
 export function ImageEditModal({
@@ -43,6 +46,7 @@ export function ImageEditModal({
   onDelete,
   onClose,
   onRequestReplace,
+  keepFrame = false,
 }: ImageEditModalProps) {
   const initialImageRef = useRef<ImageElement>({ ...image });
   const [ghosting, setGhosting] = useState(image.ghosting ?? 100);
@@ -493,7 +497,9 @@ export function ImageEditModal({
           imageSrc={image.url}
           onCropComplete={async (newSrc) => {
             let finalUrl = newSrc;
-            if (newSrc.startsWith("data:image/")) {
+            // Without an account the crop stays in the design and is stored when they save or order.
+            // Trying to upload it would send them to the login page and lose their work.
+            if (newSrc.startsWith("data:image/") && getAuthToken()) {
               try {
                 const blob = await (await fetch(newSrc)).blob();
                 const file = new File([blob], `cropped-${Date.now()}.jpg`, {
@@ -510,17 +516,22 @@ export function ImageEditModal({
             const img = new Image();
             img.crossOrigin = "anonymous";
             img.onload = () => {
-              const scale = Math.min(200 / img.width, 200 / img.height);
+              // Customers: the cropped photo grows back to the size it had on the card.
+              const scale = keepFrame
+                ? Math.min(image.width / img.width, image.height / img.height)
+                : Math.min(200 / img.width, 200 / img.height);
               onUpdate({
                 ...image,
                 url: finalUrl,
+                photoCrop: undefined,
                 width: img.width * scale,
                 height: img.height * scale,
+                ...(keepFrame && { scaleX: scale, scaleY: scale }),
               });
               setIsCropping(false);
             };
             img.onerror = () => {
-              onUpdate({ ...image, url: finalUrl });
+              onUpdate({ ...image, url: finalUrl, photoCrop: undefined });
               setIsCropping(false);
             };
             img.src = finalUrl;
