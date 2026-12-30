@@ -52,7 +52,7 @@ export function TemplateCard({ template, onSelect }: { template: TemplateSummary
         )}
       </div>
       <div className="pt-4 flex-1 flex flex-col justify-between w-full">
-        <h3 className="font-black text-slate-800 text-sm group-hover:text-[#1C75BC] transition-colors uppercase leading-tight break-words">
+        <h3 className="font-black text-[#1C75BC] text-sm group-hover:text-[#1B425C] transition-colors uppercase leading-tight break-words">
           {template.title}
         </h3>
       </div>
