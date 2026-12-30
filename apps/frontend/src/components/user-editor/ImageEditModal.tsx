@@ -272,6 +272,7 @@ export function ImageEditModal({
               border: image.borderWidth ? `${image.borderWidth}px solid ${image.borderColor || '#000000'}` : 'none',
               overflow: 'hidden',
               boxSizing: 'border-box',
+              background: ghosting < 100 ? '#ffffff' : undefined, // ghosting fades to white
             }}
           >
             <img
@@ -298,7 +299,7 @@ export function ImageEditModal({
             </div>
             <input
               type="range"
-              min="0"
+              min="5"
               max="100"
               step="1"
               value={ghosting}
@@ -308,8 +309,8 @@ export function ImageEditModal({
               className="w-full accent-indigo-500 cursor-pointer"
             />
             <div className="flex justify-between text-[11px] text-slate-400 font-medium">
-              <span>0% (Transparent)</span>
-              <span>100% (Solid)</span>
+              <span>Faint</span>
+              <span>Full strength</span>
             </div>
           </div>
 

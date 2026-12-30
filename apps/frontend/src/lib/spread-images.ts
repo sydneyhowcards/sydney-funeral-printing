@@ -55,6 +55,7 @@ function copyPhoto(from: any, to: any, shift: number) {
     ? new fabric.Ellipse({ rx: from.width / 2, ry: from.height / 2, originX: "center", originY: "center" })
     : undefined;
   applyImageBorderRender(to);
+  to.dirty = true;
   const look = JSON.stringify([from.brightness, from.contrast, from.saturation, from.width, from.height]);
   if (to.__look !== look) {
     to.__look = look;

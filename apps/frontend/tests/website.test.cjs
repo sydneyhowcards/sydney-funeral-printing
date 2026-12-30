@@ -717,7 +717,7 @@ test('InvitationEditor preserves Shape & Border on element double-click, templat
   assert.ok(editorFile.includes('applyImageBorderRender(imgObj);'));
 });
 
-test('ghosting back adjustment calculates transparent opacity from 100% down to 0%', () => {
+test('ghosting back stores its strength as the opacity', () => {
   const canvas = new fabric.Canvas(undefined, { renderOnAddRemove: false });
   const imgObj = new fabric.FabricObject({ left: 10, top: 10, width: 200, height: 200 });
 
@@ -733,7 +733,7 @@ test('ghosting back adjustment calculates transparent opacity from 100% down to 
   applyImageFilters(imgObj, { ghosting: 50 });
   assert.ok(Math.abs(imgObj.opacity - 0.5) < 1e-6);
 
-  // 0% = completely transparent (opacity 0, NOT white!)
+  // 0% = not drawn at all; the slider stops at 5%
   applyImageFilters(imgObj, { ghosting: 0 });
   assert.equal(imgObj.opacity, 0, '0% ghosting must be completely transparent');
 
@@ -812,10 +812,9 @@ test('ImageEditModal has Ghosting Back slider with 10% steps positioned above ot
 
   // Must support granular 1% increments from 100 to 0 (1, 2, 3...)
   assert.ok(modalFile.includes('step="1"'));
-  assert.ok(modalFile.includes('min="0"'));
   assert.ok(modalFile.includes('max="100"'));
-  assert.ok(modalFile.includes('0% (Transparent)'));
-  assert.ok(modalFile.includes('100% (Solid)'));
+  assert.ok(modalFile.includes('Faint'));
+  assert.ok(modalFile.includes('Full strength'));
 
   // Ghosting Back must appear ABOVE Brightness in the adjustments panel
   const ghostingIndex = modalFile.indexOf('/> Ghosting Back');
@@ -991,4 +990,28 @@ test('the sample person is recognised, and a new photo fills their frame without
     assert.ok(Math.abs(fit.width * fit.scale - 150) < 1e-6 && Math.abs(fit.height * fit.scale - 200) < 1e-6);
     assert.ok(fit.cropX >= 0 && fit.cropY >= 0 && fit.cropX + fit.width <= w + 1e-6 && fit.cropY + fit.height <= h + 1e-6);
   }
+});
+
+test('a ghosted photo is drawn solid, with only the picture itself at the chosen strength', () => {
+  const calls = [];
+  const ctx = { globalAlpha: 1, save() { this.kept = this.globalAlpha; }, restore() { this.globalAlpha = this.kept; } };
+  const photo = opacity => ({
+    opacity,
+    width: 10,
+    height: 10,
+    _setOpacity(c) { c.globalAlpha *= this.opacity; calls.push('see-through'); },
+    _render(c) { calls.push(c.globalAlpha); },
+  });
+  const ghosted = Object.assign(photo(0.4), { ghosting: 40 });
+  applyImageBorderRender(ghosted);
+  ghosted._setOpacity(ctx);
+  ghosted._render(ctx);
+  assert.deepEqual(calls, [0.4]);
+  assert.equal(ctx.globalAlpha, 1);
+
+  // A photo made see-through some other way is left as it was.
+  const plain = photo(0.4);
+  applyImageBorderRender(plain);
+  plain._setOpacity(ctx);
+  assert.equal(calls.at(-1), 'see-through');
 });

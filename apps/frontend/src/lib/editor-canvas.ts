@@ -15,13 +15,60 @@ export type CanvasBorderObject = {
   _render?: (ctx: CanvasRenderingContext2D) => void;
 };
 
+/** Ghosted with the photo tool, whose strength is stored as both `ghosting` and the matching opacity. */
+const ghostStrength = (photo: any): number | null => {
+  const strength = photo.ghosting / 100;
+  return strength < 1 && Math.abs((photo.opacity ?? 1) - strength) < 0.01 ? strength : null;
+};
+
+/** A white copy of a picture's own shape, so a cut-out picture gets no white box behind it. */
+function whiteShape(photo: any): HTMLCanvasElement | null {
+  const source = photo._originalElement || photo._element;
+  if (!source || typeof document === 'undefined') return null;
+  const key = [photo.cropX, photo.cropY, photo.width, photo.height].join();
+  if (photo.__white?.source === source && photo.__white.key === key) return photo.__white.canvas;
+  const scale = Math.min(1, 1600 / Math.max(photo.width, photo.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(photo.width * scale));
+  canvas.height = Math.max(1, Math.round(photo.height * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(source, photo.cropX || 0, photo.cropY || 0, photo.width, photo.height, 0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  photo.__white = { source, key, canvas };
+  return canvas;
+}
+
+/**
+ * How a photo is drawn everywhere: in the editor, the previews and the print PDF. Ghosting back fades
+ * it towards white, as in print, so nothing behind it shows through. Then its border goes on top.
+ */
 export function applyImageBorderRender(imageObj: CanvasBorderObject | null | undefined) {
   if (!imageObj) return;
   if (!imageObj._originalRender && imageObj._render) {
     const originalRender = imageObj._render;
     imageObj._originalRender = originalRender;
+    const photo = imageObj as any;
+    const setOpacity = photo._setOpacity;
+    // A ghosted photo is solid: its strength is applied to the picture alone, below.
+    if (setOpacity) photo._setOpacity = function(ctx: CanvasRenderingContext2D) {
+      if (ghostStrength(this) === null) setOpacity.call(this, ctx);
+    };
     imageObj._render = function(this: CanvasBorderObject, ctx: CanvasRenderingContext2D) {
-      originalRender.call(this, ctx);
+      const strength = ghostStrength(this);
+      if (strength === null) originalRender.call(this, ctx);
+      else {
+        const w = this.width || 0;
+        const h = this.height || 0;
+        const white = whiteShape(this);
+        if (white) ctx.drawImage(white, -w / 2, -h / 2, w, h);
+        ctx.save();
+        ctx.globalAlpha *= strength;
+        originalRender.call(this, ctx);
+        ctx.restore();
+      }
       const customBorderWidth = this.customBorderWidth ?? this.borderWidth;
       if (customBorderWidth && customBorderWidth > 0) {
         ctx.save();
@@ -113,6 +160,7 @@ export function applyImageFilters(imageObj: any, el?: ImageAdjustments) {
     };
     imageObj.filters = buildImageFilters(adjustments);
   }
+  imageObj.dirty = true; // an oval photo is drawn from a stored copy, which must be redrawn
   if (typeof imageObj.applyFilters === 'function') {
     imageObj.applyFilters();
   }
