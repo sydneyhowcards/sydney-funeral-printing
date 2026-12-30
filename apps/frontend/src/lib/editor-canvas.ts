@@ -1,4 +1,4 @@
-import { ActiveSelection, Canvas, config, filters } from 'fabric';
+import { ActiveSelection, Canvas, config, filters, Point } from 'fabric';
 import { NUDGE_PT } from './website-editor';
 
 export type CanvasBorderObject = {
@@ -215,6 +215,20 @@ export function captureCanvas(canvas: Canvas) {
   } finally { config.NUM_FRACTION_DIGITS = precision; }
   if (multi) canvas.setActiveObject(new ActiveSelection(selected, { canvas }));
   return data;
+}
+
+/**
+ * Centres the selection across the page; several objects move together and keep their arrangement.
+ * Fabric's own centerObjectH uses the page's size on screen, so it lands too far right when zoomed in.
+ */
+export function centreSelection(canvas: Canvas) {
+  const active = canvas.getActiveObject();
+  if (!active || canvas.getActiveObjects().some(object => object.lockMovementX)) return false;
+  const middle = canvas.getWidth() / canvas.getZoom() / 2;
+  active.setPositionByOrigin(new Point(middle, active.getCenterPoint().y), 'center', 'center');
+  active.setCoords();
+  canvas.requestRenderAll();
+  return true;
 }
 
 export function reorderSelection(canvas: Canvas, direction: 'front' | 'back') {

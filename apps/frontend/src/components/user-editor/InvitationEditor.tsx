@@ -123,6 +123,7 @@ import {
   reorderSelection,
   nudgeSelection,
   applyImageBorderRender,
+  centreSelection,
   applyImageFilters,
   extractImageAdjustments,
 } from "@/lib/editor-canvas";
@@ -1773,19 +1774,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const handleAlignCenter = () => {
     const canvas = canvasInstances[currentPage];
     if (!canvas) return;
-    if (canvas.getActiveObjects().length > 1) {
-      const active = canvas.getActiveObject();
-      if (active) { canvas.centerObject(active); active.setCoords(); canvas.requestRenderAll(); commitCanvas(canvas); }
-      return;
-    }
-
-    const activeObjects = canvas.getActiveObjects();
-    if (!activeObjects.length) return;
-
-    activeObjects.forEach((obj) => {
-      canvas.centerObjectH(obj);
-      obj.setCoords();
-    });
+    if (!centreSelection(canvas)) return;
+    if (canvas.getActiveObjects().length > 1) return commitCanvas(canvas);
 
     canvas.renderAll();
 

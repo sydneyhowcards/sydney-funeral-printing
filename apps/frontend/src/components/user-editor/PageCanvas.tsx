@@ -440,7 +440,7 @@ export function PageCanvas({
       ) {
         const bound = obj.getBoundingRect();
         // No label for a background: it would show wherever the mouse goes.
-        if (objType === "image" && bound.width >= canvas.getWidth() * 0.9 && bound.height >= canvas.getHeight() * 0.9) return;
+        if (objType === "image" && bound.width * canvas.getZoom() >= canvas.getWidth() * 0.9 && bound.height * canvas.getZoom() >= canvas.getHeight() * 0.9) return;
         setHoveredObject({
           x: bound.left,
           y: bound.top,
@@ -1274,8 +1274,8 @@ export function PageCanvas({
         <div
           className="absolute z-[100] pointer-events-none transition-all duration-200 ease-out"
           style={{
-            left: hoveredObject.x + hoveredObject.width / 2,
-            top: hoveredObject.y - 40,
+            left: (hoveredObject.x + hoveredObject.width / 2) * zoom,
+            top: hoveredObject.y * zoom - 40,
             transform: "translateX(-50%)",
           }}
         >

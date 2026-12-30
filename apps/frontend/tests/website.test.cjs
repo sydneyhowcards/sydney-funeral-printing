@@ -19,6 +19,7 @@ const { NUDGE_PT, pageLabel, pagesInView, textPreviewColor, previewRatio, clampP
 const { drawPrintCropMarks } = require('../src/lib/pdf-helpers');
 const {
   captureCanvas,
+  centreSelection,
   reorderSelection,
   nudgeSelection,
   applyImageBorderRender,
@@ -1014,4 +1015,29 @@ test('a ghosted photo is drawn solid, with only the picture itself at the chosen
   applyImageBorderRender(plain);
   plain._setOpacity(ctx);
   assert.equal(calls.at(-1), 'see-through');
+});
+
+test('Align center finds the middle of the page at every zoom', async () => {
+  for (const zoom of [0.6, 1, 1.4]) {
+    const canvas = new fabric.Canvas(undefined, { width: 400 * zoom, height: 600 * zoom, renderOnAddRemove: false });
+    canvas.setZoom(zoom);
+    const make = (left, top) => new fabric.Rect({ left, top, width: 50, height: 20, strokeWidth: 0, originX: 'left', originY: 'top' });
+    const one = make(10, 30);
+    canvas.add(one);
+    canvas.setActiveObject(one);
+    assert.ok(centreSelection(canvas));
+    assert.ok(Math.abs(one.getCenterPoint().x - 200) < 0.01, `zoom ${zoom}`);
+    assert.ok(Math.abs(one.getCenterPoint().y - 40) < 0.01);
+
+    // Several together: centred as a group, same height on the page, same arrangement.
+    const [a, b] = [make(20, 100), make(120, 160)];
+    canvas.add(a, b);
+    canvas.setActiveObject(new fabric.ActiveSelection([a, b], { canvas }));
+    assert.ok(centreSelection(canvas));
+    canvas.discardActiveObject();
+    assert.ok(Math.abs((a.getCenterPoint().x + b.getCenterPoint().x) / 2 - 200) < 0.01);
+    assert.ok(Math.abs(b.getCenterPoint().x - a.getCenterPoint().x - 100) < 0.01);
+    assert.ok(Math.abs(a.getCenterPoint().y - 110) < 0.01);
+    await canvas.dispose();
+  }
 });
