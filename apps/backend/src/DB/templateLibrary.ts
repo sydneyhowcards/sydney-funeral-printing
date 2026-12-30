@@ -52,7 +52,11 @@ export async function correctLibraryFades() {
 const PICTURE = /^library:([a-z0-9-]+\.(?:jpg|png))$/;
 
 /** `replaces` lists the fingerprints of the earlier versions this design may take over from. */
-type LibraryTemplate = ITemplate & { replaces?: string[] };
+type LibraryTemplate = ITemplate & {
+  replaces?: string[];
+  /** For a file that only corrects a preview: the preview picture it takes over from. */
+  replacesPreview?: string;
+};
 
 /** Copies a design's pictures beside the other uploads and points its pages at them. */
 function publishPictures(template: ITemplate, library: string, uploads: string) {
@@ -105,7 +109,19 @@ export async function updateTemplateLibrary(
   for (const file of files) {
     try {
       const template = JSON.parse(fs.readFileSync(file, 'utf8')) as LibraryTemplate;
-      const { replaces } = template;
+      const { replaces, replacesPreview } = template;
+      if (replacesPreview) {
+        const shown = await TemplateService.getSingleTemplate(template.id);
+        if (shown?.thumbnailUrl !== replacesPreview) continue;
+        publishPictures(template, library, uploads);
+        await TemplateService.updateTemplate(
+          template.id,
+          { thumbnailUrl: template.thumbnailUrl },
+          { keepOldFiles: true },
+        );
+        console.log(`Template library: new preview for ${template.id}`);
+        continue;
+      }
       if (!replaces?.length || !template.pages?.length) continue;
       const current = await TemplateService.getSingleTemplate(template.id);
       if (!current?.pages?.length || !replaces.includes(designFingerprint(current.pages))) continue;
