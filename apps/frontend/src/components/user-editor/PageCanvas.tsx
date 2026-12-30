@@ -36,6 +36,8 @@ interface PageCanvasProps {
   showBleedGuides?: boolean;
   /** Invite customers to click the sample person and add their own photo. */
   invitePhoto?: boolean;
+  /** Explain how to change the wording, until they have done it a couple of times. */
+  explainText?: boolean;
   /** Which edge is the fold when this page is shown beside its partner. That edge is cut at the trim line. */
   foldSide?: "left" | "right";
 }
@@ -50,6 +52,7 @@ export function PageCanvas({
   bleedMm = 5,
   showBleedGuides = true,
   invitePhoto = false,
+  explainText = true,
   foldSide,
 }: PageCanvasProps) {
   const canvasEl = useRef<HTMLCanvasElement>(null);
@@ -427,7 +430,7 @@ export function PageCanvas({
       const obj = e.target as any;
       if (!obj) return;
 
-      const objType = (obj.type || "").toLowerCase();
+      const objType = (obj.type || "").toLowerCase().replace("-", ""); // Fabric says "i-text"
       if (
         objType === "text" ||
         objType === "itext" ||
@@ -436,6 +439,8 @@ export function PageCanvas({
         SHAPE_OBJECT_TYPES.includes(objType)
       ) {
         const bound = obj.getBoundingRect();
+        // No label for a background: it would show wherever the mouse goes.
+        if (objType === "image" && bound.width >= canvas.getWidth() * 0.9 && bound.height >= canvas.getHeight() * 0.9) return;
         setHoveredObject({
           x: bound.left,
           y: bound.top,
@@ -1265,7 +1270,7 @@ export function PageCanvas({
       )}
 
       {/* Hover Tooltip/Alert */}
-      {hoveredObject && (
+      {hoveredObject && (explainText || !hoveredObject.type.includes("text")) && (
         <div
           className="absolute z-[100] pointer-events-none transition-all duration-200 ease-out"
           style={{
@@ -1276,7 +1281,11 @@ export function PageCanvas({
         >
           <div className="bg-blue-600/90 backdrop-blur-md text-white text-[11px] font-semibold px-3 py-1.5 rounded-full shadow-lg border border-blue-400/30 flex items-center gap-1.5 animate-in fade-in zoom-in duration-200">
             <span className="w-1.5 h-1.5 bg-blue-200 rounded-full animate-pulse" />
-            {invitePhoto && hoveredObject.isSample ? "Click to add your photo" : "Double click to edit"}
+            {invitePhoto && hoveredObject.isSample
+              ? "Click to add your photo"
+              : hoveredObject.type.includes("text")
+                ? "Double click to change the words"
+                : "Double click to edit"}
           </div>
           {/* Tooltip Arrow */}
           <div className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[6px] border-t-blue-600/90 mx-auto" />

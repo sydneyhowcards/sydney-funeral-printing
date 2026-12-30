@@ -380,6 +380,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
   const [afterSignUp, setAfterSignUp] = useState<SignUpReason | null>(null);
   const [orderAwaitingQty, setOrderAwaitingQty] = useState<"cart" | "buy" | null>(null);
   const savePromptShownRef = useRef(false);
+  // The label over the wording is only needed while they are learning.
+  const [wordingEdits, setWordingEdits] = useState(0);
   const storedPhotosRef = useRef(new Map<string, string>());
 
   useEffect(() => {
@@ -2691,6 +2693,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const handleTextSave = useCallback(
     (updatedText: TextElement) => {
+      setWordingEdits((count) => count + 1);
       setPages((prevPages) => {
         return prevPages.map((p) => {
           if (p.id === currentPage) {
@@ -4065,6 +4068,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                         bleedMm={bleed}
                         showBleedGuides={showBleedGuides}
                         invitePhoto={!isAdminMode}
+                        explainText={wordingEdits < 2}
                         foldSide={foldSide}
                       />
                       {/* Which of the two pages the tools are working on */}
