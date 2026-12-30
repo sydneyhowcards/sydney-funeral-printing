@@ -101,7 +101,7 @@ export function ProductTemplates({ categoryId, categoryName, initialTemplates }:
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
               </svg>
             </div>
-            <h3 className="font-black text-slate-800 text-lg group-hover:text-[#1C75BC] transition-colors uppercase leading-none">
+            <h3 className="font-black text-[#1C75BC] text-lg group-hover:text-[#155a8f] transition-colors uppercase leading-none">
               Blank Canvas
             </h3>
             <p className="text-sm text-slate-500 mt-2 font-medium">Start from scratch and create your own custom design</p>
@@ -118,7 +118,7 @@ export function ProductTemplates({ categoryId, categoryName, initialTemplates }:
             <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300 border border-red-100">
               <FileUp className="w-8 h-8 text-red-600" />
             </div>
-            <h3 className="font-black text-slate-800 text-lg group-hover:text-red-600 transition-colors uppercase leading-none">
+            <h3 className="font-black text-[#1C75BC] text-lg group-hover:text-[#155a8f] transition-colors uppercase leading-none">
               Upload PDF Design
             </h3>
             <p className="text-sm text-slate-500 mt-2 font-medium">Supply your own print-ready PDF artwork directly</p>
