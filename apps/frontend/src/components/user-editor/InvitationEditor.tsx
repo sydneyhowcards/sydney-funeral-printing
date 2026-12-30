@@ -36,6 +36,7 @@ const getCategoryData = (categoryId?: string, categoryName?: string) => {
   return undefined;
 };
 
+import { storeEmbeddedPhotos } from "@/lib/embedded-photos";
 import { uploadMedia } from "@/lib/media-client";
 import { clearAuthSession } from "@/lib/auth-token";
 import { normalizeCanvasUrls, normalizeUploadUrl } from "@/lib/image-url";
@@ -239,7 +240,7 @@ async function renderSaveThumbnail(page: Page | undefined, liveCanvas: fabric.Ca
 const SAVE_PROMPT_DELAY_MS = 60_000;
 
 /** What a visitor was doing when asked to sign up, so it can carry on afterwards. */
-type SignUpReason = "prompt" | "save" | "photo" | "cart" | "buy";
+type SignUpReason = "prompt" | "save" | "cart" | "buy";
 
 interface InvitationEditorProps {
   /** Admin-saved template design to initialize from */
@@ -372,12 +373,13 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
   const [sessionDesignId] = useState(() => "session-" + Math.random().toString(36).substring(2, 11));
 
-  // Visitors can design without an account; saving, photos and ordering ask them to sign up in a
+  // Visitors can design without an account; saving and ordering ask them to sign up in a
   // popup, so the design underneath is never lost.
   const [signUpReason, setSignUpReason] = useState<SignUpReason | null>(null);
   const [afterSignUp, setAfterSignUp] = useState<SignUpReason | null>(null);
   const [orderAwaitingQty, setOrderAwaitingQty] = useState<"cart" | "buy" | null>(null);
   const savePromptShownRef = useRef(false);
+  const storedPhotosRef = useRef(new Map<string, string>());
 
   useEffect(() => {
     if (isAdminMode || user || loading || savePromptShownRef.current) return;
@@ -423,10 +425,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     else void handleAddToCart(order === "buy");
   };
 
-  const openPhotoPicker = () => {
-    if (!isAdminMode && !user) setSignUpReason("photo");
-    else setIsImagePickerOpen(true);
-  };
+  const openPhotoPicker = () => setIsImagePickerOpen(true);
 
   const handleSaveClick = () => {
     if (!isAdminMode && !user) setSignUpReason("save");
@@ -444,7 +443,6 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         return;
       }
       await handleManualSave({ stay: true });
-      if (reason === "photo") setIsImagePickerOpen(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, afterSignUp]);
@@ -454,11 +452,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
     try {
       const updatedPages = syncAllPagesData();
 
-      const sanitizedPages = updatedPages.map((p, index) => ({
+      const sanitizedPages = await storeEmbeddedPhotos(updatedPages.map((p, index) => ({
         ...p,
         name: p.name || pageLabel(index, updatedPages.length, currentCategoryIdentifier || isBookletProduct),
         canvasData: p.canvasData || { version: "5.3.0", objects: [] },
-      }));
+      })), storedPhotosRef.current, designId || template?.id || sessionDesignId);
 
       // Generate & Upload Thumbnail for cart item
       const firstPageThumb = await captureSaveThumbnail(sanitizedPages);
@@ -830,11 +828,11 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
     try {
       // Ensure all pages have required fields before saving
-      const sanitizedPages = updatedPages.map((p, index) => ({
+      const sanitizedPages = await storeEmbeddedPhotos(updatedPages.map((p, index) => ({
         ...p,
         name: p.name || pageLabel(index, updatedPages.length, currentCategoryIdentifier || isBookletProduct),
         canvasData: p.canvasData || { version: "5.3.0", objects: [] },
-      }));
+      })), storedPhotosRef.current, designId || template?.id || sessionDesignId);
 
       // Generate & Upload Thumbnail
       const firstPageThumb = await captureSaveThumbnail(sanitizedPages);
@@ -3820,6 +3818,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                         </div>
                         <ImageGalleryModal
                           isOpen={isImagePickerOpen}
+                          isAdminMode={isAdminMode}
                           onClose={() => setIsImagePickerOpen(false)}
                           onSelectImage={handleImageUpload}
                           designId={designId || template?.id || sessionDesignId}
@@ -4650,7 +4649,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
         />
       )}
 
-      {signUpReason && (
+      {/* The gentle reminder waits until they have finished choosing a photo. */}
+      {signUpReason && !(signUpReason === "prompt" && isImagePickerOpen) && (
         <SaveProjectDialog
           startAt={signUpReason === "prompt" ? "prompt" : "signup"}
           onClose={() => {
@@ -4689,6 +4689,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
       <ImageGalleryModal
         isOpen={isImagePickerOpen}
+        isAdminMode={isAdminMode}
         onClose={() => {
           setIsImagePickerOpen(false);
           setReplaceImageId(null);

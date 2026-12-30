@@ -1,7 +1,5 @@
 "use client";
 import { useAuth } from '@/context/AuthContext';
-import { buildLoginRedirectUrl, getCurrentBrowserUrl } from '@/lib/auth-redirect';
-import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Upload, Images, Instagram, Facebook, Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -38,7 +36,7 @@ const isGooglePickerElement = (target: EventTarget | null): boolean =>
   target instanceof Element &&
   Boolean(target.closest('.picker-dialog, .picker-dialog-bg'));
 
-export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId }: { isOpen: boolean; onClose: () => void; onSelectImage: (url: string) => void; designId?: string }) {
+export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId, isAdminMode }: { isOpen: boolean; onClose: () => void; onSelectImage: (url: string) => void; designId?: string; isAdminMode?: boolean }) {
   const { user } = useAuth();
   const [media, setMedia] = useState<Media[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,9 +63,9 @@ export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId }: 
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    socialPhotos.providers().then(data => { if (active) setAvailable(data); }).catch(() => undefined);
+    if (user) socialPhotos.providers().then(data => { if (active) setAvailable(data); }).catch(() => undefined);
     return () => { active = false; };
-  }, [isOpen]);
+  }, [isOpen, user]);
   const otherSources = OTHER_SOURCES.filter(({ value }) => value === 'gallery' || available[value]);
   function selected(item: Media) {
     const normalizedItem = { ...item, url: normalizeUploadUrl(item.url) };
@@ -96,17 +94,19 @@ export function ImageGalleryModal({ isOpen, onClose, onSelectImage, designId }: 
     <DialogHeader className="p-6 pb-3"><DialogTitle>Add a photo</DialogTitle><DialogDescription>Choose a photo from your phone, tablet or computer.</DialogDescription></DialogHeader>
     <div className="px-6 pb-4">
       <button type="button" disabled={uploading} onClick={() => file.current?.click()} className="w-full rounded-xl bg-[#1C75BC] hover:bg-[#155d96] disabled:opacity-70 text-white px-6 py-7 flex flex-col items-center gap-2"><Upload size={34} aria-hidden="true" /><span className="text-xl font-semibold">{uploading ? 'Adding your photo...' : 'Choose from my device'}</span><span className="text-sm text-white/90">JPEG, PNG, WebP or GIF, up to 10 MB</span></button>
+      {user ? <>
       <p className="mt-5 mb-2 text-sm text-slate-600">{otherSources.length > 1 ? 'Or choose from' : 'Or use a photo you have already added'}</p>
       {otherSources.length > 1 && <div className="flex flex-wrap gap-2">
         {otherSources.map(({ value, title, Icon }) => <button key={value} type="button" onClick={() => { setPickerOpen(false); setSource(value); }} aria-pressed={source === value} className={`border rounded-lg px-4 py-2 flex items-center gap-2 text-sm ${source === value ? 'border-[#1C75BC] bg-blue-50 text-[#1C75BC]' : ''}`}><Icon size={18} />{title}</button>)}
       </div>}
+      </> : !isAdminMode && <p className="mt-4 text-sm text-slate-600">You don’t need an account to try this. Your photo stays on your device until you save or order.</p>}
       <input ref={file} type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => upload(event.target.files?.[0])} className="hidden" aria-label="Choose a photo from your device" />
     </div>
-    <div className="p-6 pt-2 min-h-64 bg-slate-50">
-      {source !== 'gallery' ? user ? <SocialPhotoPicker key={source} provider={source} designId={designId} onImport={selected} onPickerOpenChange={setPickerOpen} /> : <div className="space-y-3 py-6"><p>Sign in to connect your account and import photos into your gallery.</p><Link href={buildLoginRedirectUrl(getCurrentBrowserUrl())} className="text-[#1C75BC] underline">Sign in</Link><p className="text-sm text-slate-500">You can still add a photo from your device without signing in.</p></div> : loading ? <div role="status" className="flex gap-2 justify-center p-8"><Loader2 className="animate-spin" />Loading gallery...</div> : media.length ? <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">{media.map(item => { const imgUrl = normalizeUploadUrl(item.url); return <button type="button" key={item._id} onClick={() => { onSelectImage(imgUrl); onClose(); }} className="aspect-square border rounded-lg bg-white overflow-hidden" aria-label={`Use ${item.filename}`}>
+    {user && <div className="p-6 pt-2 min-h-64 bg-slate-50">
+      {source !== 'gallery' ? <SocialPhotoPicker key={source} provider={source} designId={designId} onImport={selected} onPickerOpenChange={setPickerOpen} /> : loading ? <div role="status" className="flex gap-2 justify-center p-8"><Loader2 className="animate-spin" />Loading gallery...</div> : media.length ? <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">{media.map(item => { const imgUrl = normalizeUploadUrl(item.url); return <button type="button" key={item._id} onClick={() => { onSelectImage(imgUrl); onClose(); }} className="aspect-square border rounded-lg bg-white overflow-hidden" aria-label={`Use ${item.filename}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={imgUrl} alt={item.filename} className="w-full h-full object-contain" />
       </button>; })}</div> : <p className="py-10 text-center text-slate-500">No gallery photos yet. Photos you add will appear here.</p>}
-    </div>
+    </div>}
   </DialogContent></Dialog>;
 }

@@ -957,3 +957,24 @@ test('added booklet pages copy the inside spread, on the correct side, under the
   assert.equal(JSON.stringify(pages), before);
   assert.deepEqual(matchingContents([page(1, ['x'])], 0, 1), [{ elements: [], canvasData: null }]);
 });
+
+test('photos added before signing in are stored once and the pages point at them', async t => {
+  const media = require('../src/lib/media-client');
+  const { storeEmbeddedPhotos } = require('../src/lib/embedded-photos');
+  const photo = 'data:image/png;base64,iVBORw0KGgo=';
+  const pages = [{ elements: [{ url: photo }], canvasData: { objects: [{ src: photo }, { src: '/uploads/old.jpg' }] } }];
+  const upload = t.mock.method(media, 'uploadMedia', async () => ({ url: '/uploads/new.png' }));
+  const stored = new Map();
+  const saved = await storeEmbeddedPhotos(pages, stored);
+  await storeEmbeddedPhotos(pages, stored);
+  assert.equal(upload.mock.callCount(), 1);
+  assert.match(saved[0].elements[0].url, /\/uploads\/new\.png$/);
+  assert.equal(saved[0].canvasData.objects[0].src, saved[0].elements[0].url);
+  assert.equal(saved[0].canvasData.objects[1].src, '/uploads/old.jpg');
+  assert.equal(pages[0].elements[0].url, photo);
+
+  // A failed upload must not lose the photo.
+  t.mock.method(console, 'error', () => {});
+  upload.mock.mockImplementation(async () => { throw new Error('offline'); });
+  assert.equal((await storeEmbeddedPhotos(pages, new Map()))[0].elements[0].url, photo);
+});
