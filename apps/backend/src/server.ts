@@ -6,7 +6,7 @@ import app from './app';
 import config from './config';
 import { seedSuperAdmin } from './DB/seedAdmin';
 import { backfillPaperDescriptions, migrateUploadUrls } from './DB/adminMigration';
-import { centreReligiousCovers, correctLibraryFades, installTemplateLibrary } from './DB/templateLibrary';
+import { correctLibraryFades, installTemplateLibrary, updateTemplateLibrary } from './DB/templateLibrary';
 import { socketHelper } from './helpers/socketHelper';
 
 //uncaught exception
@@ -35,7 +35,7 @@ async function main() {
     await migrateUploadUrls();
     await installTemplateLibrary();
     await correctLibraryFades();
-    await centreReligiousCovers();
+    await updateTemplateLibrary();
 
     const port =
       typeof config.port === 'number' ? config.port : Number(config.port);

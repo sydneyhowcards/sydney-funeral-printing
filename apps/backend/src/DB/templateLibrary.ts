@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { Schema, model } from 'mongoose';
@@ -10,7 +11,7 @@ import type { ITemplate } from '../app/modules/template/template.interface';
  *
  * Each JSON file is added to its product once, the first time the server starts with it. The record
  * below outlives the template, so one that is edited or deleted in the admin is never put back.
- * To publish a revised design, ship it under a new id.
+ * To publish a revised design, change its file and add the old version's fingerprint to `replaces`.
  */
 export const LibraryInstall = model(
   'LibraryInstall',
@@ -48,46 +49,77 @@ export async function correctLibraryFades() {
   }
 }
 
-/** Religious 2 and 3 shipped with the cover photo and church details 38pt right of centre. */
-const OFF_CENTRE = 261.937;
-const PAGE_CENTRE = 223.937;
+const PICTURE = /^library:([a-z0-9-]+\.(?:jpg|png))$/;
+
+/** `replaces` lists the fingerprints of the earlier versions this design may take over from. */
+type LibraryTemplate = ITemplate & { replaces?: string[] };
+
+/** Copies a design's pictures beside the other uploads and points its pages at them. */
+function publishPictures(template: ITemplate, library: string, uploads: string) {
+  const publish = (source: string) => {
+    if (/^\/uploads\/[\w.-]+$/.test(source)) return source; // already on the website
+    const picture = PICTURE.exec(source)?.[1];
+    if (!picture) throw new Error(`unexpected picture ${source.slice(0, 60)}`);
+    fs.mkdirSync(uploads, { recursive: true });
+    fs.copyFileSync(
+      path.join(library, 'images', picture),
+      path.join(uploads, `library-${picture}`),
+    );
+    return `/uploads/library-${picture}`;
+  };
+  for (const page of template.pages || []) {
+    const objects = (page.canvasData?.objects || []) as { src?: string }[];
+    for (const object of objects) if (object.src) object.src = publish(object.src);
+  }
+  if (template.thumbnailUrl) template.thumbnailUrl = publish(template.thumbnailUrl);
+}
+
+/** Identifies what is on a design's pages, ignoring key order, tiny rounding and where pictures are kept. */
+export function designFingerprint(pages: unknown): string {
+  const tidy = (value: unknown, key = ''): unknown => {
+    if (typeof value === 'number') return Math.round(value * 100) / 100;
+    if (key === 'src' && typeof value === 'string')
+      return value.replace(/^library:/, '').replace(/^.*\/uploads\/(library-)?/, '');
+    if (Array.isArray(value)) return value.map(item => tidy(item));
+    if (value && typeof value === 'object')
+      return Object.fromEntries(
+        Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, tidy(v, k)]),
+      );
+    return value;
+  };
+  return createHash('sha256').update(JSON.stringify(tidy(JSON.parse(JSON.stringify(pages ?? []))))).digest('hex');
+}
 
 /**
- * Centres those two items on covers already installed, and swaps in the matching preview picture.
- * Anything moved in the admin is no longer at the shipped position, so it is left alone.
+ * Brings designs already on the website up to the version shipped here, but only where the pages are
+ * still exactly an earlier version we know. One edited or deleted in the admin is left alone.
+ * Files in `updates/` do the same for designs that were first made in the admin.
  */
-export async function centreReligiousCovers(
+export async function updateTemplateLibrary(
   library = path.join(process.cwd(), 'template-library'),
   uploads = path.join(process.cwd(), 'uploads'),
 ) {
-  for (const theme of ['religious-2', 'religious-3'])
-    for (const kind of ['flat', 'folded', 'booklet']) {
-      const id = `template-library-${theme}-${kind}`;
-      try {
-        const template = await TemplateService.getSingleTemplate(id);
-        if (!template?.pages?.length) continue;
-        const pages = JSON.parse(JSON.stringify(template.pages)) as ITemplate['pages'];
-        const cover = (pages?.[0]?.canvasData?.objects || []) as { left?: number }[];
-        const shifted = cover.filter(o => Math.abs((o.left ?? 0) - OFF_CENTRE) < 0.01);
-        if (!shifted.length) continue;
-        for (const object of shifted) object.left = PAGE_CENTRE;
-        const changes: Partial<ITemplate> = { pages };
-        // Only replace the preview that shipped with it, never one made in the admin.
-        if (template.thumbnailUrl?.endsWith(`/library-${theme}-${kind}-preview.jpg`)) {
-          const preview = `${theme}-${kind}-centred-preview.jpg`;
-          fs.mkdirSync(uploads, { recursive: true });
-          fs.copyFileSync(path.join(library, 'images', preview), path.join(uploads, `library-${preview}`));
-          changes.thumbnailUrl = `/uploads/library-${preview}`;
-        }
-        await TemplateService.updateTemplate(id, changes);
-        console.log(`Template library: centred the cover of ${id}`);
-      } catch (error) {
-        console.error(`Template library: could not centre ${id}`, error);
-      }
+  const files = [library, path.join(library, 'updates')].flatMap(folder =>
+    fs.existsSync(folder) ? fs.readdirSync(folder).filter(f => f.endsWith('.json')).map(f => path.join(folder, f)) : [],
+  );
+  for (const file of files) {
+    try {
+      const template = JSON.parse(fs.readFileSync(file, 'utf8')) as LibraryTemplate;
+      const { replaces } = template;
+      if (!replaces?.length || !template.pages?.length) continue;
+      const current = await TemplateService.getSingleTemplate(template.id);
+      if (!current?.pages?.length || !replaces.includes(designFingerprint(current.pages))) continue;
+      publishPictures(template, library, uploads);
+      await TemplateService.updateTemplate(template.id, {
+        pages: template.pages,
+        ...(template.thumbnailUrl && { thumbnailUrl: template.thumbnailUrl }),
+      });
+      console.log(`Template library: updated ${template.id}`);
+    } catch (error) {
+      console.error(`Template library: could not update ${path.basename(file)}`, error);
     }
+  }
 }
-
-const PICTURE = /^library:([a-z0-9-]+\.(?:jpg|png))$/;
 
 export async function installTemplateLibrary(
   library = path.join(process.cwd(), 'template-library'),
@@ -99,25 +131,11 @@ export async function installTemplateLibrary(
     try {
       const template = JSON.parse(
         fs.readFileSync(path.join(library, name), 'utf8'),
-      ) as ITemplate;
+      ) as LibraryTemplate;
+      delete template.replaces;
       if (await LibraryInstall.exists({ _id: template.id })) continue;
       if (!(await Template.exists({ id: template.id }))) {
-        // Copy the pictures beside the other uploads and point the pages at them.
-        const publish = (source: string) => {
-          const picture = PICTURE.exec(source)?.[1];
-          if (!picture) throw new Error(`unexpected picture ${source.slice(0, 60)}`);
-          fs.mkdirSync(uploads, { recursive: true });
-          fs.copyFileSync(
-            path.join(library, 'images', picture),
-            path.join(uploads, `library-${picture}`),
-          );
-          return `/uploads/library-${picture}`;
-        };
-        for (const page of template.pages || []) {
-          const objects = page.canvasData.objects as { src?: string }[];
-          for (const object of objects) if (object.src) object.src = publish(object.src);
-        }
-        if (template.thumbnailUrl) template.thumbnailUrl = publish(template.thumbnailUrl);
+        publishPictures(template, library, uploads);
         await TemplateService.createTemplate(template);
       }
       await LibraryInstall.create({ _id: template.id });
