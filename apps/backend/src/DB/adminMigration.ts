@@ -65,6 +65,8 @@ export function normalizeUploadUrlsInValue(value: unknown): {
   changed: boolean;
 } {
   if (typeof value === 'string') {
+    // Leave wording alone: spaces and blank lines around it are part of the layout.
+    if (!/^\s*(https?:)?\/\/[^/]+\/uploads\//i.test(value)) return { value, changed: false };
     const normalized = normalizeUploadUrlString(value);
     return { value: normalized, changed: normalized !== value };
   }

@@ -1054,3 +1054,17 @@ test('photo adjustments use the same sums as the Edit Image box', () => {
   near(adjust({ contrast: 150 }, [50, 128, 200]), [11, 128, 236, 255]);
   near(adjust({ saturation: 0 }, [255, 0, 0]), [54, 54, 54, 255]);
 });
+
+test('a template keeps its own line spacing when it is opened', () => {
+  const editor = fs.readFileSync(path.join(__dirname, '../src/components/user-editor/InvitationEditor.tsx'), 'utf8');
+  for (const block of editor.split('type: "text",').slice(1, 4))
+    assert.match(block.slice(0, 1200), /lineHeight/, 'line spacing must be carried over, or it resets to 1.2');
+});
+
+test('loading a design tidies picture addresses but never its wording', () => {
+  const { normalizeCanvasUrls } = require('../src/lib/image-url');
+  assert.deepEqual(
+    normalizeCanvasUrls({ text: '\n  Jack\nBrennan ', src: 'https://sydneyfuneralprinting.com.au/uploads/a.png', at: '//x.com/uploads/b.png' }),
+    { text: '\n  Jack\nBrennan ', src: '/uploads/a.png', at: '/uploads/b.png' },
+  );
+});

@@ -2108,6 +2108,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
             italic: obj.fontStyle === "italic",
             underline: obj.underline,
             align: obj.textAlign || "left",
+            lineHeight: obj.lineHeight,
             width: obj.width,
             scaleX: obj.scaleX,
             scaleY: obj.scaleY,

@@ -40,6 +40,8 @@ export function normalizeUploadUrl(url?: string | null): string {
  */
 export function normalizeCanvasUrls<T>(value: T): T {
   if (typeof value === 'string') {
+    // Leave wording alone: spaces and blank lines around it are part of the layout.
+    if (!/^\s*(https?:)?\/\/[^/]+\/uploads\//i.test(value)) return value;
     return normalizeUploadUrl(value) as unknown as T;
   }
   if (Array.isArray(value)) {

@@ -60,6 +60,7 @@ const {
   categorySuggestion,
   migrateUploadUrls,
   normalizeUploadUrlString,
+  normalizeUploadUrlsInValue,
 } = require('../src/DB/adminMigration');
 const {
   WebsiteContent,
@@ -519,4 +520,13 @@ test('migrateUploadUrls normalizes legacy test domain URLs across DB records and
     ),
     true,
   );
+});
+
+test('tidying picture addresses never touches the wording of a design', () => {
+  const design = { text: '      Jack\nBrennan\n', src: 'https://sydneyfuneralprinting.com.au/uploads/a.png' };
+  assert.deepEqual(normalizeUploadUrlsInValue(design), {
+    value: { text: '      Jack\nBrennan\n', src: '/uploads/a.png' },
+    changed: true,
+  });
+  assert.equal(normalizeUploadUrlsInValue({ text: '  Jack ' }).changed, false);
 });
