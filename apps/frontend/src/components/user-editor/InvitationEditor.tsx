@@ -4057,7 +4057,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                         zoom={viewZoom}
                         bleedMm={bleed}
                         showBleedGuides={showBleedGuides}
-                        invitePhoto={!isAdminMode}
+                        customerHints={!isAdminMode}
                         explainText={wordingEdits < 2}
                         foldSide={foldSide}
                       />

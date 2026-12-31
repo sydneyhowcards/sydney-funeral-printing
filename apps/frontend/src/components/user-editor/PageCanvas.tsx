@@ -34,8 +34,8 @@ interface PageCanvasProps {
   /** Bleed value in mm. 0 = no bleed. Defaults to 0. */
   bleedMm?: number;
   showBleedGuides?: boolean;
-  /** Invite customers to click the sample person and add their own photo. */
-  invitePhoto?: boolean;
+  /** A customer is editing: show the pop-up hints, and ask for their photo on a sample. Off in the admin. */
+  customerHints?: boolean;
   /** Explain how to change the wording, until they have done it a couple of times. */
   explainText?: boolean;
   /** Which edge is the fold when this page is shown beside its partner. That edge is cut at the trim line. */
@@ -51,7 +51,7 @@ export function PageCanvas({
   zoom = 1,
   bleedMm = 5,
   showBleedGuides = true,
-  invitePhoto = false,
+  customerHints = false,
   explainText = true,
   foldSide,
 }: PageCanvasProps) {
@@ -1270,7 +1270,7 @@ export function PageCanvas({
       )}
 
       {/* Hover Tooltip/Alert */}
-      {hoveredObject && (explainText || !hoveredObject.type.includes("text")) && (
+      {customerHints && hoveredObject && (explainText || !hoveredObject.type.includes("text")) && (
         <div
           className="absolute z-[100] pointer-events-none transition-all duration-200 ease-out"
           style={{
@@ -1281,7 +1281,7 @@ export function PageCanvas({
         >
           <div className="bg-blue-600/90 backdrop-blur-md text-white text-[11px] font-semibold px-3 py-1.5 rounded-full shadow-lg border border-blue-400/30 flex items-center gap-1.5 animate-in fade-in zoom-in duration-200">
             <span className="w-1.5 h-1.5 bg-blue-200 rounded-full animate-pulse" />
-            {invitePhoto && hoveredObject.isSample
+            {hoveredObject.isSample
               ? "Click to add your photo"
               : hoveredObject.type.includes("text")
                 ? "Double click to change the words"
