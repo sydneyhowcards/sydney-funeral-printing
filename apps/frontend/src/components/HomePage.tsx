@@ -5,7 +5,7 @@ import { BookOpen, Bookmark, Layers, FileText } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { fetchCategories, ID_TO_SLUG, type Category } from "@/lib/categories-store";
-import { normalizeUploadUrl } from "@/lib/image-url";
+import { mainPhoto } from "@/lib/product-photos";
 import { HomeLowerSection } from "@/components/HomeLowerSection";
 
 function getCategoryIcon(title: string) {
@@ -30,7 +30,7 @@ interface ProductCard {
 
 const toCard = (cat: Category): ProductCard => ({
   title: cat.name,
-  image: normalizeUploadUrl(cat.image) || "",
+  image: mainPhoto(cat.image),
   link: `/pricing?type=${cat.slug || ID_TO_SLUG[cat.id] || cat.id}`,
 });
 

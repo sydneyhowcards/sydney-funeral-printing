@@ -1087,3 +1087,19 @@ test('a print file is refused rather than made in the wrong font', () => {
   assert.match(file, /preloadDesignFonts\(\[p\], 20000\)/);
   assert.match(file, /strict && missing\.length/);
 });
+
+test('product photos: new main shots, three table photos that swap, and Admin uploads still win', () => {
+  const { mainPhoto, productPhotos, arrangePhotos } = require('../src/lib/product-photos');
+  const main = '/uploads/1798427285160-18e49765-051f-4905-a76f-c4f342ed6093.jpg';
+  assert.equal(mainPhoto(main), '/products/folded-main.jpg');
+  assert.equal(mainPhoto('/uploads/something-newer.jpg'), '/uploads/something-newer.jpg');
+  assert.equal(mainPhoto(undefined), '');
+  const photos = productPhotos({ id: 'cat-002', image: main, images: ['/uploads/1787045218885-767787884.png'] });
+  assert.equal(photos.length, 4);
+  for (const photo of photos) assert.ok(fs.existsSync(path.resolve(__dirname, '../public' + photo)), photo);
+  assert.deepEqual(arrangePhotos(photos, ''), { large: photos[0], small: photos.slice(1) });
+  assert.deepEqual(arrangePhotos(photos, photos[2]), { large: photos[2], small: [photos[1], photos[0], photos[3]] });
+  const few = arrangePhotos(productPhotos({ id: 'cat-004', image: '/uploads/mine.jpg' }), '');
+  assert.equal(few.large, '/uploads/mine.jpg');
+  assert.equal(few.small.length, 3);
+});

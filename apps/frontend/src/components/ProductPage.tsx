@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { normalizeUploadUrl } from "@/lib/image-url";
+import { arrangePhotos, productPhotos } from "@/lib/product-photos";
 import { ProductTemplates } from "@/components/ProductTemplates";
 import { InstantQuoteDialog } from "@/components/InstantQuoteDialog";
 import { PdfUploadModal } from "@/components/user-editor/PdfUploadModal";
@@ -26,10 +26,6 @@ interface CategoryInfo {
 const ACTION_BUTTON =
   "flex flex-1 items-center justify-center rounded-xl bg-[#1C75BC] px-3 py-3 text-center text-sm font-bold leading-snug text-white shadow-md transition-colors hover:bg-[#155a8f]";
 
-/** Stand-ins that keep three small photos on show until a product has its own (Admin > Categories > Additional Images). */
-const STAND_IN_PHOTOS = ["/home/floral-booklet.png", "/home/folded-memorial.png"];
-const SMALL_PHOTO_COUNT = 3;
-
 /** The Using AI guide covers flat cards and bookmarks only. */
 const hasAiGuide = (title: string) => !/booklet|fold/i.test(title);
 
@@ -39,7 +35,7 @@ function toInfo(product: Category): CategoryInfo {
     title: product.name,
     intro: product.longDescription || "",
     details: (product.description || "").split("\n").map((line) => line.trim()).filter(Boolean),
-    images: [...new Set([product.image, ...(product.images || [])].filter(Boolean).map((img) => normalizeUploadUrl(img)))],
+    images: productPhotos(product),
     pageOptions: (product.fields?.find((f) => f.key === "pages" || f.key === "page")?.values || []).map(String),
   };
 }
@@ -74,9 +70,7 @@ function ProductContent({ type, initialProduct, initialTemplates }: ProductPageP
   }, [initialProduct, type]);
 
   const ownImages = info?.images.filter((img) => !brokenImages.includes(img)) || [];
-  const images =
-    ownImages.length >= SMALL_PHOTO_COUNT ? ownImages : [...ownImages, ...STAND_IN_PHOTOS].slice(0, SMALL_PHOTO_COUNT);
-  const mainImage = images.includes(displayImage) ? displayImage : images[0];
+  const { large: mainImage, small: smallImages } = arrangePhotos(ownImages, displayImage);
   const hideImage = (img: string) => setBrokenImages((current) => [...current, img]);
 
   if (!info) {
@@ -105,15 +99,15 @@ function ProductContent({ type, initialProduct, initialTemplates }: ProductPageP
                 onError={() => hideImage(mainImage)}
               />
             </div>
-            {images.length > 1 && (
+            {smallImages.length > 0 && (
               <div className="grid grid-cols-3 gap-4">
-                {images.map((img, i) => (
+                {smallImages.map((img, i) => (
                   <button
                     type="button"
                     key={img}
                     onClick={() => setDisplayImage(img)}
                     aria-label={`Show photo ${i + 1} of ${info.title}`}
-                    className={`relative w-full aspect-[4/3] rounded-2xl overflow-hidden transition-all ${mainImage === img ? "ring-2 ring-[#1C75BC]" : "opacity-70 hover:opacity-100 hover:ring-2 hover:ring-[#1C75BC]"}`}
+                    className={`relative w-full aspect-[4/3] rounded-2xl overflow-hidden transition-all ${mainImage === img ? "ring-2 ring-[#1C75BC]" : "hover:ring-2 hover:ring-[#1C75BC]"}`}
                   >
                     <Image src={img} alt="" fill sizes="(min-width: 768px) 160px, 33vw" className="object-cover" onError={() => hideImage(img)} />
                   </button>
