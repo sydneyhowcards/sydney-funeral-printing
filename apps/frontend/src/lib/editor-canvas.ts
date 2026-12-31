@@ -99,32 +99,31 @@ export interface ImageAdjustments {
   ghosting?: number;
 }
 
+type ColourRow = [number, number, number, number]; // red, green, blue, then a fixed amount
+
+const colourFilter = (rows: [ColourRow, ColourRow, ColourRow]) =>
+  new filters.ColorMatrix({ matrix: [...rows.flatMap(([r, g, b, fixed]) => [r, g, b, 0, fixed]), 0, 0, 0, 1, 0] as any });
+
+const sameForAll = (amount: number, fixed: number) =>
+  colourFilter([[amount, 0, 0, fixed], [0, amount, 0, fixed], [0, 0, amount, fixed]]);
+
+/**
+ * Brightness, contrast and saturation, worked out exactly as the browser does for the picture in the
+ * Edit Image box (its CSS brightness/contrast/saturate), so the page and the print file match the box.
+ * Fabric's own filters use different sums: its brightness adds white and washes the photo out.
+ */
 export function buildImageFilters(el: ImageAdjustments): any[] {
-  const filterList: any[] = [];
-
-  if (el.brightness !== undefined && el.brightness !== 100) {
-    filterList.push(
-      new filters.Brightness({
-        brightness: (el.brightness - 100) / 100,
-      }),
-    );
+  const list: any[] = [];
+  const brightness = (el.brightness ?? 100) / 100;
+  const contrast = (el.contrast ?? 100) / 100;
+  const s = (el.saturation ?? 100) / 100;
+  if (brightness !== 1) list.push(sameForAll(brightness, 0));
+  if (contrast !== 1) list.push(sameForAll(contrast, 0.5 - 0.5 * contrast));
+  if (s !== 1) {
+    const [r, g, b] = [0.213 * (1 - s), 0.715 * (1 - s), 0.072 * (1 - s)];
+    list.push(colourFilter([[r + s, g, b, 0], [r, g + s, b, 0], [r, g, b + s, 0]]));
   }
-  if (el.contrast !== undefined && el.contrast !== 100) {
-    filterList.push(
-      new filters.Contrast({
-        contrast: (el.contrast - 100) / 100,
-      }),
-    );
-  }
-  if (el.saturation !== undefined && el.saturation !== 100) {
-    filterList.push(
-      new filters.Saturation({
-        saturation: (el.saturation - 100) / 100,
-      }),
-    );
-  }
-
-  return filterList;
+  return list;
 }
 
 export function applyImageFilters(imageObj: any, el?: ImageAdjustments) {

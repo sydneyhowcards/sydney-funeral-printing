@@ -746,9 +746,7 @@ test('ghosting back stores its strength as the opacity', () => {
     ghosting: 0,
   });
   assert.equal(combined.length, 3);
-  assert.equal(combined[0].type, 'Brightness');
-  assert.equal(combined[1].type, 'Contrast');
-  assert.equal(combined[2].type, 'Saturation');
+  assert.ok(combined.every(f => f.type === 'ColorMatrix'));
   const blendColorFilter = combined.find(f => f.type === 'BlendColor' || f.mode === 'tint');
   assert.equal(blendColorFilter, undefined, 'No white tint BlendColor should be in filters');
 });
@@ -1040,4 +1038,19 @@ test('Align center finds the middle of the page at every zoom', async () => {
     assert.ok(Math.abs(a.getCenterPoint().y - 110) < 0.01);
     await canvas.dispose();
   }
+});
+
+test('photo adjustments use the same sums as the Edit Image box', () => {
+  const adjust = (settings, colour) => {
+    const data = new Uint8ClampedArray([...colour, 255]);
+    buildImageFilters(settings).forEach(f => f.applyTo2d({ imageData: { data } }));
+    return [...data];
+  };
+  const near = (got, want) => got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) <= 1, `${got} should be ${want}`));
+  assert.deepEqual(adjust({ brightness: 100, contrast: 100, saturation: 100 }, [10, 100, 200]), [10, 100, 200, 255]);
+  // Brighter multiplies: black stays black instead of washing out to grey.
+  near(adjust({ brightness: 137 }, [0, 100, 200]), [0, 137, 255, 255]);
+  near(adjust({ brightness: 50 }, [0, 100, 200]), [0, 50, 100, 255]);
+  near(adjust({ contrast: 150 }, [50, 128, 200]), [11, 128, 236, 255]);
+  near(adjust({ saturation: 0 }, [255, 0, 0]), [54, 54, 54, 255]);
 });
