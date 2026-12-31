@@ -3888,10 +3888,15 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                 const isInView = visibleIndexes.includes(index);
                 const pairIndexes = inViewWith(index);
                 const isRightOfPair = pairIndexes.length === 2 && pairIndexes[1] === index;
+                // The box takes the page's own shape (68px tall inside a 2px border),
+                // so the selected outline sits right against the page
+                const thumbWidth = Math.round(68 * (p.width || 595.3) / (p.height || 841.9)) + 4;
 
                 return (
                   <div
                     key={p.id}
+                    // Narrow pages (bookmarks) still need room for the move and remove buttons
+                    style={{ minWidth: thumbWidth < 40 ? 56 : undefined }}
                     // The two halves of an open pair sit together, like the card itself
                     className={`text-center flex-shrink-0 group relative ${isRightOfPair ? "-ml-3.5" : ""}`}
                   >
@@ -3929,7 +3934,8 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
 
                     <button
                       onClick={() => handlePageChange(p.id)}
-                      className={`w-14 h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${isInView
+                      style={{ width: thumbWidth }}
+                      className={`block mx-auto h-[72px] bg-white border-2 rounded shadow-sm overflow-hidden transition-all relative ${isInView
                           ? "border-blue-500 ring-2 ring-blue-500/20"
                           : "border-gray-200 hover:border-blue-300"
                         }`}
@@ -3938,7 +3944,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                         <img
                           src={thumbSrc}
                           alt={`${pageLabel(index, pages.length, currentCategoryIdentifier || isBookletProduct)} preview`}
-                          className="w-full h-full object-contain"
+                          className="w-full h-full object-cover"
                         />
                       ) : !isPageCompleted && (!p.canvasData || !p.canvasData.objects || p.canvasData.objects.length === 0) ? (
                         <div
@@ -3951,7 +3957,7 @@ export function InvitationEditor({ template, isAdminMode, onAdminSave, initialCa
                         </div>
                       )}
                       {isPageCompleted && (
-                        <div className="absolute bottom-1 right-1 bg-emerald-500 text-white rounded-full p-0.5 shadow-sm z-20">
+                        <div className={`absolute bottom-1 ${thumbWidth < 40 ? "left-1/2 -translate-x-1/2" : "right-1"} bg-emerald-500 text-white rounded-full p-0.5 shadow-sm z-20`}>
                           <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
                           </svg>
