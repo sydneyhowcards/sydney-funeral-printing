@@ -26,7 +26,10 @@ interface PrintPdfOptions {
 
 /** Draw a saved page off screen, including its bleed, at print size. */
 async function renderPageForPrint(p: PrintPage, bleedMm: number, strict: boolean): Promise<string> {
-  await preloadDesignFonts([p]);
+  // Never print in the wrong lettering: give slow fonts time to arrive, and stop if they do not.
+  const missing = await preloadDesignFonts([p], 20000);
+  if (strict && missing.length)
+    throw new Error(`The ${missing.length > 1 ? "fonts" : "font"} ${missing.join(" and ")} could not be loaded, so no print file was made. Check the internet connection and try again.`);
   const bleedPt = bleedMm * (72 / 25.4);
   const fullW = (p.width || 595.3) + bleedPt * 2;
   const fullH = (p.height || 841.9) + bleedPt * 2;

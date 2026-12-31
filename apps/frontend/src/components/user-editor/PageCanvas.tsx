@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import * as fabric from "fabric";
 import { ensureFontLoaded, preloadDesignFonts } from "@/lib/font-loader";
-import { applyImageBorderRender, applyImageFilters } from "@/lib/editor-canvas";
+import { applyImageBorderRender, applyImageFilters, redrawWithFont } from "@/lib/editor-canvas";
 import { normalizeCanvasUrls, normalizeUploadUrl } from "@/lib/image-url";
 import { isSamplePhoto } from "@/lib/sample-photo";
 import {
@@ -195,11 +195,7 @@ export function PageCanvas({
         (canvas as any).__ready = false;
 
         // Load all fonts FIRST so Fabric has correct metrics during loadFromJSON
-        try {
-          await preloadDesignFonts([page]);
-        } catch (fontErr) {
-          console.warn("[PageCanvas] Warning preloading fonts:", fontErr);
-        }
+        const lateFonts = await preloadDesignFonts([page]);
         if (disposed || !fabricCanvasRef.current) return;
         
         await canvas.loadFromJSON(canvasDataToLoad).then(() => {
@@ -346,16 +342,12 @@ export function PageCanvas({
           };
           refreshTextMetrics(canvasObjects);
           
-          // Reactive listener: if web fonts finish downloading shortly after,
-          // refresh text metrics and re-render canvas so the style is guaranteed.
-          if (typeof document !== "undefined" && "fonts" in document) {
-            document.fonts.ready.then(() => {
-              if (disposed || !fabricCanvasRef.current) return;
-              refreshTextMetrics(fabricCanvasRef.current.getObjects());
-              fabricCanvasRef.current.requestRenderAll();
-            }).catch(() => {});
-          }
-          
+          // A font that was too slow for the first drawing: measure and draw its words again when it arrives.
+          lateFonts.forEach(async (font) => {
+            if (!(await ensureFontLoaded(font, 120000)) || disposed || !fabricCanvasRef.current) return;
+            redrawWithFont(canvas, font);
+          });
+
           // Restore canvas dimensions in case loadFromJSON overwrote them
           canvas.setDimensions({
             width: ((page.width || 595.3) + (bleedPt * 2)) * zoomRef.current,

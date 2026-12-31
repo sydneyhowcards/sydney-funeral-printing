@@ -1068,3 +1068,22 @@ test('loading a design tidies picture addresses but never its wording', () => {
     { text: '\n  Jack\nBrennan ', src: '/uploads/a.png', at: '/uploads/b.png' },
   );
 });
+
+test('words are measured again when their font arrives late', () => {
+  const { redrawWithFont } = require('../src/lib/editor-canvas');
+  const canvas = new fabric.Canvas(undefined, { renderOnAddRemove: false });
+  const name = new fabric.IText('Margaret Lin', { fontFamily: 'Great Vibes', fontSize: 50 });
+  const other = new fabric.IText('Church', { fontFamily: 'Lora', fontSize: 20 });
+  canvas.add(name, other);
+  const right = name.width;
+  name.width = 10; other.width = 10; // as if measured in the wrong font
+  redrawWithFont(canvas, 'great vibes');
+  assert.ok(Math.abs(name.width - right) < 0.01, 'the end of the words must not be cut off');
+  assert.equal(other.width, 10, 'words in other fonts are left alone');
+});
+
+test('a print file is refused rather than made in the wrong font', () => {
+  const file = fs.readFileSync(path.join(__dirname, '../src/lib/print-pdf.ts'), 'utf8');
+  assert.match(file, /preloadDesignFonts\(\[p\], 20000\)/);
+  assert.match(file, /strict && missing\.length/);
+});

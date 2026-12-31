@@ -1,4 +1,4 @@
-import { ActiveSelection, Canvas, config, filters, Point } from 'fabric';
+import { ActiveSelection, cache, Canvas, config, filters, Point } from 'fabric';
 import { NUDGE_PT } from './website-editor';
 
 export type CanvasBorderObject = {
@@ -254,4 +254,20 @@ export function nudgeSelection(canvas: Canvas, key: string) {
   active.set({ left: active.left + dx, top: active.top + dy });
   active.setCoords(); canvas.requestRenderAll();
   return true;
+}
+
+/** Measure and draw again the words in a font that arrived after the page was first drawn. */
+export function redrawWithFont(canvas: any, family: string) {
+  cache.clearFontCache(family);
+  const visit = (objects: any[]) =>
+    objects.forEach((obj) => {
+      if (typeof obj.initDimensions === 'function' && obj.fontFamily?.replace(/['"]/g, '').trim().toLowerCase() === family.toLowerCase()) {
+        obj.initDimensions(); // the old width would cut the end off the words
+        obj.dirty = true;
+        obj.setCoords();
+      }
+      if (obj._objects) visit(obj._objects);
+    });
+  visit(canvas.getObjects());
+  canvas.requestRenderAll();
 }
