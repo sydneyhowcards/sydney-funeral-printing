@@ -54,6 +54,8 @@ const PICTURE = /^library:([a-z0-9-]+\.(?:jpg|png))$/;
 /** `replaces` lists the fingerprints of the earlier versions this design may take over from. */
 type LibraryTemplate = ITemplate & {
   replaces?: string[];
+  /** The earlier name, when a revised design is also renamed. A name changed in the admin is kept. */
+  replacesTitle?: string;
   /** For a file that only corrects a preview: the preview picture it takes over from. */
   replacesPreview?: string;
 };
@@ -109,7 +111,7 @@ export async function updateTemplateLibrary(
   for (const file of files) {
     try {
       const template = JSON.parse(fs.readFileSync(file, 'utf8')) as LibraryTemplate;
-      const { replaces, replacesPreview } = template;
+      const { replaces, replacesPreview, replacesTitle } = template;
       if (replacesPreview) {
         const shown = await TemplateService.getSingleTemplate(template.id);
         if (shown?.thumbnailUrl !== replacesPreview) continue;
@@ -132,6 +134,7 @@ export async function updateTemplateLibrary(
         {
           pages: template.pages,
           ...(template.thumbnailUrl && { thumbnailUrl: template.thumbnailUrl }),
+          ...(replacesTitle && current.title === replacesTitle && { title: template.title }),
         },
         { keepOldFiles: true },
       );
@@ -154,6 +157,7 @@ export async function installTemplateLibrary(
         fs.readFileSync(path.join(library, name), 'utf8'),
       ) as LibraryTemplate;
       delete template.replaces;
+      delete template.replacesTitle;
       if (await LibraryInstall.exists({ _id: template.id })) continue;
       if (!(await Template.exists({ id: template.id }))) {
         publishPictures(template, library, uploads);

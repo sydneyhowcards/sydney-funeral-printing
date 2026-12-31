@@ -75,14 +75,16 @@ test('a newer version replaces only an untouched earlier one', async t => {
   const before = designFingerprint(pages('library:old.jpg', 5));
   assert.equal(before, designFingerprint([{ canvasData: { objects: [{ left: 5.001, src: '/uploads/library-old.jpg' }] } }]));
   const file = (name, item) => fs.writeFileSync(path.join(dir, name), JSON.stringify({ thumbnailUrl: 'library:new.jpg', pages: pages('library:new.jpg', 5), replaces: [before], ...item }));
-  file('a.json', { id: 'untouched' });
+  file('a.json', { id: 'untouched', title: 'New name', replacesTitle: 'Old name' });
   file('b.json', { id: 'edited' });
   file('c.json', { id: 'deleted' });
-  file('updates/d.json', { id: 'made-in-admin' });
+  file('updates/d.json', { id: 'made-in-admin', title: 'New name', replacesTitle: 'Old name' });
   file('e.json', { id: 'broken', pages: pages('library:../x.jpg', 5) });
   fs.writeFileSync(path.join(dir, 'updates', 'f.json'), JSON.stringify({ id: 'preview', thumbnailUrl: 'library:new.jpg', replacesPreview: '/uploads/blank.png' }));
   const stored = { preview: { pages: pages('/uploads/his.jpg', 1), thumbnailUrl: '/uploads/blank.png' } };
   for (const id of ['untouched', 'made-in-admin', 'broken']) stored[id] = { pages: pages('/uploads/library-old.jpg', 5) };
+  stored.untouched.title = 'Old name';
+  stored['made-in-admin'].title = 'His own name';
   stored.edited = { pages: pages('/uploads/library-old.jpg', 9) };
   const saves = [];
   t.mock.method(console, 'log', () => {});
@@ -95,6 +97,8 @@ test('a newer version replaces only an untouched earlier one', async t => {
   assert.equal(stored.preview.thumbnailUrl, '/uploads/library-new.jpg');
   assert.equal(stored.preview.pages[0].canvasData.objects[0].src, '/uploads/his.jpg');
   assert.equal(stored.untouched.pages[0].canvasData.objects[0].src, '/uploads/library-new.jpg');
+  assert.equal(stored.untouched.title, 'New name');
+  assert.equal(stored['made-in-admin'].title, 'His own name');
   assert.equal(stored.untouched.thumbnailUrl, '/uploads/library-new.jpg');
   assert.equal(fs.readFileSync(path.join(uploads, 'library-new.jpg'), 'utf8'), 'new');
   fs.rmSync(dir, { recursive: true });
